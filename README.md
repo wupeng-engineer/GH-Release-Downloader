@@ -133,7 +133,7 @@ keyAlias=release
 keyPassword=******
 ```
 
-或使用环境变量 `ANDROID_KEYSTORE_PATH`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`。GitHub Actions 的标签构建会从仓库 Secrets 读取 `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`；未配置时本地或普通手动构建会回退为 debug 签名，仅用于测试。
+或使用环境变量 `ANDROID_KEYSTORE_PATH`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`。GitHub Actions 会从仓库 Secrets 读取 `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`；未配置时本地构建、手动构建和标签构建都会回退为 debug 签名并输出告警，仅用于测试。正式发布前请配置上述 release keystore secrets。
 
 ### 版本发布
 

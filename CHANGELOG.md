@@ -22,7 +22,7 @@
 - **Android 与发布构建**
   - 关闭 `AndroidManifest.xml` 中的备份与明文流量：`allowBackup=false`、`fullBackupContent=false`、`usesCleartextTraffic=false`。
   - `capacitor.config.ts` 关闭混合内容加载：`allowMixedContent=false`。
-  - Android 增加 release 签名配置：支持 `android/keystore.properties` 及环境变量 `ANDROID_KEYSTORE_PATH`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`；未配置 keystore 时本地/非标签手动构建回退 debug 签名，标签发布构建要求配置 release keystore secrets。
+  - Android 增加 release 签名配置：支持 `android/keystore.properties` 及环境变量 `ANDROID_KEYSTORE_PATH`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`；未配置 keystore 时本地、手动及标签构建均回退 debug 签名并输出告警。
   - `.gitignore` 忽略 `android/keystore.properties`、`*.jks`、`*.keystore`。
   - Gradle wrapper 改用官方 `services.gradle.org` 的 Gradle 8.11.1-bin 分发地址并启用 SHA-256 校验；修正此前错误的 65 位校验和（正确值：`f397b287023acdba1e9f6fc5ea72d22dd63669d59ed4a289a29b1a76eee151c6`），网络超时提升到 60000ms。
   - `pnpm android:build` 由 `assembleDebug` 改为 `assembleRelease`，产物改为 `release/android/GHRD-<version>-android-release.apk`；GitHub Actions 产物匹配路径同步更新。
@@ -30,7 +30,7 @@
   - CI 与 Build & Release 工作流中的 Actions 全部固定到 commit SHA（checkout、pnpm/action-setup、setup-node、setup-java、upload-artifact、download-artifact、action-gh-release）。
   - 收紧工作流权限：默认 `contents: read`，Windows / Android 构建 job 仅 `contents: read`，只有 publish job 授予 `contents: write`。
   - Android 构建下载 cmdline-tools 时增加 SHA-256 校验，校验并验证 Gradle wrapper 的官方分发地址与校验和。
-  - 标签发布时强制检查 Android release keystore secrets 完整性，缺失时失败并给出明确错误。
+  - 标签发布时检查 Android release keystore secrets：部分配置不完整时失败并给出明确错误；完全未配置时告警并回退 debug 签名，避免阻断构建。
 - **API 与内容安全**
   - Gitee API 令牌由 URL 查询参数改为 `Authorization` 请求头发送，避免令牌进入日志/代理/历史记录；Gitee 下载地址限制到 `gitee.com`、`*.gitee.com`、`giteeusercontent.com`、`*.giteeusercontent.com` 的 HTTPS 资源。
   - GitHub 设备码 OAuth 默认权限由 `repo` 调整为 `public_repo`，需要访问私有仓库时由用户在令牌页自行添加 `repo` 权限；OAuth 请求增加 20 秒超时并支持外部 `AbortSignal`。

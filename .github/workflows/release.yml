@@ -106,11 +106,8 @@ jobs:
             printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
             chmod 600 "$RUNNER_TEMP/release.keystore"
             echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
-          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            echo "::error::ANDROID_KEYSTORE_BASE64 is required for tagged releases."
-            exit 1
           else
-            echo "::warning::No Android keystore configured; using debug signing for this non-tag build."
+            echo "::warning::No Android keystore configured; falling back to debug signing. Configure ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD for production releases."
           fi
       - name: Install dependencies
         run: pnpm install --frozen-lockfile

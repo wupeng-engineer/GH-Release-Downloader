@@ -75,7 +75,7 @@ hash 路由集中在 `src/state/store.ts` 的 `parseLocation()`：
 发布标签 `v*` 时：
 
 1. `windows` job：`pnpm install --frozen-lockfile` → `pnpm test` → `pnpm desktop:build`，产物 `release/desktop/GHRD-*-windows-x64.exe/.zip`。
-2. `android` job：安装 JDK 21 与 Android SDK 35 → `pnpm install --frozen-lockfile` → `pnpm android:build`，产物 `release/android/GHRD-*-android-release.apk`；标签构建必须配置 Android release keystore secrets。
+2. `android` job：安装 JDK 21 与 Android SDK 35 → `pnpm install --frozen-lockfile` → `pnpm android:build`，产物 `release/android/GHRD-*-android-release.apk`；配置了 Android release keystore secrets 时使用正式签名，未配置时告警并回退 debug 签名。
 3. `publish` job：下载两个 artifact，更新 / 创建对应 GitHub Release。
 
-Android 优先使用 `android/keystore.properties` 或环境变量/CI secrets 中的 release keystore 签名，未配置时回退 debug 签名。Desktop 当前未签名。
+Android 优先使用 `android/keystore.properties` 或环境变量/CI secrets 中的 release keystore 签名，未配置时回退 debug 签名并输出告警。Desktop 当前未签名。
