@@ -18,6 +18,8 @@ import { parseRepoInput, planSearch, repoKey } from '../lib/parse';
 import { loadStored, saveStored } from '../lib/storage';
 import type {
   AccountPlatform,
+  AppUpdateAsset,
+  AppUpdateRelease,
   Asset,
   BatchScanItem,
   DetailState,
@@ -38,7 +40,17 @@ import type {
   Scope,
   Settings,
   Subscription,
+  UpdateMode,
+  UpdateState,
 } from '../lib/types';
+import type { AndroidUpdateEvent, DesktopUpdateEvent, GhdrBridge } from '../platform/bridge';
+import { APP_RELEASE_PAGE_URL, APP_VERSION } from '../lib/version';
+import {
+  fetchLatestAppRelease,
+  isNewerVersion,
+  selectUpdateAsset,
+  type UpdatePlatform,
+} from '../lib/update';
 
 import { inferAssetKind, inferPlatform, platformMatches, platformSummary } from '../lib/platform';
 import { digestSourceLabel } from '../lib/verify';
@@ -135,6 +147,7 @@ export interface AppState {
   rankPages: Record<string, number>;
   rankLoading: Record<string, boolean>;
   rankErrors: Record<string, string | null>;
+  update: UpdateState;
 }
 
 const APP_KEY = {
@@ -143,6 +156,7 @@ const APP_KEY = {
   tasks: 'ghrd.tasks.v1',
   recent: 'ghrd.recent.v1',
   releasePref: 'ghrd.releasePref.v1',
+  updateDismissed: 'ghrd.update.dismissed.v1',
 };
 
 function clone<T>(value: T): T {
@@ -170,6 +184,26 @@ function emptyDetail(tab: DetailTab = 'releases'): DetailState {
     platformFilter: 'all',
     assetPlatformFilter: 'all',
     selectedAssets: [],
+  };
+}
+
+function emptyUpdateState(): UpdateState {
+  return {
+    phase: 'idle',
+    currentVersion: APP_VERSION,
+    checkedAt: null,
+    latest: null,
+    hasUpdate: false,
+    asset: null,
+    mode: 'full',
+    modalOpen: false,
+    dismissedTag: null,
+    progress: null,
+    downloadedBytes: 0,
+    totalBytes: null,
+    readyPath: null,
+    error: null,
+    message: null,
   };
 }
 
@@ -242,6 +276,9 @@ function parseLocation(): {
   } else if (segments[0] === 'settings' && segments[1] === 'download') {
     route = 'settings-download';
     base.section = 'download';
+  } else if (segments[0] === 'settings' && segments[1] === 'about') {
+    route = 'settings-about';
+    base.section = 'about';
   } else if (segments[0] === 'settings') {
     route = 'settings';
     base.section = sectionParam;
@@ -278,6 +315,7 @@ export function sectionFromHash(raw: string): SettingsSection | null {
   if (!raw.startsWith('#/settings')) return null;
   const [path, query = ''] = raw.slice(1).split('?');
   if (path.startsWith('/settings/download')) return 'download';
+  if (path.startsWith('/settings/about')) return 'about';
   return (new URLSearchParams(query).get('section') as SettingsSection | null) ?? 'account';
 }
 
@@ -297,6 +335,7 @@ export function routeLabel(route: RouteName): string {
       return '下载';
     case 'settings':
     case 'settings-download':
+    case 'settings-about':
       return '设置';
     case 'logs':
       return '日志';
@@ -394,6 +433,11 @@ export class Store {
   private logSeq = 0;
   private routeBusy = false;
   private discoverSeq = 0;
+  private updateSeq = 0;
+  private updateTimer: number | null = null;
+  private updateEventsBound = false;
+  private updateBridge: GhdrBridge | null = null;
+  private updatePlatform: UpdatePlatform = 'web';
 
   constructor() {
     const settings = loadSettings();
@@ -403,6 +447,7 @@ export class Store {
     const subscriptions = this.loadList<Subscription>(APP_KEY.subscriptions, []);
     const tasks = this.loadList<DownloadTask>(APP_KEY.tasks, []);
     const recent = loadStored<RecentEntry[]>(APP_KEY.recent, []);
+    const dismissedTag = loadStored<string>(APP_KEY.updateDismissed, '');
     const route = loc.route;
     const initialEmpty = loc.route === 'home' && loc.stateParam === 'empty';
     const query = loc.query;
@@ -453,6 +498,7 @@ export class Store {
       rankPages: {},
       rankLoading: {},
       rankErrors: {},
+      update: { ...emptyUpdateState(), dismissedTag: dismissedTag || null },
     };
 
     this.engine = createEngine(
@@ -470,6 +516,7 @@ export class Store {
 
     this.restoreUnfinished();
     this.applyHtmlState();
+    void this.bootstrapUpdate();
 
     if (typeof window !== 'undefined') {
       window.addEventListener('hashchange', () => this.applyRouteFromHash());
@@ -1467,6 +1514,11 @@ export class Store {
     try {
       const { getBridge } = await import('../platform/bridge');
       const bridge = getBridge();
+      if (bridge.isCapacitor && bridge.saveLog) {
+        const saved = await bridge.saveLog(text, fileName);
+        this.pushToast(saved.path ? `日志已保存到 ${saved.path}` : '日志已保存到设备');
+        return;
+      }
       const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
       const result = await bridge.saveBlob({
         fileName,
@@ -1474,16 +1526,10 @@ export class Store {
         directory: this.state.settings.downloadDir,
         blob,
       });
-      if (result.saved && bridge.isElectron) {
+      if (result.saved && (bridge.isElectron || bridge.isCapacitor)) {
         this.pushToast(`日志已保存${result.path ? `：${result.path}` : ''}`);
       } else {
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = fileName;
-        a.click();
-        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-        this.pushToast('日志已导出');
+        this.pushToast('日志已开始下载，请查看浏览器下载目录');
       }
     } catch {
       this.pushToast('导出日志失败', 'error');
@@ -1695,6 +1741,16 @@ export class Store {
   }
 
   openSettingsSection(section: SettingsSection): void {
+    if (section === 'about') {
+      this.setState({ settingsSection: 'about', route: 'settings-about' });
+      if (this.state.viewport === 'desktop') {
+        this.replaceLocation('/settings/about');
+        this.applyHtmlState();
+      } else {
+        this.navigate('/settings/about');
+      }
+      return;
+    }
     if (this.state.viewport === 'mobile') {
       if (section === 'download') {
         this.navigate('/settings/download');
@@ -1745,6 +1801,8 @@ export class Store {
       fixedMirror: defaults.fixedMirror,
       mirrors: cloneMirrors(DEFAULT_MIRRORS),
       theme: defaults.theme,
+      autoCheckUpdates: defaults.autoCheckUpdates,
+      autoDownloadUpdates: defaults.autoDownloadUpdates,
       splitPane: defaults.splitPane,
       subscriptionIntervalHours: defaults.subscriptionIntervalHours,
       logLimit: defaults.logLimit,
@@ -1923,6 +1981,373 @@ export class Store {
 
   firstRunSettings(patch: Partial<Settings>): void {
     this.updateSettings(patch);
+  }
+
+  private patchUpdate(patch: Partial<UpdateState>): void {
+    this.setState({ update: { ...this.state.update, ...patch } });
+  }
+
+  private async ensureUpdateReady(): Promise<GhdrBridge> {
+    if (this.updateBridge) return this.updateBridge;
+    const { getBridge } = await import('../platform/bridge');
+    const bridge = getBridge();
+    this.updateBridge = bridge;
+    this.updatePlatform = bridge.platform;
+    const mode: UpdateMode =
+      bridge.platform === 'android' && bridge.isCapacitor
+        ? 'android'
+        : bridge.isElectron
+          ? (bridge.getUpdateMode?.() ?? 'full')
+          : 'web';
+    const currentVersion = bridge.getVersion?.() || APP_VERSION;
+    this.patchUpdate({ mode, currentVersion });
+    if (!this.updateEventsBound) {
+      this.updateEventsBound = true;
+      if (bridge.isElectron && bridge.onDesktopUpdateEvent) {
+        bridge.onDesktopUpdateEvent((event) => this.handleDesktopUpdateEvent(event));
+      }
+      if (mode === 'android' && bridge.onAndroidUpdateEvent) {
+        bridge.onAndroidUpdateEvent((event) => this.handleAndroidUpdateEvent(event));
+      }
+    }
+    return bridge;
+  }
+
+  private async bootstrapUpdate(): Promise<void> {
+    try {
+      await this.ensureUpdateReady();
+    } catch {
+      return;
+    }
+    if (typeof window === 'undefined') return;
+    window.setTimeout(() => {
+      if (this.state.settings.autoCheckUpdates) void this.checkAppUpdate({ manual: false });
+    }, 4000);
+    if (this.updateTimer === null) {
+      this.updateTimer = window.setInterval(() => {
+        if (this.state.settings.autoCheckUpdates) void this.checkAppUpdate({ manual: false });
+      }, 6 * 60 * 60 * 1000);
+    }
+  }
+
+  private handleDesktopUpdateEvent(event: DesktopUpdateEvent): void {
+    const current = this.state.update;
+    if (event.type === 'available') {
+      if (current.phase !== 'downloading' && current.phase !== 'ready' && current.phase !== 'installing') {
+        this.patchUpdate({
+          phase: 'available',
+          hasUpdate: true,
+          message: `发现新版本${event.version ? ` v${event.version}` : ''}`,
+        });
+      }
+    } else if (event.type === 'progress') {
+      const percent = typeof event.percent === 'number'
+        ? Math.min(100, Math.max(0, event.percent))
+        : event.total && event.transferred
+          ? Math.min(100, (event.transferred / event.total) * 100)
+          : current.progress;
+      this.patchUpdate({
+        phase: 'downloading',
+        progress: percent,
+        downloadedBytes: event.transferred ?? current.downloadedBytes,
+        totalBytes: event.total ?? current.totalBytes,
+        error: null,
+        message: '正在下载更新包…',
+      });
+    } else if (event.type === 'downloaded') {
+      this.patchUpdate({
+        phase: 'ready',
+        progress: 100,
+        downloadedBytes: event.transferred ?? current.downloadedBytes,
+        totalBytes: event.total ?? current.totalBytes,
+        readyPath: event.filePath ?? current.readyPath,
+        error: null,
+        message: '更新包已下载，确认后安装',
+      });
+    } else if (event.type === 'not-available') {
+      if (current.phase === 'checking' || current.phase === 'available') {
+        this.patchUpdate({
+          phase: 'not-available',
+          hasUpdate: false,
+          asset: null,
+          message: `已是最新版本 v${current.currentVersion}`,
+        });
+      }
+    } else if (event.type === 'installing') {
+      this.patchUpdate({ phase: 'installing', message: '正在安装更新…', error: null });
+    } else if (event.type === 'error') {
+      this.patchUpdate({
+        phase: 'error',
+        error: event.message ?? '更新失败',
+        message: '更新失败',
+        modalOpen: true,
+      });
+    }
+  }
+
+  private handleAndroidUpdateEvent(event: AndroidUpdateEvent): void {
+    const current = this.state.update;
+    if (event.type === 'progress') {
+      const percent = typeof event.percent === 'number'
+        ? Math.min(100, Math.max(0, event.percent))
+        : event.totalBytes && event.downloadedBytes
+          ? Math.min(100, (event.downloadedBytes / event.totalBytes) * 100)
+          : current.progress;
+      this.patchUpdate({
+        phase: 'downloading',
+        progress: percent,
+        downloadedBytes: event.downloadedBytes ?? current.downloadedBytes,
+        totalBytes: event.totalBytes ?? current.totalBytes,
+        error: null,
+        message: '正在下载 APK…',
+      });
+    } else if (event.type === 'downloaded') {
+      this.patchUpdate({
+        phase: 'ready',
+        progress: 100,
+        readyPath: event.path ?? current.readyPath,
+        error: null,
+        message: '更新包已下载，确认后安装',
+      });
+    } else if (event.type === 'error') {
+      this.patchUpdate({
+        phase: 'error',
+        error: event.message ?? '更新下载失败',
+        message: '更新下载失败',
+        modalOpen: true,
+      });
+    }
+  }
+
+  async checkAppUpdate(options: { manual?: boolean } = {}): Promise<void> {
+    const manual = Boolean(options.manual);
+    const phase = this.state.update.phase;
+    if (phase === 'checking' || phase === 'downloading' || phase === 'installing') {
+      if (manual) this.patchUpdate({ modalOpen: true });
+      return;
+    }
+    const seq = ++this.updateSeq;
+    const bridge = await this.ensureUpdateReady();
+    this.patchUpdate({
+      phase: 'checking',
+      error: null,
+      message: manual ? '正在检查更新…' : null,
+      modalOpen: manual ? true : this.state.update.modalOpen,
+    });
+    try {
+      const release: AppUpdateRelease = await fetchLatestAppRelease({
+        token: this.state.settings.githubToken || undefined,
+      });
+      if (seq !== this.updateSeq) return;
+      const checkedAt = Date.now();
+      const currentVersion = bridge.getVersion?.() || this.state.update.currentVersion || APP_VERSION;
+      if (!isNewerVersion(release.version, currentVersion)) {
+        this.patchUpdate({
+          phase: 'not-available',
+          checkedAt,
+          currentVersion,
+          latest: release,
+          hasUpdate: false,
+          asset: null,
+          error: null,
+          message: `已是最新版本 v${currentVersion}`,
+          progress: null,
+          downloadedBytes: 0,
+          totalBytes: null,
+          readyPath: null,
+        });
+        if (manual) this.pushToast(`当前已是最新版本 v${currentVersion}`, 'ok');
+        return;
+      }
+      const mode = this.state.update.mode;
+      if (this.state.update.hasUpdate && this.state.update.latest?.version === release.version && this.state.update.phase === 'ready') {
+        this.patchUpdate({
+          checkedAt,
+          latest: release,
+          modalOpen: manual || this.state.update.modalOpen,
+        });
+        return;
+      }
+      const asset = selectUpdateAsset(
+        release,
+        this.updatePlatform,
+        mode === 'incremental' ? 'incremental' : mode === 'android' ? 'android' : mode === 'web' ? 'web' : 'full',
+      );
+      this.patchUpdate({
+        phase: 'available',
+        checkedAt,
+        currentVersion,
+        latest: release,
+        hasUpdate: true,
+        asset,
+        error: null,
+        message: asset ? `发现新版本 v${release.version}` : `发现新版本 v${release.version}，但当前平台暂无可用安装包`,
+        progress: null,
+        downloadedBytes: 0,
+        totalBytes: asset?.size ?? null,
+        readyPath: null,
+        modalOpen: manual || this.state.update.dismissedTag !== release.tag,
+      });
+      if (this.state.settings.autoDownloadUpdates && mode !== 'web' && asset) {
+        void this.downloadAppUpdate();
+      }
+    } catch (err) {
+      if (seq !== this.updateSeq) return;
+      const raw = err instanceof Error ? err.message : String(err);
+      const message = this.describeError(raw);
+      this.patchUpdate({
+        phase: 'error',
+        checkedAt: Date.now(),
+        error: message,
+        message: '检查更新失败',
+        modalOpen: manual ? true : this.state.update.modalOpen,
+      });
+    }
+  }
+
+  async downloadAppUpdate(): Promise<void> {
+    const bridge = await this.ensureUpdateReady();
+    const update = this.state.update;
+    if (!update.latest || !update.hasUpdate || !update.asset) {
+      if (update.mode === 'web') this.openUpdatePage();
+      return;
+    }
+    if (update.phase === 'downloading' || update.phase === 'installing') return;
+    if (update.mode === 'web') {
+      this.openUpdatePage();
+      this.patchUpdate({ message: '已打开下载页面，请在浏览器中完成下载' });
+      return;
+    }
+    const mode = update.mode;
+    const asset = update.asset;
+    const latest = update.latest;
+    this.patchUpdate({
+      phase: 'downloading',
+      progress: 0,
+      downloadedBytes: 0,
+      totalBytes: asset.size || null,
+      error: null,
+      readyPath: null,
+      message: mode === 'incremental'
+        ? '正在下载增量更新…'
+        : mode === 'android'
+          ? '正在下载 APK…'
+          : '正在下载完整安装包…',
+    });
+    try {
+      if (mode === 'incremental') {
+        if (!bridge.desktopUpdateDownload) throw new Error('当前平台不支持增量更新');
+        await bridge.desktopUpdateDownload({ mode: 'incremental' });
+        if (this.state.update.phase === 'downloading') {
+          this.patchUpdate({
+            phase: 'ready',
+            progress: 100,
+            message: '更新包已下载，确认后安装',
+          });
+        }
+      } else if (mode === 'android') {
+        if (!bridge.androidUpdateDownload) throw new Error('当前平台不支持应用内更新');
+        const result = await bridge.androidUpdateDownload({
+          url: asset.url,
+          fileName: asset.name,
+          version: latest.version,
+        });
+        if (result && result.path) {
+          this.patchUpdate({
+            phase: 'ready',
+            progress: 100,
+            readyPath: result.path,
+            downloadedBytes: asset.size,
+            totalBytes: asset.size || this.state.update.totalBytes,
+            message: '更新包已下载，确认后安装',
+          });
+        }
+      } else {
+        if (!bridge.desktopUpdateDownload) throw new Error('当前平台不支持自动更新下载');
+        await bridge.desktopUpdateDownload({
+          mode: 'full',
+          url: asset.url,
+          fileName: asset.name,
+        });
+      }
+    } catch (err) {
+      if (this.state.update.phase !== 'error') {
+        const raw = err instanceof Error ? err.message : String(err);
+        this.patchUpdate({
+          phase: 'error',
+          error: raw,
+          message: '更新下载失败',
+          modalOpen: true,
+        });
+        this.pushToast(`更新下载失败：${raw}`, 'warn');
+      }
+    }
+  }
+
+  async installAppUpdate(): Promise<void> {
+    const bridge = await this.ensureUpdateReady();
+    const update = this.state.update;
+    if (update.mode === 'web') {
+      this.openUpdatePage();
+      return;
+    }
+    if (update.phase !== 'ready') return;
+    try {
+      if (update.mode === 'android') {
+        if (!bridge.androidUpdateInstall || !update.readyPath) throw new Error('更新包路径无效');
+        this.patchUpdate({ phase: 'installing', error: null, message: '正在打开系统安装器…' });
+        const result = await bridge.androidUpdateInstall(update.readyPath);
+        if (result && result.needsPermission) {
+          this.patchUpdate({
+            phase: 'ready',
+            message: '请先允许“安装未知应用”，授权后返回并再次点击安装',
+          });
+        } else {
+          this.patchUpdate({
+            phase: 'ready',
+            message: '已打开系统安装器，请按系统提示完成安装',
+          });
+        }
+        return;
+      }
+      if (!bridge.desktopUpdateInstall) throw new Error('当前平台不支持自动安装');
+      this.patchUpdate({ phase: 'installing', error: null, message: '正在安装更新…' });
+      await bridge.desktopUpdateInstall();
+      if (update.mode === 'incremental') {
+        this.patchUpdate({ message: '正在退出并安装更新…' });
+      } else {
+        this.patchUpdate({
+          phase: 'ready',
+          error: null,
+          message: '安装程序已启动，请按系统提示完成安装',
+        });
+      }
+    } catch (err) {
+      const raw = err instanceof Error ? err.message : String(err);
+      this.patchUpdate({ phase: 'error', error: raw, message: '安装更新失败', modalOpen: true });
+    }
+  }
+
+  openUpdateModal(): void {
+    this.patchUpdate({ modalOpen: true });
+  }
+
+  dismissUpdateModal(): void {
+    const tag = this.state.update.latest?.tag ?? null;
+    if (tag) saveStored(APP_KEY.updateDismissed, tag);
+    this.patchUpdate({
+      modalOpen: false,
+      dismissedTag: tag ?? this.state.update.dismissedTag,
+    });
+  }
+
+  openUpdatePage(): void {
+    const url = this.state.update.latest?.htmlUrl || APP_RELEASE_PAGE_URL;
+    void import('../platform/bridge')
+      .then(({ getBridge }) => getBridge().openExternal(url))
+      .catch(() => {
+        if (typeof window !== 'undefined') window.open(url, '_blank', 'noopener,noreferrer');
+      });
   }
 
   private async notifyUser(title: string, body: string): Promise<void> {

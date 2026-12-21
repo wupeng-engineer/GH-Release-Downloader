@@ -1,7 +1,7 @@
 {
   "name": "gh-release-downloader",
   "private": true,
-  "version": "2.4.4",
+  "version": "2.6.0",
   "description": "GH Release Downloader — 多端统一的 GitHub / Gitee Release 查询与下载工具（Windows / Android / Web）",
   "author": "GHRD",
   "license": "GPL-3.0-only",
@@ -17,15 +17,18 @@
   "main": "electron/main.cjs",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "node scripts/sync-version.mjs && tsc -b && vite build",
     "preview": "vite preview",
     "typecheck": "tsc -b --pretty false",
     "test": "vitest run",
     "test:watch": "vitest",
+    "version:sync": "node scripts/sync-version.mjs",
+    "version:check": "node scripts/sync-version.mjs --check",
+    "version:tag": "node scripts/sync-version.mjs --tag",
     "desktop:start": "node scripts/run-electron.cjs .",
     "desktop:dev": "concurrently -k \"vite\" \"wait-on tcp:127.0.0.1:5173 && node scripts/run-electron.cjs .\"",
-    "desktop:build": "pnpm build && electron-builder --win --x64",
-    "desktop:pack": "pnpm build && electron-builder --dir",
+    "desktop:build": "pnpm build && electron-builder --win --x64 --publish never",
+    "desktop:pack": "pnpm build && electron-builder --dir --publish never",
     "cap:sync": "pnpm build && cap sync",
     "android:add": "cap add android",
     "android:sync": "pnpm build && cap sync android",
@@ -40,6 +43,7 @@
     "@capacitor/ios": "^7.4.3",
     "@capacitor/share": "^7.0.2",
     "dompurify": "^3.2.6",
+    "electron-updater": "^6.8.11",
     "marked": "^15.0.12",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
@@ -72,13 +76,35 @@
     "extraMetadata": {
       "main": "electron/main.cjs"
     },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "wupeng-engineer",
+        "repo": "GH-Release-Downloader",
+        "releaseType": "release"
+      }
+    ],
     "win": {
       "icon": "build/icon.ico",
       "target": [
+        "nsis",
         "zip",
         "portable"
       ],
       "artifactName": "GHRD-${version}-windows-${arch}.${ext}"
+    },
+    "nsis": {
+      "artifactName": "GHRD-${version}-windows-${arch}-setup.${ext}",
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "GH Release Downloader",
+      "differentialPackage": true
+    },
+    "portable": {
+      "artifactName": "GHRD-${version}-windows-${arch}-portable.${ext}"
     },
     "mac": {
       "target": [

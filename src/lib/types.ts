@@ -240,6 +240,8 @@ export interface Settings {
   downloadNotifications: boolean;
   autoVerify: boolean;
   autoInstallApk: boolean;
+  autoCheckUpdates: boolean;
+  autoDownloadUpdates: boolean;
   mirrorSourceUrl: string;
   fixedMirror: MirrorId | 'auto';
   mirrors: Mirror[];
@@ -267,6 +269,7 @@ export type RouteName =
   | 'downloads'
   | 'settings'
   | 'settings-download'
+  | 'settings-about'
   | 'logs'
   | 'desktop-code';
 
@@ -325,4 +328,43 @@ export interface RankList {
   footLeft: string;
   footRight: string;
   items: RankItem[];
+}
+
+export interface AppUpdateAsset {
+  name: string;
+  url: string;
+  size: number;
+}
+
+export interface AppUpdateRelease {
+  tag: string;
+  version: string;
+  title: string;
+  notes: string;
+  publishedAt: string;
+  htmlUrl: string;
+  prerelease: boolean;
+  assets: AppUpdateAsset[];
+}
+
+export type UpdatePhase = 'idle' | 'checking' | 'not-available' | 'available' | 'downloading' | 'ready' | 'installing' | 'error';
+
+export type UpdateMode = 'incremental' | 'full' | 'web' | 'android';
+
+export interface UpdateState {
+  phase: UpdatePhase;
+  currentVersion: string;
+  checkedAt: number | null;
+  latest: AppUpdateRelease | null;
+  hasUpdate: boolean;
+  asset: AppUpdateAsset | null;
+  mode: UpdateMode;
+  modalOpen: boolean;
+  dismissedTag: string | null;
+  progress: number | null;
+  downloadedBytes: number;
+  totalBytes: number | null;
+  readyPath: string | null;
+  error: string | null;
+  message: string | null;
 }

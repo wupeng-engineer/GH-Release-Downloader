@@ -89,7 +89,7 @@ export default function LogsScreen() {
         </div>
 
         <p className="section-meta" style={{ textAlign: 'center', padding: '0 6px 10px' }}>
-          日志最多保留 {Math.max(100, settings.logLimit || logLimit)} 条，自动脱敏令牌与账户信息；导出文件为 .log 文本
+          日志最多保留 {Math.max(100, settings.logLimit || logLimit)} 条，自动脱敏令牌与账户信息；导出为 .txt 文本，Android 保存在 下载/GHReleaseDownloader/
         </p>
       </main>
 

@@ -3,8 +3,7 @@ import { DEFAULT_MIRRORS, cloneMirrors, normalizeMirrors } from '../lib/mirror';
 import { loadStored, removeStored, saveStored } from '../lib/storage';
 import { getBridge } from '../platform/bridge';
 
-export const APP_VERSION = '2.4.4';
-export const APP_VERSION_CODE = 32;
+export { APP_VERSION, APP_VERSION_CODE } from '../lib/version';
 export const MIRROR_POOL_DATE = '2026-12';
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -21,6 +20,8 @@ export const DEFAULT_SETTINGS: Settings = {
   downloadNotifications: true,
   autoVerify: true,
   autoInstallApk: false,
+  autoCheckUpdates: true,
+  autoDownloadUpdates: true,
   mirrorSourceUrl: '',
   fixedMirror: 'auto',
   mirrors: cloneMirrors(DEFAULT_MIRRORS),

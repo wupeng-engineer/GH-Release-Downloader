@@ -11,7 +11,7 @@ function tokenTail(token: string): string {
 }
 
 export default function SettingsScreen() {
-  const { settings, favorites, subscriptions, logs, rate, tasks } = useAppState();
+  const { settings, subscriptions, logs, rate } = useAppState();
   const [editing, setEditing] = useState<'github' | 'gitee' | null>(null);
   const [tokenInput, setTokenInput] = useState('');
   const [showWebdav, setShowWebdav] = useState(false);
@@ -137,11 +137,11 @@ export default function SettingsScreen() {
           </button>
         </section>
 
-        <section className="card settings-group" aria-label="订阅与更新">
+        <section className="card settings-group" aria-label="订阅">
           <div className="card-head">
-            <div className="card-title"><Icon name="bell" size={24} />订阅与更新</div>
+            <div className="card-title"><Icon name="bell" size={24} />订阅</div>
           </div>
-            <button className="set-row" type="button" onClick={() => store.navigate('/subscriptions')}>
+          <button className="set-row" type="button" onClick={() => store.navigate('/subscriptions')}>
             <span className="set-glyph set-glyph--green"><Icon name="bell" size={24} /></span>
             <span className="set-main"><span className="set-title">订阅的仓库</span><span className="set-sub">{subUpdates} 条有新版本 · 自动检查间隔 {settings.subscriptionIntervalHours} 小时</span></span>
             <span className="set-value">{subscriptions.length} 条</span>
@@ -177,7 +177,7 @@ export default function SettingsScreen() {
           <div className="card-head">
             <div className="card-title"><Icon name="package" size={24} />关于</div>
           </div>
-          <button className="set-row" type="button" onClick={() => store.pushToast(`GH Release Downloader v${APP_VERSION} · 收藏 ${favorites.length} · 任务 ${tasks.length}`)}>
+          <button className="set-row" type="button" onClick={() => store.navigate('/settings/about')}>
             <span className="set-glyph"><AppLogo size={24} /></span>
             <span className="set-main"><span className="set-title">GH Release Downloader</span><span className="set-sub">React · Electron · Capacitor · 开源协议 GPL-3.0</span></span>
             <span className="set-value">v{APP_VERSION}</span>

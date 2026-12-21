@@ -29,6 +29,14 @@ const api = {
   readSecrets: () => ipcRenderer.sendSync('secrets:get'),
   writeSecrets: (credentials) => ipcRenderer.sendSync('secrets:set', credentials),
   getVersion: () => ipcRenderer.sendSync('app:get-version'),
+  getUpdateMode: () => ipcRenderer.sendSync('update:mode'),
+  desktopUpdateDownload: (options) => ipcRenderer.invoke('update:download', options),
+  desktopUpdateInstall: () => ipcRenderer.invoke('update:install'),
+  onDesktopUpdateEvent: (cb) => {
+    const listener = (_event, payload) => cb(payload);
+    ipcRenderer.on('update:event', listener);
+    return () => ipcRenderer.removeListener('update:event', listener);
+  },
   window: {
     minimize: () => ipcRenderer.send('window:minimize'),
     maximize: () => ipcRenderer.send('window:maximize'),

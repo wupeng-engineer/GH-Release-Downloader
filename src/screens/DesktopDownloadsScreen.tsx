@@ -193,7 +193,7 @@ export default function DesktopDownloadsScreen() {
                       <div className="progress-track"><div className={`progress-fill ${fillClass(task.status)}`} style={{ width: `${percent}%` }} /></div>
                       <div className="progress-meta">
                         <span>
-                          {task.status === 'running' ? `剩余 ${formatClock(task.etaSeconds ?? 0)}` : task.status === 'paused' ? '恢复网络后自动继续' : task.status === 'completed' ? `用时 ${task.startedAt && task.finishedAt ? formatClock(Math.max(0, Math.round((task.finishedAt - task.startedAt) / 1000))) : '—'}` : task.status === 'queued' ? '等待空闲连接' : ''}
+                          {task.status === 'running' ? `剩余 ${task.etaSeconds == null ? '--' : formatClock(task.etaSeconds)}` : task.status === 'paused' ? '恢复网络后自动继续' : task.status === 'completed' ? `用时 ${task.startedAt && task.finishedAt ? formatClock(Math.max(0, Math.round((task.finishedAt - task.startedAt) / 1000))) : '—'}` : task.status === 'queued' ? '等待空闲连接' : ''}
                         </span>
                         <span className="mono">{task.status === 'running' ? `${task.segments ?? 8} 段连接 · HTTP Range` : task.status === 'paused' ? '0 段连接' : task.mirrorHost || 'GH-Proxy'}</span>
                       </div>

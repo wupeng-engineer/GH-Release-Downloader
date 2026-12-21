@@ -1,4 +1,5 @@
 const { app, BrowserWindow, ipcMain, dialog, shell, Notification, Menu, session, safeStorage } = require('electron');
+const { autoUpdater } = require('electron-updater');
 const path = require('node:path');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
@@ -9,6 +10,8 @@ const { pathToFileURL } = require('node:url');
 /** @type {Map<string, { controller: AbortController, paused: boolean, cancelled: boolean }>} */
 const downloads = new Map();
 let mainWindow = null;
+/** @type {{ filePath: string, fileName: string, controller: AbortController } | null} */
+let pendingFullUpdate = null;
 
 const PROD_CSP = [
   "default-src 'self'",
@@ -184,6 +187,148 @@ function isAllowedExternalUrl(raw) {
     return (url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password;
   } catch {
     return false;
+  }
+}
+
+function desktopUpdateMode() {
+  if (process.platform !== 'win32' || !app.isPackaged) return 'full';
+  if (process.env.PORTABLE_EXECUTABLE_FILE || process.env.PORTABLE_EXECUTABLE_DIR) return 'full';
+  const updateConfig = path.join(process.resourcesPath, 'app-update.yml');
+  if (!fs.existsSync(updateConfig)) return 'full';
+  const dir = path.dirname(process.execPath);
+  const uninstaller = ['Uninstall GH Release Downloader.exe', `Uninstall ${app.getName()}.exe`]
+    .some((name) => fs.existsSync(path.join(dir, name)));
+  return uninstaller ? 'incremental' : 'full';
+}
+
+function isAllowedUpdateAssetUrl(raw) {
+  try {
+    const url = new URL(String(raw));
+    if (!isAllowedDownloadUrl(url.toString())) return false;
+    const host = url.hostname.toLowerCase();
+    return host === 'github.com' || host === 'api.github.com' || host.endsWith('.githubusercontent.com');
+  } catch {
+    return false;
+  }
+}
+
+function sendUpdateEvent(payload) {
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('update:event', payload);
+}
+
+function installUpdaterEvents() {
+  autoUpdater.autoDownload = false;
+  autoUpdater.autoInstallOnAppQuit = false;
+  autoUpdater.on('update-available', (info) => {
+    sendUpdateEvent({ type: 'available', version: info && info.version, mode: 'incremental' });
+  });
+  autoUpdater.on('update-not-available', (info) => {
+    sendUpdateEvent({ type: 'not-available', version: info && info.version, mode: 'incremental' });
+  });
+  autoUpdater.on('download-progress', (progress) => {
+    sendUpdateEvent({
+      type: 'progress',
+      mode: 'incremental',
+      percent: typeof progress.percent === 'number' ? progress.percent : undefined,
+      transferred: typeof progress.transferred === 'number' ? progress.transferred : undefined,
+      total: typeof progress.total === 'number' ? progress.total : undefined,
+    });
+  });
+  autoUpdater.on('update-downloaded', (info) => {
+    sendUpdateEvent({ type: 'downloaded', version: info && info.version, mode: 'incremental' });
+  });
+  autoUpdater.on('error', (error) => {
+    sendUpdateEvent({
+      type: 'error',
+      mode: 'incremental',
+      message: error && error.message ? error.message : '自动更新出错',
+    });
+  });
+}
+
+function sanitizeUpdateFileName(raw, url) {
+  let name = String(raw || '').trim();
+  if (!name) {
+    try { name = path.basename(new URL(String(url)).pathname); } catch { name = ''; }
+  }
+  name = path.basename(name);
+  if (!name || name.length > 200 || name === '.' || name === '..'
+    || !/^GHRD-[A-Za-z0-9._+-]+$/i.test(name)
+    || !/\.(exe|msi|zip|dmg|appimage|deb|apk)$/i.test(name)) {
+    throw new Error('更新文件名无效');
+  }
+  return name;
+}
+
+async function downloadFullUpdate(url, fileName) {
+  const dir = path.join(app.getPath('userData'), 'updates');
+  await fsp.mkdir(dir, { recursive: true });
+  const target = path.join(dir, fileName);
+  const part = `${target}.part`;
+  const controller = new AbortController();
+  pendingFullUpdate = { filePath: target, fileName, controller };
+  let writeStream = null;
+  try {
+    const response = await fetchWithValidatedRedirects(url, {
+      headers: { 'User-Agent': `GHRD/${app.getVersion()}`, Accept: 'application/octet-stream' },
+      signal: controller.signal,
+    });
+    if (!response.ok) throw new Error(`更新下载失败（HTTP ${response.status}）`);
+    const total = Number(response.headers.get('content-length') || 0);
+    writeStream = fs.createWriteStream(part, { flags: 'w' });
+    await new Promise((resolve, reject) => {
+      writeStream.once('open', resolve);
+      writeStream.once('error', reject);
+    });
+    let received = 0;
+    let lastSent = 0;
+    if (response.body) {
+      // @ts-ignore Node's fetch body is async-iterable
+      for await (const chunk of response.body) {
+        if (controller.signal.aborted) throw Object.assign(new Error('aborted'), { name: 'AbortError' });
+        const buffer = Buffer.from(chunk);
+        await new Promise((resolve, reject) => {
+          writeStream.write(buffer, (err) => (err ? reject(err) : resolve()));
+        });
+        received += buffer.length;
+        const now = Date.now();
+        if (now - lastSent > 200) {
+          lastSent = now;
+          sendUpdateEvent({
+            type: 'progress',
+            mode: 'full',
+            percent: total > 0 ? Math.min(100, (received / total) * 100) : undefined,
+            transferred: received,
+            total: total > 0 ? total : undefined,
+          });
+        }
+      }
+    }
+    await new Promise((resolve, reject) => {
+      writeStream.end((err) => (err ? reject(err) : resolve()));
+    });
+    writeStream = null;
+    await fsp.rm(target, { force: true }).catch(() => undefined);
+    await fsp.rename(part, target);
+    sendUpdateEvent({
+      type: 'downloaded',
+      mode: 'full',
+      filePath: target,
+      transferred: received,
+      total: total > 0 ? total : undefined,
+      percent: 100,
+    });
+  } catch (error) {
+    if (writeStream) {
+      try { writeStream.destroy(); } catch { /* ignore */ }
+    }
+    await fsp.rm(part, { force: true }).catch(() => undefined);
+    pendingFullUpdate = null;
+    sendUpdateEvent({
+      type: 'error',
+      mode: 'full',
+      message: error && error.message ? error.message : '完整安装包下载失败',
+    });
   }
 }
 
@@ -480,11 +625,57 @@ if (!gotLock) {
   app.whenReady().then(() => {
     if (process.platform !== 'darwin') Menu.setApplicationMenu(null);
     installContentSecurityPolicy();
+    installUpdaterEvents();
 
     ipcMain.on('secrets:get', (event) => { event.returnValue = readCredentials(); });
     ipcMain.on('secrets:set', (event, value) => { event.returnValue = writeCredentials(value); });
 
     ipcMain.on('app:get-version', (event) => { event.returnValue = app.getVersion(); });
+    ipcMain.on('update:mode', (event) => { event.returnValue = desktopUpdateMode(); });
+
+    ipcMain.handle('update:download', async (_event, options) => {
+      const mode = desktopUpdateMode();
+      if (options && options.mode === 'incremental' && mode === 'incremental') {
+        try {
+          autoUpdater.autoDownload = false;
+          const result = await autoUpdater.checkForUpdates();
+          const remote = result && result.updateInfo && String(result.updateInfo.version || '').replace(/^v/i, '');
+          if (!remote || remote === app.getVersion()) {
+            sendUpdateEvent({ type: 'not-available', version: remote || app.getVersion(), mode: 'incremental' });
+            return;
+          }
+          await autoUpdater.downloadUpdate();
+        } catch (error) {
+          sendUpdateEvent({
+            type: 'error',
+            mode: 'incremental',
+            message: error && error.message ? error.message : '增量更新下载失败',
+          });
+        }
+        return;
+      }
+      const url = String((options && options.url) || '');
+      if (!isAllowedUpdateAssetUrl(url)) throw new Error('不支持的更新下载地址');
+      const fileName = sanitizeUpdateFileName(options && options.fileName, url);
+      void downloadFullUpdate(url, fileName);
+    });
+
+    ipcMain.handle('update:install', async () => {
+      if (desktopUpdateMode() === 'incremental') {
+        sendUpdateEvent({ type: 'installing', mode: 'incremental' });
+        autoUpdater.quitAndInstall(false, true);
+        return;
+      }
+      const filePath = pendingFullUpdate && pendingFullUpdate.filePath;
+      const updateDir = path.join(app.getPath('userData'), 'updates');
+      if (!filePath || !isPathWithin(updateDir, filePath) || !fs.existsSync(filePath)) {
+        throw new Error('没有可安装的更新包，请重新下载');
+      }
+      sendUpdateEvent({ type: 'installing', mode: 'full', filePath });
+      const openError = await shell.openPath(filePath);
+      if (openError) throw new Error(openError);
+    });
+
     ipcMain.on('window:minimize', (event) => BrowserWindow.fromWebContents(event.sender)?.minimize());
     ipcMain.on('window:maximize', (event) => {
       const win = BrowserWindow.fromWebContents(event.sender);

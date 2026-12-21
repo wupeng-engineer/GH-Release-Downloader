@@ -39,8 +39,8 @@ export function formatSpeed(bps: number): string {
   return `${formatBytes(bps, 1)}/s`;
 }
 
-export function formatClock(seconds: number): string {
-  if (!Number.isFinite(seconds) || seconds < 0) return '--:--';
+export function formatClock(seconds?: number | null): string {
+  if (seconds == null || !Number.isFinite(seconds) || seconds < 0) return '--:--';
   const s = Math.round(seconds);
   const m = Math.floor(s / 60);
   const r = s % 60;

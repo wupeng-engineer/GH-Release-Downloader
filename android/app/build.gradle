@@ -1,6 +1,11 @@
 apply plugin: 'com.android.application'
 
 def packageJson = new groovy.json.JsonSlurper().parse(rootProject.file('../package.json'))
+def ghrdVersionParts = packageJson.version.tokenize('.')
+if (ghrdVersionParts.size() < 3) {
+    throw new GradleException("package.json version must be MAJOR.MINOR.PATCH, got: ${packageJson.version}")
+}
+def ghrdVersionCode = ghrdVersionParts[0].toInteger() * 10000 + ghrdVersionParts[1].toInteger() * 100 + ghrdVersionParts[2].toInteger()
 def keystoreProperties = new Properties()
 def keystorePropertiesFile = rootProject.file('keystore.properties')
 if (keystorePropertiesFile.exists()) {
@@ -17,11 +22,14 @@ if (releaseKeystorePath && !file(releaseKeystorePath).exists()) {
 android {
     namespace "io.ghrd.app"
     compileSdk rootProject.ext.compileSdkVersion
+    buildFeatures {
+        buildConfig true
+    }
     defaultConfig {
         applicationId "io.ghrd.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 32
+        versionCode ghrdVersionCode
         versionName packageJson.version
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {

@@ -201,7 +201,11 @@ html[data-state="discover"] .dsk-left-discover { display: flex; }
 .dr-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .dr-name { font-size: 12.5px; font-weight: 650; letter-spacing: -.005em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dr-name span { color: var(--color-muted); font-weight: 450; }
-.dr-desc { font-size: 11px; color: var(--color-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
+.dr-desc {
+  font-size: 11px; color: var(--color-muted); line-height: 1.45; margin-top: 1px;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3;
+  overflow: hidden; overflow-wrap: anywhere; word-break: break-word; max-width: 100%;
+}
 .dr-meta { display: flex; align-items: center; gap: 7px; margin-top: 4px; font-family: var(--font-mono); font-size: 9px; color: var(--color-muted); white-space: nowrap; overflow: hidden; }
 .dr-meta .ico { display: inline-flex; align-items: center; gap: 2px; }
 .dr-meta .ico .icon { width: 10px; height: 10px; }
@@ -597,8 +601,12 @@ html[data-state="subs"] .dsk-layer { display: block; }
 .dsk-article h2 { font-size: 18px; }
 .dsk-set-top h2 { font-size: 18px; }
 
-/* 首页列表：说明文本不再截断 */
-.dr-desc { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.45; }
+/* 首页列表：说明文本完整展示但最多三行 */
+.dr-desc {
+  white-space: normal; text-overflow: clip; line-height: 1.45;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3;
+  overflow: hidden; overflow-wrap: anywhere; word-break: break-word; max-width: 100%;
+}
 .dr-rank { color: var(--color-muted); }
 .dsk-avatar { color: #ffb08e; }
 .dsk-doc-repo .dsk-avatar { color: #ffb08e; background: #17201b; }

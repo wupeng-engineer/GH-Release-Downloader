@@ -6,6 +6,7 @@ import DetailScreen from './screens/DetailScreen';
 import DownloadsScreen from './screens/DownloadsScreen';
 import SettingsScreen from './screens/SettingsScreen';
 import SettingsDownloadScreen from './screens/SettingsDownloadScreen';
+import SettingsAboutScreen from './screens/SettingsAboutScreen';
 import LogsScreen from './screens/LogsScreen';
 import FoldScreen from './screens/FoldScreen';
 import DesktopHomeScreen from './screens/DesktopHomeScreen';
@@ -16,6 +17,7 @@ import FavoritesScreen from './screens/FavoritesScreen';
 import SubscriptionsScreen from './screens/SubscriptionsScreen';
 import DesktopFavoritesScreen from './screens/DesktopFavoritesScreen';
 import DesktopSubscriptionsScreen from './screens/DesktopSubscriptionsScreen';
+import UpdateModal from './ui/UpdateModal';
 
 function DesktopLogsRedirect() {
   useEffect(() => {
@@ -32,7 +34,7 @@ function SelectedScreen() {
     if (route === 'favorites') return <DesktopFavoritesScreen />;
     if (route === 'subscriptions') return <DesktopSubscriptionsScreen />;
     if (route === 'downloads') return <DesktopDownloadsScreen />;
-    if (route === 'settings' || route === 'settings-download') return <DesktopSettingsScreen />;
+    if (route === 'settings' || route === 'settings-download' || route === 'settings-about') return <DesktopSettingsScreen />;
     if (route === 'logs') return <DesktopLogsRedirect />;
     return <DesktopHomeScreen />;
   }
@@ -54,6 +56,8 @@ function SelectedScreen() {
       return <SettingsScreen />;
     case 'settings-download':
       return <SettingsDownloadScreen />;
+    case 'settings-about':
+      return <SettingsAboutScreen />;
     case 'logs':
       return <LogsScreen />;
     default:
@@ -99,6 +103,7 @@ export default function App() {
   return (
     <>
       <SelectedScreen />
+      <UpdateModal />
       <ToastLayer />
     </>
   );

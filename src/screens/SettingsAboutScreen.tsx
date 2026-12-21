@@ -1,0 +1,65 @@
+import { store, useAppState } from '../state/store';
+import { AppStatusBar } from '../ui/Shell';
+import { AppLogo, Icon } from '../ui/Icon';
+import { APP_VERSION, APP_VERSION_CODE, MIRROR_POOL_DATE } from '../state/settings';
+
+export default function SettingsAboutScreen() {
+  const { settings, update } = useAppState();
+
+  return (
+    <div className="screen">
+      <AppStatusBar />
+      <div className="detail-bar">
+        <button className="icon-btn" type="button" aria-label="返回设置" onClick={() => store.navigate('/settings')}><Icon name="chevron-left" size={24} /></button>
+        <div className="detail-title">
+          <h1>关于</h1>
+          <div className="eyebrow">ABOUT · VERSION &amp; UPDATES</div>
+        </div>
+        <span aria-hidden="true" />
+      </div>
+
+      <main className="content">
+        <section className="card settings-group" aria-label="应用信息">
+          <div className="card-head">
+            <div className="card-title"><AppLogo size={24} />GH Release Downloader</div>
+            <span className="section-meta">v{APP_VERSION} ({APP_VERSION_CODE})</span>
+          </div>
+          <div style={{ padding: '0 16px 14px' }}>
+            <p className="dsk-note-line">跨平台 GitHub / Gitee Release 搜索与断点续传下载器，支持 Android、折叠屏与桌面端。</p>
+            <div className="dsk-info-strip">
+              <div><span>协议</span><strong>GPL-3.0</strong></div>
+              <div><span>技术栈</span><strong>React · Electron · Capacitor</strong></div>
+              <div><span>线路池</span><strong>{MIRROR_POOL_DATE} 实测</strong></div>
+            </div>
+          </div>
+        </section>
+
+        <section className="card settings-group" aria-label="应用更新">
+          <div className="card-head">
+            <div className="card-title"><Icon name="package" size={24} />应用更新</div>
+            <span className="section-meta">当前版本 v{update.currentVersion || APP_VERSION}</span>
+          </div>
+          <button className="set-row" type="button" onClick={() => store.updateSettings({ autoCheckUpdates: !settings.autoCheckUpdates })}>
+            <span className="set-glyph set-glyph--primary"><Icon name="refresh" size={24} /></span>
+            <span className="set-main"><span className="set-title">自动检查应用更新</span><span className="set-sub">启动后及每 6 小时静默检查一次</span></span>
+            <span className="set-value">{settings.autoCheckUpdates ? '已开启' : '已关闭'}</span>
+          </button>
+          <button className="set-row" type="button" onClick={() => store.updateSettings({ autoDownloadUpdates: !settings.autoDownloadUpdates })}>
+            <span className="set-glyph"><Icon name="download" size={24} /></span>
+            <span className="set-main"><span className="set-title">自动下载应用更新</span><span className="set-sub">发现新版本后立即下载安装包（浏览器端不适用）</span></span>
+            <span className="set-value">{settings.autoDownloadUpdates ? '已开启' : '已关闭'}</span>
+          </button>
+          <button className="set-row" type="button" disabled={update.phase === 'checking'} onClick={() => void store.checkAppUpdate({ manual: true })}>
+            <span className="set-glyph"><Icon name="package" size={24} /></span>
+            <span className="set-main">
+              <span className="set-title">检查应用更新</span>
+              <span className="set-sub">{update.message || `当前版本 v${update.currentVersion || APP_VERSION}`}{update.error ? ` · ${update.error}` : ''}</span>
+            </span>
+            <span className="set-value">{update.phase === 'checking' ? '检查中…' : update.hasUpdate && update.latest ? `新版本 v${update.latest.version}` : '检查'}</span>
+            <Icon name="chevron-right" size={24} className="icon set-chev" />
+          </button>
+        </section>
+      </main>
+    </div>
+  );
+}

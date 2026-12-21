@@ -541,10 +541,22 @@ export class DownloadEngine {
       const now = Date.now();
       const dt = Math.max(0.001, (now - run.lastTickAt) / 1000);
       const delta = run.received - run.lastReceived;
-      const instant = delta / dt;
-      run.smoothSpeed = run.smoothSpeed === 0 ? instant : run.smoothSpeed * 0.55 + instant * 0.45;
       run.lastTickAt = now;
       run.lastReceived = run.received;
+      if (delta <= 0) {
+        // 速度为零时不要继续用衰减后的速度计算 ETA，否则剩余时间会无限增长
+        run.smoothSpeed = 0;
+        this.events.update(taskId, {
+          receivedBytes: run.received,
+          totalBytes: run.total || undefined,
+          percent: percentOf(run.received, run.total),
+          speedBps: 0,
+          etaSeconds: undefined,
+        });
+        return;
+      }
+      const instant = delta / dt;
+      run.smoothSpeed = run.smoothSpeed === 0 ? instant : run.smoothSpeed * 0.55 + instant * 0.45;
       const eta = run.total > 0 && run.smoothSpeed > 0 ? Math.max(0, (run.total - run.received) / run.smoothSpeed) : undefined;
       this.events.update(taskId, {
         receivedBytes: run.received,

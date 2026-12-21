@@ -1,3 +1,7 @@
+import { registerPlugin } from '@capacitor/core';
+import { APP_VERSION } from '../lib/version';
+import type { UpdateMode } from '../lib/types';
+
 export type RuntimePlatform = 'windows' | 'macos' | 'linux' | 'android' | 'ios' | 'web';
 
 export interface ElectronDownloadOptions {
@@ -27,6 +31,36 @@ export interface ElectronDownloadEvent {
   statusCode?: number;
 }
 
+export interface DesktopUpdateEvent {
+  type: 'available' | 'progress' | 'downloaded' | 'error' | 'installing' | 'not-available';
+  percent?: number;
+  transferred?: number;
+  total?: number;
+  version?: string;
+  filePath?: string;
+  message?: string;
+  mode?: 'incremental' | 'full';
+}
+
+export interface AndroidUpdateEvent {
+  type: 'progress' | 'downloaded' | 'error';
+  percent?: number;
+  downloadedBytes?: number;
+  totalBytes?: number;
+  message?: string;
+  path?: string;
+}
+
+interface NativeAppUpdaterPlugin {
+  download(options: { url: string; fileName: string; version: string }): Promise<{ path: string }>;
+  install(options: { path: string }): Promise<{ needsPermission?: boolean }>;
+  addListener(eventName: 'progress' | 'downloaded' | 'error', listener: (data: AndroidUpdateEvent) => void): Promise<{ remove: () => Promise<void> }>;
+}
+
+interface NativeFileSaverPlugin {
+  saveText(options: { fileName: string; content: string; mimeType?: string }): Promise<{ path?: string; fileName?: string; uri?: string }>;
+}
+
 export interface GhdrBridge {
   isElectron: boolean;
   isCapacitor: boolean;
@@ -41,6 +75,7 @@ export interface GhdrBridge {
   oauthGithubDeviceCode?(clientId: string, scope: string): Promise<Record<string, unknown>>;
   oauthGithubAccessToken?(clientId: string, deviceCode: string): Promise<Record<string, unknown>>;
   saveBlob(options: { fileName: string; relativePath: string; directory: string; blob: Blob }): Promise<{ path?: string; saved: boolean }>;
+  saveLog?(text: string, fileName: string): Promise<{ path?: string; saved: boolean }>;
   notify(title: string, body: string): Promise<void>;
   openFile?(path: string): Promise<void>;
   showItemInFolder?(path: string): Promise<void>;
@@ -48,6 +83,14 @@ export interface GhdrBridge {
   readSecrets?(): (StoredCredentials & { available?: boolean });
   writeSecrets?(credentials: StoredCredentials): boolean;
   getVersion(): string;
+  /** 桌面端由主进程判断是否支持 NSIS 增量更新；否则返回 full/web。 */
+  getUpdateMode?(): UpdateMode;
+  desktopUpdateDownload?(options: { mode: 'incremental' | 'full'; url?: string; fileName?: string }): Promise<void>;
+  desktopUpdateInstall?(): Promise<void>;
+  onDesktopUpdateEvent?(cb: (event: DesktopUpdateEvent) => void): () => void;
+  androidUpdateDownload?(options: { url: string; fileName: string; version: string }): Promise<{ path: string }>;
+  androidUpdateInstall?(path: string): Promise<{ needsPermission?: boolean }>;
+  onAndroidUpdateEvent?(cb: (event: AndroidUpdateEvent) => void): () => void;
 }
 
 function detectWebPlatform(): RuntimePlatform {
@@ -127,6 +170,10 @@ async function capacitorSaveBlob(fileName: string, relativePath: string, blob: B
 
 let cachedBridge: GhdrBridge | null = null;
 
+function getNativeUpdater(): NativeAppUpdaterPlugin {
+  return registerPlugin<NativeAppUpdaterPlugin>('AppUpdater');
+}
+
 export function getBridge(): GhdrBridge {
   if (cachedBridge) return cachedBridge;
   const electronBridge = (globalThis as { ghrd?: GhdrBridge }).ghrd;
@@ -158,6 +205,18 @@ export function getBridge(): GhdrBridge {
       if (isCapacitor) return capacitorSaveBlob(fileName, relativePath, blob);
       return webSaveBlob(fileName, blob);
     },
+    async saveLog(text: string, fileName: string) {
+      if (isCapacitor && platform === 'android') {
+        const res = await registerPlugin<NativeFileSaverPlugin>('FileSaver').saveText({
+          fileName,
+          content: text,
+          mimeType: 'text/plain',
+        });
+        return { saved: true, path: res.path };
+      }
+      const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+      return capacitorSaveBlob(fileName, '', blob);
+    },
     async notify(title: string, body: string) {
       try {
         if (typeof Notification === 'undefined') return;
@@ -172,7 +231,29 @@ export function getBridge(): GhdrBridge {
       }
     },
     getVersion() {
-      return '2.4.4';
+      return APP_VERSION;
+    },
+    async androidUpdateDownload(options) {
+      return getNativeUpdater().download(options);
+    },
+    async androidUpdateInstall(path: string) {
+      return getNativeUpdater().install({ path });
+    },
+    onAndroidUpdateEvent(cb) {
+      let disposed = false;
+      let handle: { remove: () => Promise<void> } | null = null;
+      const plugin = getNativeUpdater();
+      const attach = async () => {
+        const h = await plugin.addListener('progress', cb);
+        if (disposed) void h.remove();
+        else handle = h;
+      };
+      void attach().catch(() => undefined);
+      return () => {
+        disposed = true;
+        if (handle) void handle.remove();
+        handle = null;
+      };
     },
   };
   cachedBridge = bridge;

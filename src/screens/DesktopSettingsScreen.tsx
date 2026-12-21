@@ -12,7 +12,7 @@ const SECTIONS: Array<{ key: SettingsSection; label: string; icon: string }> = [
   { key: 'account', label: '账户与令牌', icon: 'key' },
   { key: 'download', label: '下载与镜像', icon: 'download' },
   { key: 'theme', label: '主题与显示', icon: 'palette' },
-  { key: 'subscription', label: '订阅与更新', icon: 'bell' },
+  { key: 'subscription', label: '订阅', icon: 'bell' },
   { key: 'backup', label: '备份与同步', icon: 'cloud' },
   { key: 'logs', label: '日志与诊断', icon: 'terminal' },
   { key: 'about', label: '关于', icon: 'package' },
@@ -22,7 +22,7 @@ const SECTION_META: Record<SettingsSection, { title: string; desc: string }> = {
   account: { title: '账户与令牌', desc: 'GitHub / Gitee 访问令牌 · 仅保存在本机' },
   download: { title: '下载与镜像', desc: '线路池、并发连接与校验策略 · 设置项变更即时保存' },
   theme: { title: '主题与显示', desc: '外观主题、大屏双栏与界面偏好' },
-  subscription: { title: '订阅与更新', desc: '新版本检查周期与通知策略' },
+  subscription: { title: '订阅', desc: '仓库 Release 订阅与通知策略' },
   backup: { title: '备份与同步', desc: 'WebDAV 远端备份 · 配置、收藏与订阅' },
   logs: { title: '日志与诊断', desc: '运行日志、环形缓冲与诊断导出' },
   about: { title: '关于', desc: '应用版本、协议与致谢' },
@@ -84,7 +84,7 @@ function mirrorBarValue(m: Mirror): number {
 }
 
 export default function DesktopSettingsScreen() {
-  const { settings, settingsSection, logs, subscriptions, rate } = useAppState();
+  const { settings, settingsSection, logs, subscriptions, rate, update } = useAppState();
   const [editor, setEditor] = useState<{ mirror: Mirror | null } | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const section = SECTION_META[settingsSection] ? settingsSection : 'download';
@@ -148,7 +148,7 @@ export default function DesktopSettingsScreen() {
               </div>
               <div className="dsk-set-foot">
                 <span>版本 v{APP_VERSION} ({APP_VERSION_CODE})</span>
-                <button type="button" onClick={() => store.pushToast(`当前已是最新版本 v${APP_VERSION}`, 'info')}>检查更新</button>
+                <button type="button" disabled={update.phase === 'checking'} onClick={() => void store.checkAppUpdate({ manual: true })}>{update.phase === 'checking' ? '检查中…' : '检查更新'}</button>
               </div>
             </aside>
 
@@ -391,26 +391,29 @@ export default function DesktopSettingsScreen() {
                 )}
 
                 {section === 'subscription' && (
-                  <section className="dsk-card">
-                    <div className="dsk-card-head">
-                      <div className="dsk-card-title"><Icon name="bell" />订阅</div>
-                      <span className="dsk-card-sub">{subUpdates} 条有新版本 · 共 {subscriptions.length} 条</span>
-                    </div>
-                    <div className="dsk-card-body">
-                      <div className="dsk-row-between">
-                        <div><div className="dsk-label">自动检查间隔</div><div className="dsk-note-line">每小时检查一次订阅仓库的新 Release</div></div>
-                        <Stepper label="检查间隔" value={settings.subscriptionIntervalHours} min={1} max={24} onChange={(v) => store.updateSettings({ subscriptionIntervalHours: v })} />
+                  <>
+                    <section className="dsk-card">
+                      <div className="dsk-card-head">
+                        <div className="dsk-card-title"><Icon name="bell" />订阅</div>
+                        <span className="dsk-card-sub">{subUpdates} 条有新版本 · 共 {subscriptions.length} 条</span>
                       </div>
-                      <div className="dsk-row-between">
-                        <div><div className="dsk-label">通知新版本</div><div className="dsk-note-line">发现新 Release 时在桌面通知并标记红点</div></div>
-                        <Switch on={settings.downloadNotifications} label="通知新版本" onClick={() => store.updateSettings({ downloadNotifications: !settings.downloadNotifications })} />
+                      <div className="dsk-card-body">
+                        <div className="dsk-row-between">
+                          <div><div className="dsk-label">自动检查间隔</div><div className="dsk-note-line">每小时检查一次订阅仓库的新 Release</div></div>
+                          <Stepper label="检查间隔" value={settings.subscriptionIntervalHours} min={1} max={24} onChange={(v) => store.updateSettings({ subscriptionIntervalHours: v })} />
+                        </div>
+                        <div className="dsk-row-between">
+                          <div><div className="dsk-label">通知新版本</div><div className="dsk-note-line">发现新 Release 时在桌面通知并标记红点</div></div>
+                          <Switch on={settings.downloadNotifications} label="通知新版本" onClick={() => store.updateSettings({ downloadNotifications: !settings.downloadNotifications })} />
+                        </div>
+                        <div className="dsk-row-between">
+                          <div><div className="dsk-label">订阅列表</div><div className="dsk-note-line">查看全部订阅与待更新版本</div></div>
+                          <button className="btn btn--sm" type="button" onClick={() => store.navigate('/subscriptions')}><Icon name="bell" />管理订阅</button>
+                        </div>
                       </div>
-                      <div className="dsk-row-between">
-                        <div><div className="dsk-label">订阅列表</div><div className="dsk-note-line">查看全部订阅与待更新版本</div></div>
-              <button className="btn btn--sm" type="button" onClick={() => store.navigate('/subscriptions')}><Icon name="bell" />管理订阅</button>
-                      </div>
-                    </div>
-                  </section>
+                    </section>
+
+                  </>
                 )}
 
                 {section === 'backup' && (
@@ -463,20 +466,45 @@ export default function DesktopSettingsScreen() {
                 )}
 
                 {section === 'about' && (
-                  <section className="dsk-card">
-                    <div className="dsk-card-head">
-                      <div className="dsk-card-title"><AppLogo size={18} />GH Release Downloader</div>
-                      <span className="dsk-card-sub">v{APP_VERSION} ({APP_VERSION_CODE})</span>
-                    </div>
-                    <div className="dsk-card-body">
-                      <p className="dsk-note-line">跨平台 GitHub / Gitee Release 搜索与断点续传下载器，支持 Android、折叠屏与桌面端。</p>
-                      <div className="dsk-info-strip">
-                        <div><span>协议</span><strong>GPL-3.0</strong></div>
-                        <div><span>数据目录</span><strong>{formatBytes(logs.length * 256)} 日志缓存</strong></div>
-                        <div><span>线路池</span><strong>{MIRROR_POOL_DATE} 实测</strong></div>
+                  <>
+                    <section className="dsk-card">
+                      <div className="dsk-card-head">
+                        <div className="dsk-card-title"><AppLogo size={18} />GH Release Downloader</div>
+                        <span className="dsk-card-sub">v{APP_VERSION} ({APP_VERSION_CODE})</span>
                       </div>
-                    </div>
-                  </section>
+                      <div className="dsk-card-body">
+                        <p className="dsk-note-line">跨平台 GitHub / Gitee Release 搜索与断点续传下载器，支持 Android、折叠屏与桌面端。</p>
+                        <div className="dsk-info-strip">
+                          <div><span>协议</span><strong>GPL-3.0</strong></div>
+                          <div><span>数据目录</span><strong>{formatBytes(logs.length * 256)} 日志缓存</strong></div>
+                          <div><span>线路池</span><strong>{MIRROR_POOL_DATE} 实测</strong></div>
+                        </div>
+                      </div>
+                    </section>
+
+                    <section className="dsk-card">
+                      <div className="dsk-card-head">
+                        <div className="dsk-card-title"><Icon name="package" />应用更新</div>
+                        <span className="dsk-card-sub">当前版本 v{update.currentVersion || APP_VERSION} ({APP_VERSION_CODE})</span>
+                      </div>
+                      <div className="dsk-card-body">
+                        <div className="dsk-row-between">
+                          <div><div className="dsk-label">自动检查更新</div><div className="dsk-note-line">启动后及每 6 小时静默检查一次</div></div>
+                          <Switch on={settings.autoCheckUpdates} label="自动检查更新" onClick={() => store.updateSettings({ autoCheckUpdates: !settings.autoCheckUpdates })} />
+                        </div>
+                        <div className="dsk-row-between">
+                          <div><div className="dsk-label">自动下载更新</div><div className="dsk-note-line">发现新版本后立即下载：桌面优先增量，其次完整安装包；Android 下载 APK</div></div>
+                          <Switch on={settings.autoDownloadUpdates} label="自动下载更新" onClick={() => store.updateSettings({ autoDownloadUpdates: !settings.autoDownloadUpdates })} />
+                        </div>
+                        <div className="dsk-row-between">
+                          <div><div className="dsk-label">检查应用更新</div><div className="dsk-note-line">{update.message || '从 GitHub Releases 获取最新版本'}{update.error ? ` · ${update.error}` : ''}</div></div>
+                          <button className="btn btn--sm btn--primary" type="button" disabled={update.phase === 'checking'} onClick={() => void store.checkAppUpdate({ manual: true })}>
+                            <Icon name="refresh" />{update.phase === 'checking' ? '检查中…' : update.hasUpdate && update.latest ? `查看 v${update.latest.version}` : '检查更新'}
+                          </button>
+                        </div>
+                      </div>
+                    </section>
+                  </>
                 )}
               </div>
 

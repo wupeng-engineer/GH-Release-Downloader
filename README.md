@@ -5,7 +5,7 @@
 
 一个使用同一套代码覆盖 **移动端 / 折叠屏 / 桌面端** 的 GitHub / Gitee Release 查询与下载工具。支持 Windows 桌面（Electron）与 Android（Capacitor），并保留可直接运行的 Web 开发模式。
 
-> 项目协议：GPL-3.0-only · 当前版本：v2.4.4
+> 项目协议：GPL-3.0-only · 当前版本：v2.5.0
 >
 > 详细变更记录见 [CHANGELOG.md](CHANGELOG.md)。
 
@@ -37,11 +37,18 @@
 - 令牌与授权：GitHub 个人令牌、设备码 OAuth（需配置 Client ID）、Gitee 私人令牌；令牌仅保存在本机。
 - 支持浅色 / 深色主题、动态布局（手机 / 折叠屏双栏 / 桌面三栏）。
 
+### 应用内更新
+- 从 GitHub Releases 自动检查新版本，在「设置 → 关于」中手动检查、查看版本并开启/关闭自动检查与自动下载更新包。
+- 桌面端：NSIS 安装版优先使用 `electron-updater` 增量更新；便携版 / zip 版下载完整安装包并启动安装程序。
+- Android：下载 APK 并通过系统安装器安装，缺少“安装未知应用”权限时自动引导授权。
+- Web 端：跳转到 GitHub Releases 页面手动下载。
+- 更新弹窗展示版本信息、安装包大小、更新日志（Markdown）、下载进度与错误重试。
+
 ## 支持平台
 
 | 平台 | 形态 | 状态 |
 | --- | --- | --- |
-| Windows 10/11 x64 | Electron 便携版 `.exe` + `.zip` | 支持（GitHub Actions 构建） |
+| Windows 10/11 x64 | Electron NSIS 安装版 + 便携版 `.exe` + `.zip` | 支持（GitHub Actions 构建；NSIS 支持增量自动更新） |
 | Android 7.0+（minSdk 23） | Capacitor WebView APK | 支持（release 签名，未配置 keystore 时回退 debug） |
 | 折叠屏 / 平板 | Web 响应式双栏布局 | 支持 |
 | Web | Vite 开发 / 静态构建 | 支持（开发与调试） |
@@ -101,8 +108,10 @@ pnpm desktop:build
 ```
 
 产物输出到 `release/desktop/`：
-- `GHRD-<version>-windows-x64.exe`（portable 免安装）
+- `GHRD-<version>-windows-x64-setup.exe`（NSIS 安装版，支持自动更新）
+- `GHRD-<version>-windows-x64-portable.exe`（portable 免安装）
 - `GHRD-<version>-windows-x64.zip`（压缩包）
+- `latest.yml`、`GHRD-<version>-windows-x64-setup.exe.blockmap`（`electron-updater` 更新元数据）
 
 > 当前未配置代码签名证书，Windows SmartScreen 可能提示未知发布者。
 
@@ -137,13 +146,23 @@ keyPassword=******
 
 ### 版本发布
 
-1. 更新 `package.json` 的 `version`（Android 的 `versionName` 会自动读取），并按需递增 `android/app/build.gradle` 的 `versionCode`。
-2. 提交后打标签并推送：
+版本号以 `package.json` 的 `version` 为唯一来源，发布 tag 必须为 `v<version>`。
+
+1. 更新 `package.json` 的 `version`（格式 `MAJOR.MINOR.PATCH`；维护版本号时请递增 `MINOR` / `PATCH`，不要使用预发布后缀）。
+2. 同步应用内版本号与 Android 版本信息：
    ```bash
-   git tag v2.4.4
-   git push origin v2.4.4
+   pnpm version:sync
    ```
-3. GitHub Actions 的 **Build & Release** 工作流会构建 Windows 与 Android 安装包，自动上传构建产物并创建 / 更新对应的 GitHub Release。
+   - `src/lib/version.ts` 的 `APP_VERSION` 与 `APP_VERSION_CODE` 会自动更新；
+   - Android `versionName` 直接读取 `package.json`，`versionCode` 由 `android/app/build.gradle` 自动计算为 `MAJOR * 10000 + MINOR * 100 + PATCH`（例如 `2.5.0` → `20500`）；
+   - `pnpm build` / `pnpm desktop:build` / `pnpm android:build` 也会在构建前自动执行同步。
+3. 提交版本改动后创建并推送 tag：
+   ```bash
+   pnpm version:tag
+   git push origin v2.5.0
+   ```
+   `pnpm version:tag` 会校验工作区是否干净，并只创建与 `package.json` 一致的 `v<version>` tag。
+4. GitHub Actions 的 **Build & Release** 工作流会校验 `version.ts` 与 tag 是否匹配（tag 不是 `v<package.json version>` 时会失败），然后构建 Windows 与 Android 安装包，自动上传构建产物并创建 / 更新对应的 GitHub Release。
 
 也可以在 Actions 页面手动运行 **Build & Release**（`workflow_dispatch`）只构建并下载 artifacts，不创建 Release。
 
@@ -155,7 +174,7 @@ keyPassword=******
 | --- | --- | --- |
 | [CI](.github/workflows/ci.yml) | push 到 `master` / `main`、PR | 安装依赖、类型检查、单元测试、生产构建 |
 | [Build & Release](.github/workflows/release.yml) | push 标签 `v*`、手动触发 | 并行构建 Windows 桌面端与 Android APK；标签构建自动创建 GitHub Release |
-| 产物 | Actions artifacts | `GHRD-windows-x64`（exe + zip）、`GHRD-android`（release apk） |
+| 产物 | Actions artifacts | `GHRD-windows-x64`（setup exe + portable exe + zip + latest.yml）、`GHRD-android`（release apk） |
 
 ### 手动触发下载构建产物
 
@@ -195,7 +214,8 @@ keyPassword=******
 - GitHub 未配置令牌时使用匿名 API（60 次/小时），可能触发 `API 速率已用尽`，请在设置中配置 Token。
 - 公共镜像线路可用性会随时间变化，可在设置页测速、增删改源或恢复默认。
 - Android 发布包在未配置 release keystore 时会回退为 debug 签名；正式分发前请配置上述签名信息。
-- 桌面端当前未签名；GitHub Actions 产出的 exe/zip 为便携版。
+- 桌面端当前未签名，Windows SmartScreen 可能提示未知发布者。
+- 桌面增量自动更新仅支持已安装的 NSIS 版本；便携版与 zip 版会下载完整安装包后再运行安装程序。
 
 ## 安全说明
 

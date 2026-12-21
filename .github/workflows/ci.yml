@@ -30,6 +30,8 @@ jobs:
           cache: pnpm
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      - name: Check version sync
+        run: pnpm version:check
       - name: Typecheck
         run: pnpm typecheck
       - name: Unit tests

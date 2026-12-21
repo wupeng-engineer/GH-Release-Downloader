@@ -48,7 +48,7 @@ export function DskTitlebar({ crumb, back }: { crumb: string; back?: { label?: s
 }
 
 export function DskSidebar({ active }: { active: NavKey }) {
-  const { host, tasks, settings, favorites, subscriptions } = useAppState();
+  const { host, tasks, settings, favorites, subscriptions, update } = useAppState();
   const queued = tasks.filter((t) => ['queued', 'running', 'paused', 'verifying'].includes(t.status)).length;
   const mirrors = store.getMirrors();
   const preferred = mirrors.find((m) => m.id === settings.fixedMirror) ?? mirrors[0];
@@ -139,7 +139,7 @@ export function DskSidebar({ active }: { active: NavKey }) {
         </div>
         <div className="dsk-side-ver">
           <span>版本 v{APP_VERSION} ({APP_VERSION_CODE})</span>
-          <button className="dsk-check" type="button" onClick={() => store.pushToast(`当前已是最新版本 v${APP_VERSION}`, 'info')}>检查更新</button>
+          <button className="dsk-check" type="button" disabled={update.phase === 'checking'} onClick={() => void store.checkAppUpdate({ manual: true })}>{update.phase === 'checking' ? '检查中…' : '检查更新'}</button>
         </div>
       </div>
     </aside>

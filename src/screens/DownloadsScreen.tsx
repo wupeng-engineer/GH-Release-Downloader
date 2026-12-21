@@ -58,7 +58,7 @@ function TaskCard({ task }: { task: DownloadTask }) {
         <div className="progress-track"><div className={`progress-fill ${fillCls}`} style={{ width: `${task.status === 'completed' ? 100 : percent}%` }} /></div>
         <div className="progress-meta">
           <span>线路 {task.mirrorHost || 'GH-Proxy'} · {task.status === 'paused' ? '断点已保留' : task.status === 'running' ? '断点续传' : `${task.segments ?? 8} 段连接`}</span>
-          <span className="mono">{task.status === 'running' ? `剩余约 ${formatClock(task.etaSeconds ?? 0)}` : task.status === 'paused' ? '恢复网络后自动继续' : ''}</span>
+          <span className="mono">{task.status === 'running' ? `剩余约 ${task.etaSeconds == null ? '--' : formatClock(task.etaSeconds)}` : task.status === 'paused' ? '恢复网络后自动继续' : ''}</span>
         </div>
         {task.status === 'failed' && task.error && (
           <div className="task-error">

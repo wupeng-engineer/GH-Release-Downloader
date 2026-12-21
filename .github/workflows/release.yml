@@ -30,6 +30,15 @@ jobs:
           cache: pnpm
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      - name: Verify version sync and release tag
+        shell: bash
+        run: |
+          node scripts/sync-version.mjs --check
+          PKG_VERSION=$(node -p "require('./package.json').version")
+          if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ "${GITHUB_REF_NAME}" != "v${PKG_VERSION}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match package.json version v${PKG_VERSION}"
+            exit 1
+          fi
       - name: Unit tests
         run: pnpm test
       - name: Build Windows packages
@@ -41,8 +50,11 @@ jobs:
         with:
           name: GHRD-windows-x64
           path: |
-            release/desktop/GHRD-*-windows-x64.exe
+            release/desktop/GHRD-*-windows-x64-setup.exe
+            release/desktop/GHRD-*-windows-x64-setup.exe.blockmap
+            release/desktop/GHRD-*-windows-x64-portable.exe
             release/desktop/GHRD-*-windows-x64.zip
+            release/desktop/latest.yml
           if-no-files-found: error
           retention-days: 14
 
@@ -111,6 +123,15 @@ jobs:
           fi
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      - name: Verify version sync and release tag
+        shell: bash
+        run: |
+          node scripts/sync-version.mjs --check
+          PKG_VERSION=$(node -p "require('./package.json').version")
+          if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ "${GITHUB_REF_NAME}" != "v${PKG_VERSION}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match package.json version v${PKG_VERSION}"
+            exit 1
+          fi
       - name: Unit tests
         run: pnpm test
       - name: Build Android APK

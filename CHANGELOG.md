@@ -2,9 +2,51 @@
 
 本文件记录 GH Release Downloader 的重要功能、修复与安全改动，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
-## [未发布] - 2026-12-21
+## [2.6.0] - 2026-12-21
 
-> 本节记录当前工作区、尚待提交的改动，重点为安全加固、Android 发布构建与依赖升级。
+### 修复
+
+- 列表中的仓库说明不再被压成一行并溢出：移动端首页/发现/折叠屏/收藏与订阅列表以及桌面端首页/发现列表统一最多展示 3 行，超出范围可正常滚动查看。
+- 下载任务在刚开始、速度或剩余时间尚未计算出来时，不再显示 `NaN%`、`0 s` 等错误值，统一显示 `--`。
+- 更新弹窗中的“关闭 / 稍后提醒 / 后台下载 / 稍后安装 / 完成 / 前往发布页 / 立即重启安装”等按钮恢复可点击（修复按钮事件绑定错误）。
+
+### 新增
+
+- 移动端“设置 → 关于”改为独立页面（`/settings/about`），集中展示应用信息、版本、自动检查更新、自动下载更新与“检查应用更新”；桌面端“设置 → 关于”同步展示应用更新设置，设置首页只保留分区入口。
+- Android 端日志导出改用原生 `FileSaver` Capacitor 插件写入应用外部文件目录并返回实际路径，不再依赖浏览器 blob 链接（在 WebView 中不可用）。
+- 版本号自动同步：
+  - `scripts/sync-version.mjs` 以 `package.json` 的 `version` 为唯一来源，生成 `src/lib/version.ts`（`APP_VERSION`、`APP_VERSION_CODE`）。
+  - Android `versionCode` 由 `MAJOR * 10000 + MINOR * 100 + PATCH` 自动计算（2.5.0 → 20500），`versionName` 继续读取 `package.json`。
+  - 新增 `pnpm version:sync`、`pnpm version:check`、`pnpm version:tag`；`pnpm build`、`pnpm desktop:build`、`pnpm android:build` 构建前自动同步。
+  - CI 与 Release 工作流增加版本一致性校验；标签发布要求 tag 必须为 `v<package.json version>`。
+
+### 变更
+
+- “订阅与更新”分区更名为“订阅”，自动更新相关设置迁移到“关于”页面；桌面侧栏与移动设置页的“检查更新”入口仍可用并跳转到关于页。
+- README 与更新日志补充 Android 版本号规则、版本发布流程和本次修复说明。
+
+## [2.5.0] - 2026-12-21
+
+> 本版本包含应用内更新能力、安全加固、Android 发布构建与依赖升级。
+
+### 新增：应用内更新
+
+- **桌面端（Windows Electron）**
+  - 集成 `electron-updater`，主进程新增 `update:mode`、`update:download`、`update:install` IPC 与更新事件通道，preload 暴露 `getVersion`、`getUpdateMode`、`desktopUpdateDownload`、`desktopUpdateInstall`、`onDesktopUpdateEvent`。
+  - 自动识别更新方式：已安装的 NSIS 版本走 `electron-updater` 增量更新；便携版、zip 版或未生成更新配置时，下载完整安装包后通过系统默认方式启动安装程序。
+  - 增量更新与完整安装包下载均限制 GitHub 域名与 HTTPS，逐跳校验重定向，限制下载文件名与保存目录，并上报进度、完成与错误事件。
+- **Android**
+  - 新增原生 `AppUpdater` Capacitor 插件（`AppUpdaterPlugin.java`）并在 `MainActivity` 注册；下载 APK 时校验 GitHub HTTPS 域名、重定向与安全文件名，支持进度事件与缓存目录保存。
+  - 通过 FileProvider 调起系统安装器；Android 8.0+ 未授予“安装未知应用”权限时自动跳转权限设置并提示返回重试；`file_paths.xml` 新增更新缓存目录。
+- **更新界面与设置**
+  - 新增 `src/ui/UpdateModal.tsx`：展示发现新版本、下载进度（百分比与已下载/总大小）、安装就绪、已是最新版本、检查/下载失败等状态，支持 Markdown 更新日志、稍后提醒、重试、立即安装与跳转发布页。
+  - 新增 `src/lib/update.ts`：版本解析与比较（支持预发布版本）、GitHub Releases 解析（过滤不安全或元数据资产）、按平台选择安装包（Windows setup/portable/zip、Android APK、macOS/Linux 及 Web 兜底）、更新方式文案。
+  - `src/lib/version.ts` 统一版本号与发布仓库常量；`package.json` 与 Android `versionName` 升至 `2.5.0`，`versionCode` 按 `2.5.0 → 20500` 生成。
+  - `src/state/store.ts` 新增更新状态机、定时自动检查（启动后 4 秒及每 6 小时）、手动检查、自动下载、桌面/Android 更新事件处理、安装与弹窗关闭记忆；发现新版本时支持按版本号记住“稍后提醒”。
+  - 关于页（移动端与桌面端）新增“自动检查应用更新”“自动下载应用更新”“检查应用更新”，侧栏底部与桌面设置页的检查更新按钮改为真实检查最新版本；Web 端显示“浏览器下载 / 前往发布页”。
+- **测试与文档**
+  - 新增 `src/lib/update.test.ts`，覆盖版本比较、Release 资产安全过滤、各平台安装包选择与更新方式文案。
+  - 更新 `README.md`：应用内更新功能、桌面产物（NSIS/portable/zip 及 `latest.yml`）、版本发布示例与已知限制。
 
 ### 安全加固
 
@@ -50,7 +92,7 @@
 - 补充镜像前缀安全测试（`src/lib/mirror.test.ts`）。
 - 验证结果：
   - `pnpm typecheck` 通过
-  - `pnpm test`：21 个测试通过
+  - `pnpm test`：24 个测试通过
   - `pnpm build` 通过（Vite 生产构建）
   - `node --check electron/main.cjs` 通过
   - Android release 构建在本地缓存 Gradle 8.11.1 下执行 `assembleRelease` 成功（未配置 keystore，回退 debug 签名）
@@ -65,50 +107,43 @@
 建议提交全部源码、工作流与文档改动，并同时提交本文件。推荐提交信息：
 
 ```text
-chore(security): harden downloads and release pipeline, add changelog
+feat(update): add in-app update for desktop, Android and Web
 
-- harden Electron sandbox/CSP, IPC, navigation, download redirects and file paths
-- migrate desktop credentials to safeStorage with legacy migration
-- secure Gitee/GitHub OAuth, mirrors, markdown/PDF preview and HTTP size limits
-- adopt Android release signing and harden CI permissions/action checksums
-- upgrade Electron 45 / Vitest 5 and update docs, tests and CHANGELOG
+- integrate electron-updater for NSIS incremental updates with full installer fallback
+- add Android AppUpdater plugin for secure APK download and system installer flow
+- add update state machine, auto/manual check, auto download and update modal
+- resolve release versions with update notes, progress, retry and dismiss memory
+- bump to 2.5.0, update README/CHANGELOG and add update unit tests
 ```
 
 本次涉及的待提交文件（供 `git add` 参考）：
 
 ```text
-.github/workflows/ci.yml
-.github/workflows/release.yml
-.gitignore
-README.md
 CHANGELOG.md
+README.md
+.github/workflows/release.yml
 android/app/build.gradle
 android/app/src/main/AndroidManifest.xml
-android/gradle/wrapper/gradle-wrapper.properties
-capacitor.config.ts
-docs/ARCHITECTURE.md
-docs/design/ghrd/discover.html
+android/app/src/main/java/io/ghrd/app/AppUpdaterPlugin.java
+android/app/src/main/java/io/ghrd/app/MainActivity.java
+android/app/src/main/res/xml/file_paths.xml
 electron/main.cjs
 electron/preload.cjs
 package.json
 pnpm-lock.yaml
-pnpm-workspace.yaml
-scripts/build-android.mjs
-src/api/gitee.ts
-src/api/http.ts
-src/downloads/engine.ts
-src/lib/markdown.ts
-src/lib/mirror.test.ts
-src/lib/mirror.ts
-src/lib/oauth.ts
+src/App.tsx
+src/lib/types.ts
+src/lib/update.ts
+src/lib/update.test.ts
+src/lib/version.ts
 src/platform/bridge.ts
-src/screens/DetailScreen.tsx
-src/screens/DiscoverScreen.tsx
+src/screens/DesktopSettingsScreen.tsx
+src/screens/SettingsScreen.tsx
 src/state/settings.ts
-src/ui/BrowserAuth.tsx
-src/ui/CodeBrowser.tsx
-src/ui/MirrorEditor.tsx
-vite.config.ts
+src/state/store.ts
+src/styles/app.css
+src/ui/DesktopShell.tsx
+src/ui/UpdateModal.tsx
 ```
 
 ## [2.4.4] - 2026-12-20
