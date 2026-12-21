@@ -62,13 +62,32 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - uses: android-actions/setup-android@v3
-      - name: Use official Gradle distribution
-        run: sed -i 's|mirrors.cloud.tencent.com/gradle/gradle-8.11.1-all.zip|services.gradle.org/distributions/gradle-8.11.1-bin.zip|' android/gradle/wrapper/gradle-wrapper.properties
-      - name: Install Android SDK packages
+      - name: Set up Android SDK
         run: |
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          CMDLINE_TOOLS="$SDK_ROOT/cmdline-tools/latest"
+          if [ ! -x "$CMDLINE_TOOLS/bin/sdkmanager" ]; then
+            echo "cmdline-tools not found, downloading..."
+            mkdir -p "$SDK_ROOT/cmdline-tools"
+            curl -fsSL -o /tmp/cmdline-tools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+            unzip -q /tmp/cmdline-tools.zip -d /tmp/android-cmdline-tools
+            rm -rf "$CMDLINE_TOOLS"
+            mv /tmp/android-cmdline-tools/cmdline-tools "$CMDLINE_TOOLS"
+          fi
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "$CMDLINE_TOOLS/bin" >> "$GITHUB_PATH"
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+          yes | "$CMDLINE_TOOLS/bin/sdkmanager" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
+          "$CMDLINE_TOOLS/bin/sdkmanager" --sdk_root="$SDK_ROOT" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+      - name: Use official Gradle distribution
+        run: |
+          sed -i \
+            -e 's|mirrors.cloud.tencent.com/gradle/gradle-8.11.1-all.zip|services.gradle.org/distributions/gradle-8.11.1-bin.zip|' \
+            -e 's|networkTimeout=10000|networkTimeout=60000|' \
+            android/gradle/wrapper/gradle-wrapper.properties
+          chmod +x android/gradlew
+          cat android/gradle/wrapper/gradle-wrapper.properties
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Unit tests
