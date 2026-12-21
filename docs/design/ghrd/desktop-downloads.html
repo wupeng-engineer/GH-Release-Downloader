@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-state="default">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>下载 · GH Release Downloader</title>
+  <meta name="dsh-design" content="desktop 1280x800">
+  <meta name="dsh-states" content="default:任务队列, subs:发布订阅">
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="desktop.css">
+</head>
+<body>
+<div class="dsk-screen">
+  <c-dsk-titlebar crumb="下载 / 任务队列"></c-dsk-titlebar>
+
+  <div class="dsk-body">
+    <c-dsk-sidebar active="downloads"></c-dsk-sidebar>
+
+    <main class="dsk-main">
+      <div class="dsk-downloads">
+        <section class="dsk-tasks" aria-label="任务列表">
+          <div class="dsk-tasks-head">
+            <div class="dsk-tasks-title">
+              <div>
+                <div class="dsk-h1">下载队列</div>
+                <div class="dsk-sub">1 下载中 · 1 已完成 · 1 暂停 · 1 失败</div>
+              </div>
+              <div class="dsk-tasks-actions">
+                <a class="btn btn--sm dsk-btn-new" href="desktop-home.html">
+                  <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-plus-outline"></use></svg>
+                  新建 <span class="new">2</span>
+                </a>
+                <button class="icon-btn" type="button" aria-label="全部暂停">
+                  <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-player-pause-outline"></use></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="dsk-filter-tabs" role="tablist" aria-label="任务筛选">
+            <button class="is-on" type="button" role="tab" aria-selected="true">全部 <span class="n">4</span></button>
+            <button type="button" role="tab" aria-selected="false">进行中 <span class="n">1</span></button>
+            <button type="button" role="tab" aria-selected="false">已完成 <span class="n">1</span></button>
+            <button type="button" role="tab" aria-selected="false">失败 <span class="n">1</span></button>
+          </div>
+
+          <div class="dsk-task-list">
+            <article class="dsk-task is-on">
+              <div class="dsk-task-top">
+                <span class="dsk-task-glyph" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-device-desktop-outline"></use></svg></span>
+                <span class="dsk-task-id">
+                  <span class="dsk-task-repo">2dust / v2rayN</span>
+                  <span class="dsk-task-file">v2rayN-windows-64.zip</span>
+                </span>
+                <span class="status-pill st--run"><i></i>下载中</span>
+              </div>
+              <div class="progress-row">
+                <span class="progress-size">57.2 <em>/ 85.4 MB</em></span>
+                <span class="progress-speed">8.3 MB/s</span>
+              </div>
+              <div class="progress-track"><div class="progress-fill" style="width: 67%;"></div></div>
+              <div class="progress-meta">
+                <span>剩余 00:11</span>
+                <span class="mono">8 段连接 · HTTP Range</span>
+              </div>
+              <div class="routeline">
+                <span class="route-node route-node--live"><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-server-outline"></use></svg><strong>GH-Proxy</strong></span>
+                <span class="route-line"></span>
+                <span class="route-node">8 段并行</span>
+              </div>
+              <div class="dsk-task-foot">
+                <span class="verify-inline verify-inline--pend">
+                  <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-shield-outline"></use></svg>
+                  SHA-256 待下载完成
+                </span>
+                <span class="mono" style="font-size: 11px; color: var(--color-muted);">dl-7f3a2c</span>
+              </div>
+            </article>
+
+            <article class="dsk-task has-seal">
+              <span class="seal seal--pass"><strong>通过</strong><span>SHA-256</span></span>
+              <div class="dsk-task-top">
+                <span class="dsk-task-glyph" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-device-mobile-outline"></use></svg></span>
+                <span class="dsk-task-id">
+                  <span class="dsk-task-repo">2dust / v2rayN</span>
+                  <span class="dsk-task-file">v2rayN-android-arm64.apk</span>
+                </span>
+                <span class="status-pill st--done"><i></i>已完成</span>
+              </div>
+              <div class="progress-row">
+                <span class="progress-size">38.2 <em>/ 38.2 MB</em></span>
+                <span class="progress-speed" style="color: var(--color-success);">完成</span>
+              </div>
+              <div class="progress-track"><div class="progress-fill progress-fill--done" style="width: 100%;"></div></div>
+              <div class="progress-meta">
+                <span>用时 6.8 s</span>
+                <span class="mono">gh-proxy.com</span>
+              </div>
+              <div class="dsk-task-foot">
+                <span class="verify-inline verify-inline--pass">
+                  <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-circle-check-outline"></use></svg>
+                  SHA-256 校验通过
+                </span>
+                <span class="mono" style="font-size: 11px; color: var(--color-muted);">dl-6b1e09</span>
+              </div>
+            </article>
+
+            <article class="dsk-task">
+              <div class="dsk-task-top">
+                <span class="dsk-task-glyph" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-device-desktop-outline"></use></svg></span>
+                <span class="dsk-task-id">
+                  <span class="dsk-task-repo">microsoft / PowerToys</span>
+                  <span class="dsk-task-file">PowerToys-UserSetup-x64.exe</span>
+                </span>
+                <span class="status-pill st--paused"><i></i>已暂停</span>
+              </div>
+              <div class="progress-row">
+                <span class="progress-size">12.8 <em>/ 104.2 MB</em></span>
+                <span class="progress-speed" style="color: var(--color-warning);">仅 Wi-Fi</span>
+              </div>
+              <div class="progress-track"><div class="progress-fill progress-fill--paused" style="width: 12%;"></div></div>
+              <div class="progress-meta">
+                <span>恢复网络后自动继续</span>
+                <span class="mono">0 段连接</span>
+              </div>
+              <div class="dsk-task-foot">
+                <span class="verify-inline verify-inline--none">
+                  <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-alert-triangle-outline"></use></svg>
+                  无校验源
+                </span>
+                <span class="mono" style="font-size: 11px; color: var(--color-muted);">dl-4d92f1</span>
+              </div>
+            </article>
+
+            <article class="dsk-task has-seal">
+              <span class="seal seal--fail"><strong>失败</strong><span>SHA-256</span></span>
+              <div class="dsk-task-top">
+                <span class="dsk-task-glyph" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-device-mobile-outline"></use></svg></span>
+                <span class="dsk-task-id">
+                  <span class="dsk-task-repo">termux / termux-app</span>
+                  <span class="dsk-task-file">termux-app_v0.118.1.apk</span>
+                </span>
+                <span class="status-pill st--fail"><i></i>校验失败</span>
+              </div>
+              <div class="progress-row">
+                <span class="progress-size">12.4 <em>/ 12.4 MB</em></span>
+                <span class="progress-speed" style="color: var(--color-danger);">已停止</span>
+              </div>
+              <div class="progress-track"><div class="progress-fill progress-fill--fail" style="width: 100%;"></div></div>
+              <div class="task-error">
+                <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-alert-triangle-outline"></use></svg>
+                <span><strong>SHA-256 与摘要不一致</strong><span>文件已保留，可重新下载或忽略并继续使用</span></span>
+              </div>
+              <div class="dsk-task-foot">
+                <span class="verify-inline verify-inline--fail">
+                  <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-alert-triangle-outline"></use></svg>
+                  校验失败
+                </span>
+                <span class="mono" style="font-size: 11px; color: var(--color-muted);">dl-2a88c4</span>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <section class="dsk-task-detail" aria-label="任务详情">
+          <div class="dsk-td-head">
+            <div>
+              <h1>v2rayN-windows-64.zip</h1>
+              <div class="dsk-td-sub">任务 dl-7f3a2c · 2dust/v2rayN · Release v7.12.0</div>
+            </div>
+            <div class="dsk-td-actions">
+              <button class="btn" type="button">
+                <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-player-pause-outline"></use></svg>
+                暂停
+              </button>
+              <button class="btn btn--icon" type="button" aria-label="打开下载目录">
+                <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-folder-open-outline"></use></svg>
+              </button>
+              <button class="btn btn--icon" type="button" aria-label="移除任务">
+                <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-trash-outline"></use></svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="dsk-td-scroll">
+            <section class="dsk-waybill">
+              <div class="dsk-waybill-head">
+                <span class="dsk-waybill-glyph" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-device-desktop-outline"></use></svg></span>
+                <span class="dsk-waybill-id">
+                  <span class="dsk-waybill-repo">2dust / v2rayN</span>
+                  <span class="dsk-waybill-file">v2rayN-windows-64.zip · Windows x64</span>
+                </span>
+                <span class="status-pill st--run"><i></i>下载中</span>
+              </div>
+              <div class="perf"></div>
+              <div class="dsk-waybill-body">
+                <div class="dsk-progress-head dsk-waybill-progress">
+                  <span class="big">67%</span>
+                  <span class="size"><em>57.2 MB</em> / 85.4 MB · 8.3 MB/s</span>
+                </div>
+                <div class="progress-track dsk-waybill-progress"><div class="progress-fill" style="width: 67%;"></div></div>
+                <div class="dsk-waybill-route">
+                  <span class="route-node"><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-cloud-outline"></use></svg>gh-proxy.com</span>
+                  <span class="route-line"></span>
+                  <span class="route-node route-node--live"><strong>GH-Proxy</strong> 128 ms</span>
+                  <span class="route-line"></span>
+                  <span class="route-node">8 段续传</span>
+                </div>
+              </div>
+            </section>
+
+            <section class="dsk-box dsk-verify" aria-label="校验信息">
+              <div class="dsk-box-head">
+                <div class="dsk-box-title">
+                  <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-shield-check-outline"></use></svg>
+                  SHA-256 校验
+                </div>
+                <span class="dsk-box-sub">下载完成后自动进行</span>
+              </div>
+              <div class="dsk-verify-grid">
+                <div class="dsk-verify-cell">
+                  <div class="lbl">预期摘要 · Release digest</div>
+                  <div class="val">e3b0c44298fc1c149afbf4c8996fb924
+27ae41e4649b934ca495991b7852b855</div>
+                </div>
+                <div class="dsk-verify-cell">
+                  <div class="lbl">计算值 · 本地</div>
+                  <div class="val">— 等待下载完成<small>下载至 100% 后自动计算</small></div>
+                </div>
+                <div class="dsk-verify-cell">
+                  <div class="lbl">摘要来源</div>
+                  <div class="val">github.com release asset digest<small>优先于 .sha256 文件</small></div>
+                </div>
+                <div class="dsk-verify-cell">
+                  <div class="lbl">算法</div>
+                  <div class="val">SHA-256 · 64 位十六进制<small>流式计算 · 不额外占用磁盘</small></div>
+                </div>
+              </div>
+              <div class="dsk-verify-foot">
+                <span><strong>校验失败不会自动删除文件</strong>，仅标记任务并保留供复核</span>
+                <span class="mono">v2.4.4</span>
+              </div>
+            </section>
+
+            <section class="dsk-box" aria-label="任务日志">
+              <div class="dsk-box-head">
+                <div class="dsk-box-title">
+                  <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-terminal-outline"></use></svg>
+                  任务日志
+                </div>
+                <span class="dsk-box-sub">最近 4 条</span>
+              </div>
+              <div class="dsk-logtail">
+                <div class="dsk-log-line">
+                  <span class="t">10:42:11</span>
+                  <span class="lv lv--i">INFO</span>
+                  <span class="m">开始下载 v2rayN-windows-64.zip<small>85.4 MB · Download/GHReleaseDownloader/2dust/</small></span>
+                </div>
+                <div class="dsk-log-line">
+                  <span class="t">10:42:11</span>
+                  <span class="lv lv--i">INFO</span>
+                  <span class="m">GH-Proxy 测速 128 ms，选用为首选线路<small>gh-proxy.com · release URL 代理</small></span>
+                </div>
+                <div class="dsk-log-line">
+                  <span class="t">10:42:13</span>
+                  <span class="lv lv--i">INFO</span>
+                  <span class="m">Range 请求成功，8 段续传连接已建立<small>206 Partial Content · Accept-Ranges: bytes</small></span>
+                </div>
+                <div class="dsk-log-line">
+                  <span class="t">10:43:02</span>
+                  <span class="lv lv--w">WARN</span>
+                  <span class="m">GitMirror 响应超时，已跳过该候选<small>356 ms 内无首字节，自动使用其余候选线路</small></span>
+                </div>
+              </div>
+              <a class="dsk-log-more" href="logs.html">
+                <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-terminal-outline"></use></svg>
+                查看全部日志（12 条）
+              </a>
+            </section>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <c-dsk-statusbar left="队列 4 · 下载中 1 · 速度 8.3 MB/s" right="下载目录 Download/GHReleaseDownloader/"></c-dsk-statusbar>
+
+  <div class="dsk-layer">
+    <a class="dsk-layer-scrim" href="desktop-downloads.html" aria-label="关闭发布订阅"></a>
+    <section class="dsk-pop" role="dialog" aria-label="发布订阅">
+      <div class="dsk-pop-head">
+        <div class="dsk-pop-title">
+          <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-bell-outline"></use></svg>
+          发布订阅
+        </div>
+        <span class="dsk-pop-sub">2 条订阅 · 每 6 小时检查</span>
+      </div>
+      <div class="dsk-pop-item">
+        <div class="dsk-pop-item-main">
+          <div class="dsk-pop-item-name">2dust / v2rayN</div>
+          <div class="dsk-pop-item-sub">v7.12.0 · v2rayN-windows-64.zip · 85.4 MB</div>
+        </div>
+        <span class="newtag">新版本</span>
+      </div>
+      <div class="dsk-pop-item">
+        <div class="dsk-pop-item-main">
+          <div class="dsk-pop-item-name">microsoft / PowerToys</div>
+          <div class="dsk-pop-item-sub">v0.90.0 · 2 天前发布 · Windows</div>
+        </div>
+        <span class="newtag">新版本</span>
+      </div>
+      <div class="dsk-pop-foot">
+        <span>1 个新版本已查看 · 2 个待更新</span>
+        <a href="desktop-settings.html">管理订阅</a>
+      </div>
+    </section>
+  </div>
+</div>
+</body>
+</html>

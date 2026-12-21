@@ -1,0 +1,328 @@
+export type Host = 'github' | 'gitee';
+
+export type Scope = 'all' | 'repo' | 'user' | 'content';
+
+export type Platform =
+  | 'windows'
+  | 'macos'
+  | 'linux'
+  | 'android'
+  | 'ios'
+  | 'source'
+  | 'checksum'
+  | 'other';
+
+export type AccountPlatform = 'all' | 'windows' | 'macos' | 'linux' | 'android';
+
+/** Built-in ids are documented in mirror.ts; users can also add custom ids. */
+export type MirrorId = string;
+
+export interface Mirror {
+  id: MirrorId;
+  name: string;
+  host: string;
+  note: string;
+  prefix: string;
+  latencyMs: number;
+  p50Ms: number;
+  preferred?: boolean;
+  auto?: boolean;
+  /** true for entries shipped with the app; built-ins (except direct) can still be edited/deleted */
+  builtin?: boolean;
+}
+
+export interface Repo {
+  id: string;
+  host: Host;
+  owner: string;
+  name: string;
+  fullName: string;
+  desc: string;
+  stars: number;
+  starsText: string;
+  language: string;
+  license: string;
+  defaultBranch: string;
+  updatedAt: string;
+  createdAt?: string;
+  topics: string[];
+  htmlUrl: string;
+  latestVersion: string;
+  latestUpdatedAt?: string;
+  assetCount?: number;
+  platforms: AccountPlatform[];
+  platformText: string;
+  icon: string;
+  avatar: string;
+  archived?: boolean;
+}
+
+export interface Asset {
+  id: string;
+  name: string;
+  size: number;
+  platform: Platform;
+  platformLabel: string;
+  kind: 'main' | 'source' | 'checksum' | 'other';
+  digest?: string;
+  digestSource?: 'digest' | 'sha256' | 'checksums' | 'none';
+  downloadUrl: string;
+  htmlUrl?: string;
+  prerelease?: boolean;
+}
+
+export interface Release {
+  id: string;
+  tag: string;
+  name: string;
+  publishedAt: string;
+  prerelease: boolean;
+  draft: boolean;
+  body: string;
+  htmlUrl: string;
+  assets: Asset[];
+  sourceUrl?: string;
+}
+
+export interface RepoBundle {
+  repo: Repo;
+  releases: Release[];
+  readme?: { name: string; html: string; markdown: string; branch: string };
+}
+
+export interface ReadmeDoc {
+  name: string;
+  content: string;
+  html: string;
+  branch: string;
+  updatedAt?: string;
+}
+
+export type RepoTreeEntryType = 'file' | 'dir' | 'submodule';
+
+export interface RepoTreeEntry {
+  path: string;
+  type: RepoTreeEntryType;
+  size?: number;
+  sha?: string;
+}
+
+export interface RepoTree {
+  entries: RepoTreeEntry[];
+  truncated: boolean;
+  ref: string;
+}
+
+export interface RepoFileData {
+  path: string;
+  name: string;
+  size: number;
+  mime: string;
+  /** decoded utf-8 text for textual files */
+  text?: string;
+  /** base64 bytes for binary files (also present when a text file is small and binary is needed) */
+  base64?: string;
+  binary: boolean;
+}
+
+export interface SearchResult {
+  total: number;
+  items: Repo[];
+  incomplete: boolean;
+  elapsedMs: number;
+}
+
+export type LogLevel = 'i' | 'w' | 'e';
+
+export interface LogEntry {
+  id: string;
+  time: string;
+  level: LogLevel;
+  tag: string;
+  message: string;
+  sub?: string;
+}
+
+export type TaskStatus =
+  | 'queued'
+  | 'running'
+  | 'paused'
+  | 'verifying'
+  | 'completed'
+  | 'verify-failed'
+  | 'failed'
+  | 'cancelled';
+
+export interface DownloadTask {
+  id: string;
+  host: Host;
+  owner: string;
+  repo: string;
+  tag: string;
+  assetName: string;
+  assetUrl: string;
+  platform: Platform;
+  totalBytes: number;
+  receivedBytes: number;
+  status: TaskStatus;
+  /** 0-100, derived from bytes for real tasks */
+  percent: number;
+  speedBps: number;
+  etaSeconds?: number;
+  createdAt: number;
+  startedAt?: number;
+  finishedAt?: number;
+  error?: string;
+  errorDetail?: string;
+  filePath?: string;
+  expectedDigest?: string;
+  actualDigest?: string;
+  digestSource?: 'digest' | 'sha256' | 'checksums' | 'none';
+  checksumUrl?: string;
+  checksumName?: string;
+  mirrorId?: MirrorId;
+  mirrorHost?: string;
+  mirrorLatency?: number;
+  /** explicit source chosen for the next run (used by "换源") */
+  requestedMirror?: MirrorId;
+  segments?: number;
+  retries: number;
+  /** in-memory count of route attempts for the current run */
+  attempts?: number;
+  /** seeded design showcase task: interactive but not a real transfer */
+  demo?: boolean;
+  /** local file saved by browser/electron/capacitor, used for open */
+  localHandle?: string;
+  notificationSent?: boolean;
+  verified?: boolean;
+  logs?: LogEntry[];
+}
+
+export interface Favorite {
+  id: string;
+  host: Host;
+  owner: string;
+  name: string;
+  version: string;
+  platforms: string;
+  icon: string;
+  addedAt: number;
+}
+
+export interface Subscription {
+  id: string;
+  host: Host;
+  owner: string;
+  name: string;
+  icon: string;
+  trackedTag: string;
+  latestTag: string;
+  hasUpdate: boolean;
+  ignoredTag?: string;
+  lastCheckedAt?: number;
+  addedAt: number;
+  platform?: string;
+  assetName?: string;
+  assetSize?: number;
+}
+
+export interface Settings {
+  githubToken: string;
+  giteeToken: string;
+  downloadDir: string;
+  defaultPlatform: AccountPlatform;
+  includePrerelease: boolean;
+  includeSource: boolean;
+  includeChecksum: boolean;
+  concurrency: number;
+  segments: number;
+  onlyWifi: boolean;
+  downloadNotifications: boolean;
+  autoVerify: boolean;
+  autoInstallApk: boolean;
+  mirrorSourceUrl: string;
+  fixedMirror: MirrorId | 'auto';
+  mirrors: Mirror[];
+  theme: 'system' | 'light' | 'dark';
+  splitPane: boolean;
+  subscriptionIntervalHours: number;
+  webdavUrl: string;
+  webdavUser: string;
+  webdavPassword: string;
+  logLimit: number;
+}
+
+export interface RateInfo {
+  remaining: number | null;
+  limit: number | null;
+  resetAt?: number;
+}
+
+export type RouteName =
+  | 'home'
+  | 'discover'
+  | 'detail'
+  | 'favorites'
+  | 'subscriptions'
+  | 'downloads'
+  | 'settings'
+  | 'settings-download'
+  | 'logs'
+  | 'desktop-code';
+
+export type OverlayName =
+  | 'none'
+  | 'batch'
+  | 'clearLogs';
+
+export type DetailTab = 'info' | 'code' | 'releases';
+
+export interface DetailState {
+  repo: Repo | null;
+  releases: Release[];
+  selectedTag: string | null;
+  expandedTag: string | null;
+  loading: boolean;
+  error: string | null;
+  tree: RepoTreeEntry[];
+  treeRef: string;
+  treeLoaded: boolean;
+  treeLoading: boolean;
+  treeError: string | null;
+  treeTruncated: boolean;
+  codePath: string | null;
+  codeFile: RepoFileData | null;
+  codeFileLoading: boolean;
+  codeFileError: string | null;
+  platformFilter: AccountPlatform;
+  assetPlatformFilter: AccountPlatform;
+  selectedAssets: string[];
+}
+
+export interface BatchScanItem {
+  id: string;
+  repo: Repo;
+  tag: string;
+  assets: Asset[];
+  checked: string[];
+}
+
+export interface RankItem {
+  owner: string;
+  name: string;
+  delta: string;
+  version: string;
+  repo?: Repo;
+}
+
+export interface RankList {
+  key: string;
+  title: string;
+  sub: string;
+  glyph: string;
+  glyphTone?: 'green' | 'ink';
+  allCount: number;
+  footLeft: string;
+  footRight: string;
+  items: RankItem[];
+}

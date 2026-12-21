@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-state="default">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>首页 · GH Release Downloader</title>
+  <meta name="dsh-design" content="app 390x844">
+  <meta name="dsh-states" content="default:查单结果, empty:无结果, fav:收藏下拉">
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="screen">
+  <c-app-statusbar></c-app-statusbar>
+  <c-app-topbar title="GH Release" eyebrow="GHRD · 取件台">
+    <a class="icon-btn" href="detail.html" aria-label="我的仓库">
+      <svg class="icon" width="24" height="24" aria-hidden="true"><use href="icons.svg#ic-tabler-book-outline"></use></svg>
+    </a>
+    <a class="icon-btn" href="downloads.html" aria-label="下载通知" data-nav-dl>
+      <svg class="icon" width="24" height="24" aria-hidden="true"><use href="icons.svg#ic-tabler-bell-outline"></use></svg>
+      <span class="dot"></span>
+    </a>
+  </c-app-topbar>
+
+  <main class="content">
+    <section class="lookup" aria-label="仓库查单">
+      <div class="lookup-top">
+        <span class="eyebrow">查单台 · Repo lookup</span>
+        <div class="seg seg--dark" role="group" aria-label="查询主机">
+          <span class="is-on">GitHub</span>
+          <span>Gitee</span>
+        </div>
+      </div>
+      <form class="lookup-field" action="home.html" method="get">
+        <svg class="icon" width="24" height="24" aria-hidden="true"><use href="icons.svg#ic-tabler-search-outline"></use></svg>
+        <input type="search" name="q" value="2dust/v2rayN" aria-label="仓库名、链接或关键词" placeholder="仓库名 / owner/repo / 粘贴 GitHub 链接">
+        <button class="lookup-go" type="submit">查单</button>
+      </form>
+      <div class="lookup-scopes" role="group" aria-label="搜索维度">
+        <a class="scope is-on" href="home.html">全部</a>
+        <a class="scope" href="home.html?state=empty">仓库名</a>
+        <a class="scope" href="home.html?state=empty">用户</a>
+        <a class="scope" href="home.html?state=empty">内容</a>
+      </div>
+      <div class="lookup-foot">
+        <span class="rate"><i></i>API 剩余 4,812 / 5,000</span>
+        <span>112 ms · GH-Proxy</span>
+      </div>
+    </section>
+
+    <div class="history" aria-label="最近查单">
+      <span class="history-label">最近</span>
+      <a class="history-chip" href="home.html">
+        <svg class="icon" width="24" height="24" aria-hidden="true"><use href="icons.svg#ic-tabler-clock-outline"></use></svg>
+        2dust/v2rayN
+      </a>
+      <a class="history-chip" href="detail.html">termux/termux-app</a>
+      <a class="history-chip" href="detail.html">microsoft/PowerToys</a>
+    </div>
+
+    <div class="results-block">
+      <div class="section-head">
+        <div>
+          <div class="section-title">搜索结果</div>
+          <div class="section-meta">GitHub · 3 条 · 112 ms</div>
+        </div>
+        <a class="fav-btn" href="home.html?state=fav">
+          <svg class="icon" width="24" height="24" aria-hidden="true"><use href="icons.svg#ic-tabler-star-outline"></use></svg>
+          收藏 <span class="count">3</span>
+        </a>
+      </div>
+      <article class="card list" style="margin-top: 8px;">
+        <c-repo-row owner="2dust" name="v2rayN" desc="Xray / sing-box 图形客户端，支持 Windows、Linux、macOS 与 Android。" stars="82.4k" lang="C#" version="v7.12.0" platform="Windows · 多平台" icon="device-desktop-outline" href="detail.html"></c-repo-row>
+        <c-repo-row owner="2dust" name="v2rayNG" desc="Android 客户端，基于 Xray 内核，支持 VMess / VLESS / Trojan。" stars="41.2k" lang="Kotlin" version="v2.1.4" platform="Android" icon="device-mobile-outline" href="detail.html"></c-repo-row>
+        <c-repo-row owner="XTLS" name="Xray-core" desc="Xray 内核，支持 XTLS / Reality / Vision 等传输协议。" stars="32.1k" lang="Go" version="v25.10.15" platform="全平台" icon="server-outline" href="detail.html"></c-repo-row>
+      </article>
+      <div class="section-head" style="margin-top: 10px;">
+        <span class="section-meta">共 126 个匹配 · 已加载 3 条</span>
+        <a class="section-meta" href="home.html" style="color: var(--color-primary); font-weight: 600;">加载更多</a>
+      </div>
+    </div>
+
+    <div class="empty-state" role="status">
+      <svg class="icon" width="24" height="24" aria-hidden="true"><use href="icons.svg#ic-tabler-search-outline"></use></svg>
+      <strong>没有找到匹配的仓库</strong>
+      <p>换个关键词试试，或直接粘贴 owner/repo 与完整仓库链接。</p>
+      <a class="btn btn--primary" href="home.html">清空搜索</a>
+    </div>
+  </main>
+
+  <div class="fav-layer" aria-label="我的收藏">
+    <a class="fav-scrim" href="home.html" aria-label="关闭收藏"></a>
+    <section class="fav-menu">
+      <div class="fav-menu-head">
+        <span class="fav-menu-title">
+          <svg class="icon" width="24" height="24" aria-hidden="true"><use href="icons.svg#ic-tabler-star-outline"></use></svg>
+          我的收藏
+        </span>
+        <a class="icon-btn" href="home.html" aria-label="关闭收藏">
+          <svg class="icon" width="24" height="24" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-down-outline"></use></svg>
+        </a>
+      </div>
+      <div class="fav-item">
+        <span class="rr-icon" style="width:34px;height:34px;border-radius:9px;" aria-hidden="true">
+          <svg class="icon" width="24" height="24"><use href="icons.svg#ic-tabler-device-desktop-outline"></use></svg>
+        </span>
+        <a class="fav-item-main" href="detail.html">
+          <div class="fav-item-name">2dust / v2rayN</div>
+          <div class="fav-item-sub">v7.12.0 · Windows / Android</div>
+        </a>
+        <a class="icon-btn" href="home.html" aria-label="取消收藏 2dust/v2rayN">
+          <svg class="icon" width="24" height="24" aria-hidden="true"><use href="icons.svg#ic-tabler-trash-outline"></use></svg>
+        </a>
+      </div>
+      <div class="fav-item">
+        <span class="rr-icon" style="width:34px;height:34px;border-radius:9px;" aria-hidden="true">
+          <svg class="icon" width="24" height="24"><use href="icons.svg#ic-tabler-device-mobile-outline"></use></svg>
+        </span>
+        <a class="fav-item-main" href="detail.html">
+          <div class="fav-item-name">termux / termux-app</div>
+          <div class="fav-item-sub">v0.118.1 · Android</div>
+        </a>
+        <a class="icon-btn" href="home.html" aria-label="取消收藏 termux/termux-app">
+          <svg class="icon" width="24" height="24" aria-hidden="true"><use href="icons.svg#ic-tabler-trash-outline"></use></svg>
+        </a>
+      </div>
+      <div class="fav-item">
+        <span class="rr-icon" style="width:34px;height:34px;border-radius:9px;" aria-hidden="true">
+          <svg class="icon" width="24" height="24"><use href="icons.svg#ic-tabler-device-desktop-outline"></use></svg>
+        </span>
+        <a class="fav-item-main" href="detail.html">
+          <div class="fav-item-name">microsoft / PowerToys</div>
+          <div class="fav-item-sub">v0.90.0 · Windows</div>
+        </a>
+        <a class="icon-btn" href="home.html" aria-label="取消收藏 microsoft/PowerToys">
+          <svg class="icon" width="24" height="24" aria-hidden="true"><use href="icons.svg#ic-tabler-trash-outline"></use></svg>
+        </a>
+      </div>
+      <div class="fav-menu-foot">
+        <span>3 个收藏 · 本地保存</span>
+        <span>取消收藏需二次确认</span>
+      </div>
+    </section>
+  </div>
+
+  <c-app-nav active="home" dlBadge="2"></c-app-nav>
+</div>
+</body>
+</html>

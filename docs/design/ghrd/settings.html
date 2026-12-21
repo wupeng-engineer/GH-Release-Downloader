@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-state="default">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>设置 · GH Release Downloader</title>
+  <meta name="dsh-design" content="app 390x844">
+  <meta name="dsh-states" content="default:设置总览">
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="screen">
+  <c-app-statusbar></c-app-statusbar>
+  <c-app-topbar title="设置" eyebrow="PREFERENCES · 7 GROUPS">
+    <a class="icon-btn" href="logs.html" aria-label="查看运行日志">
+      <svg class="icon" width="24" height="24" aria-hidden="true"><use href="icons.svg#ic-tabler-terminal-outline"></use></svg>
+    </a>
+    <a class="icon-btn" href="home.html" aria-label="回到查单台">
+      <svg class="icon" width="24" height="24" aria-hidden="true"><use href="icons.svg#ic-tabler-search-outline"></use></svg>
+    </a>
+  </c-app-topbar>
+
+  <main class="content">
+    <section class="acct-card" aria-label="当前账户">
+      <span class="acct-avatar" aria-hidden="true">W</span>
+      <div class="acct-main">
+        <div class="acct-name">wupen</div>
+        <div class="acct-sub">GitHub Token •••••••• · Gitee 未设置</div>
+      </div>
+      <span class="acct-badge">已授权</span>
+    </section>
+
+    <section class="card settings-group" aria-label="账户与令牌">
+      <div class="card-head">
+        <div class="card-title">
+          <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-key-outline"></use></svg>
+          账户与令牌
+        </div>
+        <span class="section-meta">API 4,812 / 5,000</span>
+      </div>
+      <button class="set-row" type="button">
+        <span class="set-glyph set-glyph--primary"><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-key-outline"></use></svg></span>
+        <span class="set-main"><span class="set-title">GitHub 令牌</span><span class="set-sub">提升 API 配额 · 可访问私有仓库 Release</span></span>
+        <span class="set-value">•••••••• 3f2a</span>
+        <svg class="set-chev" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-right-outline"></use></svg>
+      </button>
+      <button class="set-row" type="button">
+        <span class="set-glyph"><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-key-outline"></use></svg></span>
+        <span class="set-main"><span class="set-title">Gitee 令牌</span><span class="set-sub">仅公开仓库 · 未配置时使用匿名配额</span></span>
+        <span class="set-value">未设置</span>
+        <svg class="set-chev" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-right-outline"></use></svg>
+      </button>
+    </section>
+
+    <section class="card settings-group" aria-label="下载与镜像">
+      <div class="card-head">
+        <div class="card-title">
+          <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-download-outline"></use></svg>
+          下载与镜像
+        </div>
+      </div>
+      <a class="set-row" href="settings-download.html">
+        <span class="set-glyph set-glyph--primary"><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-cloud-outline"></use></svg></span>
+        <span class="set-main"><span class="set-title">下载与镜像</span><span class="set-sub">目录、并发、线路池与校验策略</span></span>
+        <span class="set-value">并发 4 · 分段 8</span>
+        <svg class="set-chev" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-right-outline"></use></svg>
+      </a>
+    </section>
+
+    <section class="card settings-group" aria-label="主题与显示">
+      <div class="card-head">
+        <div class="card-title">
+          <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-palette-outline"></use></svg>
+          主题与显示
+        </div>
+      </div>
+      <button class="set-row" type="button">
+        <span class="set-glyph"><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-sun-outline"></use></svg></span>
+        <span class="set-main"><span class="set-title">主题</span><span class="set-sub">浅色 / 深色 / 跟随系统</span></span>
+        <span class="set-value">跟随系统</span>
+        <svg class="set-chev" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-right-outline"></use></svg>
+      </button>
+      <button class="set-row" type="button">
+        <span class="set-glyph"><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-device-tablet-outline"></use></svg></span>
+        <span class="set-main"><span class="set-title">大屏双栏</span><span class="set-sub">折叠屏展开时左列表右详情</span></span>
+        <span class="set-value">已开启</span>
+        <svg class="set-chev" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-right-outline"></use></svg>
+      </button>
+    </section>
+
+    <section class="card settings-group" aria-label="订阅与更新">
+      <div class="card-head">
+        <div class="card-title">
+          <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-bell-outline"></use></svg>
+          订阅与更新
+        </div>
+      </div>
+      <a class="set-row" href="downloads.html?state=subs">
+        <span class="set-glyph set-glyph--green"><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-bell-outline"></use></svg></span>
+        <span class="set-main"><span class="set-title">订阅的仓库</span><span class="set-sub">1 条有新版本 · 自动检查间隔 6 小时</span></span>
+        <span class="set-value">2 条</span>
+        <svg class="set-chev" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-right-outline"></use></svg>
+      </a>
+    </section>
+
+    <section class="card settings-group" aria-label="备份与同步">
+      <div class="card-head">
+        <div class="card-title">
+          <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-cloud-outline"></use></svg>
+          备份与同步
+        </div>
+      </div>
+      <button class="set-row" type="button">
+        <span class="set-glyph"><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-upload-outline"></use></svg></span>
+        <span class="set-main"><span class="set-title">WebDAV / 坚果云</span><span class="set-sub">导出与恢复配置、收藏与订阅</span></span>
+        <span class="set-value">未配置</span>
+        <svg class="set-chev" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-right-outline"></use></svg>
+      </button>
+    </section>
+
+    <section class="card settings-group" aria-label="日志与诊断">
+      <div class="card-head">
+        <div class="card-title">
+          <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-terminal-outline"></use></svg>
+          日志与诊断
+        </div>
+      </div>
+      <a class="set-row" href="logs.html">
+        <span class="set-glyph set-glyph--warn"><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-list-check-outline"></use></svg></span>
+        <span class="set-main"><span class="set-title">运行日志</span><span class="set-sub">环形缓冲 600 条 · ERROR 1 条</span></span>
+        <span class="set-value">查看</span>
+        <svg class="set-chev" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-right-outline"></use></svg>
+      </a>
+    </section>
+
+    <section class="card settings-group" aria-label="关于">
+      <div class="card-head">
+        <div class="card-title">
+          <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-package-outline"></use></svg>
+          关于
+        </div>
+      </div>
+      <button class="set-row" type="button">
+        <span class="set-glyph"><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-package-outline"></use></svg></span>
+        <span class="set-main"><span class="set-title">GH Release Downloader</span><span class="set-sub">Kotlin Multiplatform · 开源协议 GPL-3.0</span></span>
+        <span class="set-value">v2.4.4</span>
+        <svg class="set-chev" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-right-outline"></use></svg>
+      </button>
+    </section>
+
+    <p class="section-meta" style="text-align: center; padding: 2px 0 8px;">7 个分区 · 设置项变更即时保存</p>
+  </main>
+
+  <c-app-nav active="settings" dlBadge="2"></c-app-nav>
+</div>
+</body>
+</html>

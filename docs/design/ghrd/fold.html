@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-state="default">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>折叠屏双栏 · GH Release Downloader</title>
+  <meta name="dsh-design" content="tablet 884x1104">
+  <meta name="dsh-states" content="default:折叠屏双栏">
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="fold-shell">
+  <header class="fold-header">
+    <a class="brand" href="home.html">
+      <span class="brand-mark" aria-hidden="true">
+        <svg class="icon" width="24" height="24"><use href="icons.svg#ic-tabler-package-outline"></use></svg>
+      </span>
+      <span class="brand-text">
+        <span class="brand-name">GH Release</span>
+        <span class="brand-sub">GHRD · 取件台 · 折叠屏双栏</span>
+      </span>
+    </a>
+    <div class="inline-field" style="flex: 1; max-width: 340px;">
+      <input class="input" type="search" placeholder="搜索 2dust/v2rayN" aria-label="搜索仓库" value="2dust/v2rayN">
+      <button class="btn btn--sm btn--primary" type="button">查单</button>
+    </div>
+    <nav class="fold-tabs" aria-label="主导航">
+      <a class="is-on" href="fold.html">
+        <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-search-outline"></use></svg>
+        查单台
+      </a>
+      <a href="detail.html?state=releases">
+        <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-star-outline"></use></svg>
+        我的仓库
+      </a>
+      <a href="downloads.html">
+        <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-download-outline"></use></svg>
+        下载
+        <span class="nav-badge">2</span>
+      </a>
+      <a href="settings.html">
+        <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-settings-outline"></use></svg>
+        设置
+      </a>
+    </nav>
+  </header>
+
+  <div class="fold-body">
+    <section class="fold-list" aria-label="仓库列表">
+      <div class="fold-list-head">
+        <div class="fold-list-title">
+          <h1>查单结果</h1>
+          <span class="section-meta">GitHub · 3 条</span>
+        </div>
+        <div class="inline-field">
+          <div class="chips chips--scroll" style="flex: 1;">
+            <button class="chip chip--sm is-on" type="button">全部 3</button>
+            <button class="chip chip--sm" type="button">Windows 2</button>
+            <button class="chip chip--sm" type="button">Android 2</button>
+            <button class="chip chip--sm" type="button">Linux 1</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="fold-list-scroll">
+        <a class="fold-repo is-on" href="fold.html">
+          <span class="rr-icon"><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-device-desktop-outline"></use></svg></span>
+          <span class="rr-body">
+            <span class="rr-name"><span class="rr-owner">2dust / </span>v2rayN</span>
+            <span class="rr-desc">Xray / sing-box 图形客户端，支持 Windows、Linux、macOS 与 Android。</span>
+            <span class="rr-meta">
+              <span><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-star-outline"></use></svg>82.4k</span>
+              <span class="rr-ver">v7.12.0</span>
+              <span>Windows · Android</span>
+            </span>
+          </span>
+          <svg class="icon rr-chev" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-right-outline"></use></svg>
+        </a>
+
+        <a class="fold-repo" href="fold.html">
+          <span class="rr-icon"><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-device-mobile-outline"></use></svg></span>
+          <span class="rr-body">
+            <span class="rr-name"><span class="rr-owner">2dust / </span>v2rayNG</span>
+            <span class="rr-desc">Android 客户端，基于 Xray 内核，支持 VMess / VLESS / Trojan。</span>
+            <span class="rr-meta">
+              <span><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-star-outline"></use></svg>41.2k</span>
+              <span class="rr-ver">v2.1.4</span>
+              <span>Android</span>
+            </span>
+          </span>
+          <svg class="icon rr-chev" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-right-outline"></use></svg>
+        </a>
+
+        <a class="fold-repo" href="fold.html">
+          <span class="rr-icon"><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-server-outline"></use></svg></span>
+          <span class="rr-body">
+            <span class="rr-name"><span class="rr-owner">XTLS / </span>Xray-core</span>
+            <span class="rr-desc">Xray 内核，支持 XTLS / Reality / Vision 等传输协议。</span>
+            <span class="rr-meta">
+              <span><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-star-outline"></use></svg>32.1k</span>
+              <span class="rr-ver">v25.10.15</span>
+              <span>全平台</span>
+            </span>
+          </span>
+          <svg class="icon rr-chev" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-right-outline"></use></svg>
+        </a>
+
+        <a class="fold-repo" href="fold.html">
+          <span class="rr-icon"><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-device-desktop-outline"></use></svg></span>
+          <span class="rr-body">
+            <span class="rr-name"><span class="rr-owner">microsoft / </span>PowerToys</span>
+            <span class="rr-desc">Windows 高级用户工具集，包含窗口管理、批量重命名与命令面板。</span>
+            <span class="rr-meta">
+              <span><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-star-outline"></use></svg>118k</span>
+              <span class="rr-ver">v0.90.0</span>
+              <span>Windows</span>
+            </span>
+          </span>
+          <svg class="icon rr-chev" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-right-outline"></use></svg>
+        </a>
+      </div>
+    </section>
+
+    <section class="fold-detail" aria-label="仓库详情">
+      <div class="fold-detail-head">
+        <span class="hero-avatar" aria-hidden="true">V2</span>
+        <div>
+          <h1>v2rayN</h1>
+          <div class="hero-fullname">2dust/v2rayN · GPL-3.0 · C#</div>
+        </div>
+        <div class="fold-detail-actions">
+          <a class="icon-btn" href="detail.html?state=readme" aria-label="查看 README">
+            <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-book-outline"></use></svg>
+          </a>
+          <a class="icon-btn" href="home.html?state=fav" aria-label="添加到收藏">
+            <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-star-outline"></use></svg>
+          </a>
+        </div>
+      </div>
+
+      <div class="fold-detail-scroll">
+        <section class="fold-assets" aria-label="最新版资产">
+          <div class="fold-assets-head">
+            <span class="release-tag">LATEST</span>
+            <div class="release-name">v7.12.0</div>
+            <span class="section-meta" style="margin-left: auto;">2 天前发布 · 12 个资产</span>
+          </div>
+          <div class="asset-list">
+            <label class="asset-row is-selected">
+              <span class="asset-check">
+                <input type="checkbox" checked aria-label="选择 v2rayN-windows-64.zip">
+                <span class="check-box" aria-hidden="true"></span>
+              </span>
+              <span class="asset-icon" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-device-desktop-outline"></use></svg></span>
+              <span class="asset-main">
+                <span class="asset-name">v2rayN-windows-64.zip</span>
+                <span class="asset-sub">
+                  <span class="asset-kind">Windows x64</span>
+                  <span class="asset-digest"><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-shield-check-outline"></use></svg>SHA-256</span>
+                </span>
+              </span>
+              <span class="asset-size">85.4 MB</span>
+            </label>
+
+            <label class="asset-row is-selected">
+              <span class="asset-check">
+                <input type="checkbox" checked aria-label="选择 v2rayN-android-arm64.apk">
+                <span class="check-box" aria-hidden="true"></span>
+              </span>
+              <span class="asset-icon" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-device-mobile-outline"></use></svg></span>
+              <span class="asset-main">
+                <span class="asset-name">v2rayN-android-arm64.apk</span>
+                <span class="asset-sub">
+                  <span class="asset-kind">Android arm64</span>
+                  <span class="asset-digest"><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-shield-check-outline"></use></svg>SHA-256</span>
+                </span>
+              </span>
+              <span class="asset-size">38.2 MB</span>
+            </label>
+
+            <label class="asset-row">
+              <span class="asset-check">
+                <input type="checkbox" aria-label="选择 v2rayN-linux-x64.tar.gz">
+                <span class="check-box" aria-hidden="true"></span>
+              </span>
+              <span class="asset-icon" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-file-outline"></use></svg></span>
+              <span class="asset-main">
+                <span class="asset-name">v2rayN-linux-x64.tar.gz</span>
+                <span class="asset-sub">
+                  <span class="asset-kind">Linux x64</span>
+                  <span class="asset-digest asset-digest--none"><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-alert-triangle-outline"></use></svg>无校验源</span>
+                </span>
+              </span>
+              <span class="asset-size">30.5 MB</span>
+            </label>
+
+            <label class="asset-row">
+              <span class="asset-check">
+                <input type="checkbox" aria-label="选择 v2rayN-windows-64.zip.sha256">
+                <span class="check-box" aria-hidden="true"></span>
+              </span>
+              <span class="asset-icon" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-shield-outline"></use></svg></span>
+              <span class="asset-main">
+                <span class="asset-name">v2rayN-windows-64.zip.sha256</span>
+                <span class="asset-sub">
+                  <span class="asset-kind">校验文件</span>
+                  <span class="asset-digest">SHA-256 摘要</span>
+                </span>
+              </span>
+              <span class="asset-size">112 B</span>
+            </label>
+          </div>
+          <div class="release-foot">
+            <span>2dust/v2rayN · Release v7.12.0</span>
+            <span>LATEST</span>
+          </div>
+        </section>
+
+        <div class="platform-note">
+          <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-shield-check-outline"></use></svg>
+          <div>
+            <strong>校验与安装</strong>
+            <p>Windows 与 Android 资产附带 digest，会在下载完成后自动校验；Linux 资产缺少可信摘要，将标记为「无校验源」并可照常下载使用。</p>
+          </div>
+        </div>
+
+        <section class="card settings-group" aria-label="仓库信息">
+          <div class="card-head">
+            <div class="card-title">
+              <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-package-outline"></use></svg>
+              仓库信息
+            </div>
+            <span class="section-meta">GitHub</span>
+          </div>
+          <div class="info-grid" style="margin: 0 14px 14px;">
+            <div class="info-cell"><span>仓库</span><strong>2dust/v2rayN</strong></div>
+            <div class="info-cell"><span>许可证</span><strong>GPL-3.0</strong></div>
+            <div class="info-cell"><span>语言</span><strong>C#</strong></div>
+            <div class="info-cell"><span>Star</span><strong>82.4k</strong></div>
+            <div class="info-cell"><span>最新版</span><strong>v7.12.0</strong></div>
+            <div class="info-cell"><span>预发布</span><strong>0 个</strong></div>
+          </div>
+        </section>
+      </div>
+
+      <footer class="fold-detail-bar">
+        <div class="sum">
+          <strong>已选 2 项 · 123.6 MB</strong>
+          <span>Windows x64 / Android arm64 · 自动校验 SHA-256</span>
+        </div>
+        <div class="bar-actions">
+          <a class="btn btn--ghost" href="detail.html?state=releases">全部版本</a>
+          <a class="btn btn--primary" href="downloads.html">
+            <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-download-outline"></use></svg>
+            开始下载
+          </a>
+        </div>
+      </footer>
+    </section>
+  </div>
+</div>
+</body>
+</html>

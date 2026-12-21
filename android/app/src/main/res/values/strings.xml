@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">GH Release Downloader</string>
+    <string name="title_activity_main">GH Release Downloader</string>
+    <string name="package_name">io.ghrd.app</string>
+    <string name="custom_url_scheme">io.ghrd.app</string>
+</resources>

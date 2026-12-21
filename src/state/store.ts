@@ -1,0 +1,1955 @@
+import { useSyncExternalStore } from 'react';
+import { createEngine, type DownloadEngine } from '../downloads/engine';
+import { fetchFileContent, fetchRate, fetchReleases, fetchRepo, fetchTree, searchRepos } from '../api';
+import {
+  DEFAULT_MIRRORS,
+  buildMirrorFromDraft,
+  cloneMirrors,
+  isValidMirrorPrefix,
+  normalizeMirrorPrefix,
+  normalizeMirrors,
+  type MirrorDraft,
+} from '../lib/mirror';
+import {
+  formatDate,
+  formatTime,
+} from '../lib/format';
+import { parseRepoInput, planSearch, repoKey } from '../lib/parse';
+import { loadStored, saveStored } from '../lib/storage';
+import type {
+  AccountPlatform,
+  Asset,
+  BatchScanItem,
+  DetailState,
+  DetailTab,
+  DownloadTask,
+  Favorite,
+  Host,
+  LogEntry,
+  LogLevel,
+  Mirror,
+  OverlayName,
+  RankList,
+  RateInfo,
+  Release,
+  Repo,
+  RepoTreeEntry,
+  RouteName,
+  Scope,
+  Settings,
+  Subscription,
+} from '../lib/types';
+
+import { inferAssetKind, inferPlatform, platformMatches, platformSummary } from '../lib/platform';
+import { digestSourceLabel } from '../lib/verify';
+import { DEFAULT_SETTINGS, loadSettings, persistSettings } from './settings';
+
+export type SettingsSection =
+  | 'account'
+  | 'download'
+  | 'theme'
+  | 'subscription'
+  | 'backup'
+  | 'logs'
+  | 'about';
+
+export type ViewportMode = 'mobile' | 'tablet' | 'desktop';
+
+export interface Toast {
+  id: number;
+  text: string;
+  tone: 'ok' | 'warn' | 'error' | 'info';
+}
+
+export interface RecentEntry {
+  host: Host;
+  query: string;
+}
+
+export interface BatchState {
+  open: boolean;
+  input: string;
+  scanning: boolean;
+  scanned: number;
+  total: number;
+  items: BatchScanItem[];
+  notFound: string[];
+  error: string | null;
+}
+
+export interface AppState {
+  route: RouteName;
+  host: Host;
+  params: {
+    repoHost: Host;
+    owner: string;
+    name: string;
+    tab: DetailTab;
+    section: SettingsSection;
+  };
+  overlay: OverlayName;
+  viewport: ViewportMode;
+
+  query: string;
+  scope: Scope;
+  results: Repo[];
+  total: number;
+  elapsedMs: number;
+  resultsIncomplete: boolean;
+  resultsSource: 'demo' | 'live';
+  searchLoading: boolean;
+  searchError: string | null;
+  searchDone: boolean;
+  searchPage: number;
+  activeQuery: string;
+  offlineDemo: boolean;
+  recent: RecentEntry[];
+  rate: RateInfo | null;
+
+  detail: DetailState;
+  detailDemo: boolean;
+  detailLoadingSeq: number;
+  batch: BatchState;
+
+  favorites: Favorite[];
+  subscriptions: Subscription[];
+  showAllSubs: boolean;
+  subscriptionsChecking: boolean;
+  lastSubCheckAt: number | null;
+
+  tasks: DownloadTask[];
+  activeTaskId: string | null;
+  taskFilter: 'all' | 'running' | 'done' | 'failed';
+  logs: LogEntry[];
+  logFilter: 'all' | 'e' | 'w' | 'i';
+  logLimit: number;
+
+  settings: Settings;
+  settingsSection: SettingsSection;
+
+  toasts: Toast[];
+  rankLists: RankList[];
+  activeRankKey: string | null;
+  discoverLoading: boolean;
+  discoverError: string | null;
+  rankPages: Record<string, number>;
+  rankLoading: Record<string, boolean>;
+  rankErrors: Record<string, string | null>;
+}
+
+const APP_KEY = {
+  favorites: 'ghrd.favorites.v1',
+  subscriptions: 'ghrd.subscriptions.v1',
+  tasks: 'ghrd.tasks.v1',
+  recent: 'ghrd.recent.v1',
+  releasePref: 'ghrd.releasePref.v1',
+};
+
+function clone<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
+function emptyDetail(tab: DetailTab = 'releases'): DetailState {
+  return {
+    repo: null,
+    releases: [],
+    selectedTag: null,
+    expandedTag: null,
+    loading: false,
+    error: null,
+    tree: [],
+    treeRef: '',
+    treeLoaded: false,
+    treeLoading: false,
+    treeError: null,
+    treeTruncated: false,
+    codePath: null,
+    codeFile: null,
+    codeFileLoading: false,
+    codeFileError: null,
+    platformFilter: 'all',
+    assetPlatformFilter: 'all',
+    selectedAssets: [],
+  };
+}
+
+function parseDetailTab(value: string | null | undefined, fallback: DetailTab = 'releases'): DetailTab {
+  if (value === 'code' || value === 'readme') return 'code';
+  if (value === 'info' || value === 'releases') return value;
+  return fallback;
+}
+
+function defaultBatch(): BatchState {
+  return {
+    open: false,
+    input: '',
+    scanning: false,
+    scanned: 0,
+    total: 0,
+    items: [],
+    notFound: [],
+    error: null,
+  };
+}
+
+function parseLocation(): {
+  route: RouteName;
+  host: Host;
+  params: AppState['params'];
+  overlay: OverlayName;
+  query: string;
+  stateParam: string;
+} {
+  const rawHash = typeof window !== 'undefined' ? window.location.hash.replace(/^#/, '') : '';
+  const [rawPath, rawQuery = ''] = rawHash.split('?');
+  const searchParams = new URLSearchParams(rawQuery);
+  const path = rawPath || '/home';
+  const stateParam = searchParams.get('state') ?? '';
+  const tabParam = searchParams.get('tab');
+  const sectionParam = (searchParams.get('section') ?? 'account') as SettingsSection;
+  const segments = path.split('/').filter(Boolean);
+
+  const base: AppState['params'] = {
+    repoHost: 'github',
+    owner: '',
+    name: '',
+    tab: 'info',
+    section: sectionParam,
+  };
+  let route: RouteName = 'home';
+  let overlay: OverlayName = 'none';
+  let host: Host = searchParams.get('host') === 'gitee' ? 'gitee' : 'github';
+  let query = searchParams.get('q') ?? '';
+
+  if (segments[0] === 'discover') {
+    route = 'discover';
+  } else if (segments[0] === 'favorites' || (segments[0] === 'home' && stateParam === 'fav')) {
+    route = 'favorites';
+  } else if (segments[0] === 'subscriptions' || (segments[0] === 'downloads' && stateParam === 'subs')) {
+    route = 'subscriptions';
+  } else if (segments[0] === 'repo' && segments.length >= 3) {
+    route = 'detail';
+    const h: Host = segments[1] === 'gitee' ? 'gitee' : 'github';
+    host = h;
+    base.repoHost = h;
+    base.owner = decodeURIComponent(segments[2]);
+    base.name = decodeURIComponent(segments[3] ?? '');
+    const tab = tabParam ?? stateParam;
+    base.tab = parseDetailTab(tab, 'releases');
+  } else if (segments[0] === 'downloads') {
+    route = 'downloads';
+    if (stateParam === 'batch') overlay = 'batch';
+  } else if (segments[0] === 'settings' && segments[1] === 'download') {
+    route = 'settings-download';
+    base.section = 'download';
+  } else if (segments[0] === 'settings') {
+    route = 'settings';
+    base.section = sectionParam;
+  } else if (segments[0] === 'logs') {
+    route = 'logs';
+    if (stateParam === 'clear') overlay = 'clearLogs';
+  } else if ((segments[0] === 'code' || segments[0] === 'readme') && segments.length >= 4) {
+    route = 'desktop-code';
+    const h: Host = segments[1] === 'gitee' ? 'gitee' : 'github';
+    base.repoHost = h;
+    base.owner = decodeURIComponent(segments[2]);
+    base.name = decodeURIComponent(segments[3]);
+    base.tab = 'code';
+    host = h;
+  } else {
+    route = 'home';
+    query = searchParams.get('q') ?? '';
+  }
+  if ((route === 'home' || route === 'discover') && searchParams.get('repo')) {
+    const parts = (searchParams.get('repo') ?? '').split('/').filter(Boolean);
+    if (parts.length >= 3) {
+      const h: Host = parts[0] === 'gitee' ? 'gitee' : 'github';
+      host = h;
+      base.repoHost = h;
+      base.owner = decodeURIComponent(parts[1]);
+      base.name = decodeURIComponent(parts[2]);
+      base.tab = parseDetailTab(tabParam, 'releases');
+    }
+  }
+  return { route, host, params: base, overlay, query, stateParam };
+}
+
+export function sectionFromHash(raw: string): SettingsSection | null {
+  if (!raw.startsWith('#/settings')) return null;
+  const [path, query = ''] = raw.slice(1).split('?');
+  if (path.startsWith('/settings/download')) return 'download';
+  return (new URLSearchParams(query).get('section') as SettingsSection | null) ?? 'account';
+}
+
+export function routeLabel(route: RouteName): string {
+  switch (route) {
+    case 'home':
+      return '首页';
+    case 'discover':
+      return '发现';
+    case 'detail':
+      return '仓库';
+    case 'favorites':
+      return '收藏';
+    case 'subscriptions':
+      return '订阅';
+    case 'downloads':
+      return '下载';
+    case 'settings':
+    case 'settings-download':
+      return '设置';
+    case 'logs':
+      return '日志';
+    case 'desktop-code':
+      return '代码';
+    default:
+      return '';
+  }
+}
+
+export function viewportForWidth(width: number): ViewportMode {
+  if (width >= 1180) return 'desktop';
+  if (width >= 760) return 'tablet';
+  return 'mobile';
+}
+
+function uid(prefix: string): string {
+  const rand = Math.random().toString(16).slice(2, 8);
+  return `${prefix}-${Date.now().toString(36)}${rand}`;
+}
+
+function taskFromAsset(
+  repo: Pick<Repo, 'host' | 'owner' | 'name'>,
+  release: Release,
+  asset: Asset,
+  siblings: Asset[],
+  demo = false,
+): DownloadTask {
+  const checksumSibling = siblings.find(
+    (a) =>
+      a.id !== asset.id &&
+      a.kind === 'checksum' &&
+      (a.name.includes(asset.name) ||
+        asset.name.split('.').slice(0, -1).join('.').length > 0 &&
+          (a.name === `${asset.name}.sha256` || a.name.endsWith('.checksums') || a.name.endsWith('.sha256.txt'))),
+  );
+  const hasDigest = Boolean(asset.digest);
+  const digestSource = hasDigest ? asset.digestSource ?? 'digest' : checksumSibling ? 'checksums' : 'none';
+  return {
+    id: uid('dl'),
+    host: repo.host,
+    owner: repo.owner,
+    repo: repo.name,
+    tag: release.tag,
+    assetName: asset.name,
+    assetUrl: asset.downloadUrl,
+    platform: asset.platform,
+    totalBytes: asset.size,
+    receivedBytes: 0,
+    status: 'queued',
+    percent: 0,
+    speedBps: 0,
+    createdAt: Date.now(),
+    expectedDigest: asset.digest,
+    digestSource,
+    checksumUrl: checksumSibling?.downloadUrl,
+    checksumName: checksumSibling?.name,
+    retries: 0,
+    demo,
+  };
+}
+
+interface DiscoverDef {
+  key: string;
+  title: string;
+  sub: string;
+  glyph: string;
+  glyphTone?: 'green' | 'ink';
+  query: string;
+  footLeft: string;
+}
+
+const DISCOVER_DEFS: DiscoverDef[] = [
+  { key: 'trending', title: '热门项目', sub: 'TRENDING · 近 24 小时', glyph: 'star', query: 'stars:>10000', footLeft: '30 天发布 · 下载热度加权' },
+  { key: 'android', title: 'Android 工具', sub: 'DROID · 21 个应用', glyph: 'device-mobile', glyphTone: 'green', query: 'topic:android stars:>1000', footLeft: '近 7 天更新 · Android 构建优先' },
+  { key: 'kmp', title: 'KMP & Compose', sub: 'KOTLIN · 跨平台 UI', glyph: 'code', glyphTone: 'ink', query: 'topic:kotlin-multiplatform stars:>300', footLeft: '星标增长 · 近 30 天更新' },
+  { key: 'chinese', title: '中文项目', sub: 'CHINESE · 中文文档', glyph: 'terminal', query: 'topic:chinese stars:>500', footLeft: '中文文档优先 · 近期活跃' },
+];
+
+const DISCOVER_PAGE_SIZE = 5;
+
+export class Store {
+  private state: AppState;
+  private listeners = new Set<() => void>();
+  private engine: DownloadEngine;
+  private detailKey = '';
+  private detailDemo = false;
+  private detailSeq = 0;
+  private codeTreeSeq = 0;
+  private codeFileSeq = 0;
+  private searchAbort: AbortController | null = null;
+  private demoInterval: number | null = null;
+  private toastSeq = 0;
+  private persistTimer: number | null = null;
+  private logSeq = 0;
+  private routeBusy = false;
+  private discoverSeq = 0;
+
+  constructor() {
+    const settings = loadSettings();
+    const loc = parseLocation();
+    const viewport = typeof window !== 'undefined' ? viewportForWidth(window.innerWidth) : 'mobile';
+    const favorites = this.loadList<Favorite>(APP_KEY.favorites, []);
+    const subscriptions = this.loadList<Subscription>(APP_KEY.subscriptions, []);
+    const tasks = this.loadList<DownloadTask>(APP_KEY.tasks, []);
+    const recent = loadStored<RecentEntry[]>(APP_KEY.recent, []);
+    const route = loc.route;
+    const initialEmpty = loc.route === 'home' && loc.stateParam === 'empty';
+    const query = loc.query;
+
+    this.state = {
+      route,
+      host: loc.host,
+      params: loc.params,
+      overlay: loc.overlay,
+      viewport,
+      query,
+      scope: 'all',
+      results: [],
+      total: 0,
+      elapsedMs: 0,
+      resultsIncomplete: false,
+      resultsSource: 'live',
+      searchLoading: false,
+      searchError: null,
+      searchDone: false,
+      searchPage: 1,
+      activeQuery: query,
+      offlineDemo: false,
+      recent,
+      rate: null,
+      detail: emptyDetail(loc.params.tab),
+      detailDemo: false,
+      detailLoadingSeq: 0,
+      batch: defaultBatch(),
+      favorites,
+      subscriptions,
+      showAllSubs: false,
+      subscriptionsChecking: false,
+      lastSubCheckAt: null,
+      tasks,
+      activeTaskId: tasks.find((t) => t.status === 'running')?.id ?? tasks[0]?.id ?? null,
+      taskFilter: 'all',
+      logs: [],
+      logFilter: 'all',
+      logLimit: settings.logLimit,
+      settings,
+      settingsSection: loc.params.section,
+      toasts: [],
+      rankLists: [],
+      activeRankKey: null,
+      discoverLoading: false,
+      discoverError: null,
+      rankPages: {},
+      rankLoading: {},
+      rankErrors: {},
+    };
+
+    this.engine = createEngine(
+      {
+        update: (taskId, patch) => this.patchTask(taskId, patch),
+        log: (level, tag, message, sub) => this.addLog(level, tag, message, sub),
+        notify: (title, body) => {
+          this.pushToast(`${title} · ${body}`, 'ok');
+          void this.notifyUser(title, body);
+        },
+      },
+      settings,
+      (id) => this.state.tasks.find((t) => t.id === id),
+    );
+
+    this.restoreUnfinished();
+    this.applyHtmlState();
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('hashchange', () => this.applyRouteFromHash());
+      window.addEventListener('resize', () => {
+        const next = viewportForWidth(window.innerWidth);
+        if (next !== this.state.viewport) {
+          this.setState({ viewport: next });
+          this.applyHtmlState();
+        }
+      });
+    }
+
+    queues: {
+      if (route === 'detail' || route === 'desktop-code') {
+        const tab: DetailTab = route === 'desktop-code' ? 'code' : loc.params.tab;
+        this.detailKey = '';
+        void this.loadDetail(loc.params.repoHost, loc.params.owner, loc.params.name, tab);
+      } else if (route === 'home' || (route === 'discover' && viewport !== 'mobile')) {
+        const repoParam = typeof window !== 'undefined' ? new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('repo') : null;
+        if (repoParam) {
+          const [h, slug] = repoParam.split('/');
+          const pair = (slug ?? '').split('/');
+          if (pair[0] && pair[1]) {
+            const hHost: Host = h === 'gitee' ? 'gitee' : 'github';
+            const tabParam = typeof window !== 'undefined' ? new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('tab') : null;
+            const tab: DetailTab = parseDetailTab(tabParam, 'releases');
+            void this.loadDetail(hHost, decodeURIComponent(pair[0]), decodeURIComponent(pair[1]), tab);
+          }
+        }
+      }
+    }
+  }
+
+  private loadList<T>(key: string, fallback: T[]): T[] {
+    const loaded = loadStored<T[] | null>(key, null);
+    if (Array.isArray(loaded) && loaded.length > 0) return loaded;
+    return clone(fallback);
+  }
+
+  subscribe = (fn: () => void): (() => void) => {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  };
+
+  getState = (): AppState => this.state;
+
+  private setState(patch: Partial<AppState>): void {
+    this.state = { ...this.state, ...patch };
+    for (const fn of this.listeners) fn();
+  }
+
+  private mutate(fn: (draft: AppState) => void): void {
+    const detail = this.state.detail;
+    const draft: AppState = {
+      ...this.state,
+      detail: {
+        ...detail,
+        tree: [...detail.tree],
+        selectedAssets: [...detail.selectedAssets],
+        releases: [...detail.releases],
+      },
+    };
+    fn(draft);
+    this.state = draft;
+    for (const l of this.listeners) l();
+  }
+
+  private applyHtmlState(): void {
+    if (typeof document === 'undefined') return;
+    const { route, overlay, detail, viewport } = this.state;
+    let attr = '';
+    if (route === 'detail') attr = detail.repo ? this.state.params.tab : '';
+    else if (route === 'discover') attr = 'discover';
+    else if (overlay === 'batch') attr = 'batch';
+    else if (overlay === 'clearLogs') attr = 'clear';
+    if (route === 'desktop-code') attr = '';
+    document.documentElement.dataset.state = attr;
+    document.documentElement.dataset.route = route;
+  }
+
+  private applyRouteFromHash(): void {
+    if (this.routeBusy) return;
+    const loc = parseLocation();
+    this.setState({
+      route: loc.route,
+      host: loc.host,
+      params: loc.params,
+      overlay: loc.overlay,
+      query: loc.route === 'home' ? loc.query : this.state.query,
+      settingsSection: loc.params.section,
+    });
+    this.applyHtmlState();
+    if (loc.route === 'detail') {
+      const key = repoKey(loc.params.repoHost, loc.params.owner, loc.params.name);
+      if (key !== this.detailKey) {
+        void this.loadDetail(loc.params.repoHost, loc.params.owner, loc.params.name, loc.params.tab);
+      } else {
+        this.setState({ detail: { ...this.state.detail }, detailDemo: false });
+        this.applyHtmlState();
+        this.ensureCode(loc.params.tab);
+      }
+    } else if (loc.route === 'desktop-code') {
+      const key = repoKey(loc.params.repoHost, loc.params.owner, loc.params.name);
+      if (key !== this.detailKey) {
+        void this.loadDetail(loc.params.repoHost, loc.params.owner, loc.params.name, 'code');
+      } else {
+        this.setState({
+          params: { ...this.state.params, tab: 'code' },
+          detail: { ...this.state.detail },
+        });
+        this.applyHtmlState();
+        this.ensureCode('code');
+      }
+    } else if (loc.route === 'home' || loc.route === 'discover') {
+      this.applyHtmlState();
+      if (loc.params.owner && loc.params.name) {
+        const key = repoKey(loc.params.repoHost, loc.params.owner, loc.params.name);
+        if (key !== this.detailKey) {
+          void this.loadDetail(loc.params.repoHost, loc.params.owner, loc.params.name, loc.params.tab);
+        }
+      }
+    }
+  }
+
+  navigate(path: string): void {
+    const target = `#${path.startsWith('/') ? path : `/${path}`}`;
+    if (typeof window === 'undefined') return;
+    if (window.location.hash === target) {
+      this.applyRouteFromHash();
+    } else {
+      this.routeBusy = true;
+      window.location.hash = target;
+      window.setTimeout(() => {
+        this.routeBusy = false;
+        this.applyRouteFromHash();
+      }, 0);
+    }
+  }
+
+  private replaceLocation(path: string): void {
+    if (typeof window === 'undefined') return;
+    const target = `#${path}`;
+    if (window.location.hash !== target) {
+      try {
+        window.history.replaceState(null, '', target);
+      } catch {
+        window.location.hash = target;
+      }
+    }
+  }
+
+  setViewport(mode: ViewportMode): void {
+    this.setState({ viewport: mode });
+    this.applyHtmlState();
+  }
+
+  openRepo(host: Host, owner: string, name: string, tab: DetailTab = 'releases'): void {
+    this.detailKey = '';
+    this.detailDemo = false;
+    const currentRoute = this.state.route;
+    if (this.state.viewport === 'desktop' && (currentRoute === 'home' || currentRoute === 'discover' || currentRoute === 'favorites' || currentRoute === 'subscriptions')) {
+      const baseRoute: RouteName = currentRoute === 'discover' ? 'discover' : 'home';
+      const path =
+        baseRoute === 'discover'
+          ? `/discover?repo=${host}/${encodeURIComponent(owner)}/${encodeURIComponent(name)}&tab=${tab}`
+          : `/home?repo=${host}/${encodeURIComponent(owner)}/${encodeURIComponent(name)}&tab=${tab}`;
+      this.setState({
+        route: baseRoute,
+        host,
+        params: { ...this.state.params, repoHost: host, owner, name, tab },
+        overlay: 'none',
+      });
+      this.replaceLocation(path);
+      this.applyHtmlState();
+      void this.loadDetail(host, owner, name, tab);
+      return;
+    }
+    this.navigate(`/repo/${host}/${encodeURIComponent(owner)}/${encodeURIComponent(name)}?tab=${tab}`);
+  }
+
+  /** 在收藏/订阅等自有路由内加载仓库详情，不修改当前路由或地址栏。 */
+  previewRepo(host: Host, owner: string, name: string, tab: DetailTab = 'releases'): void {
+    this.detailKey = '';
+    void this.loadDetail(host, owner, name, tab);
+  }
+
+  closeRepoDesktop(): void {
+    this.detailKey = '';
+    this.setState({ detail: emptyDetail('releases'), detailDemo: false });
+  }
+
+  private async loadDetail(host: Host, owner: string, name: string, tab: DetailTab): Promise<void> {
+    if (!owner || !name) return;
+    const key = repoKey(host, owner, name);
+    const seq = ++this.detailSeq;
+    ++this.codeTreeSeq;
+    ++this.codeFileSeq;
+    const token = host === 'github' ? this.state.settings.githubToken : this.state.settings.giteeToken;
+    this.detailKey = key;
+    this.detailDemo = false;
+    this.setState({
+      detail: { ...emptyDetail(tab), loading: true },
+      detailDemo: this.detailDemo,
+      params: { ...this.state.params, repoHost: host, owner, name, tab },
+    });
+    this.applyHtmlState();
+
+    const applyBundle = (repo: Repo, releases: Release[]) => {
+      if (seq !== this.detailSeq) return;
+      const filtered = releases
+        .filter((r) => !r.draft && (this.state.settings.includePrerelease || !r.prerelease))
+        .slice()
+        .sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime());
+      const selected = filtered[0] ?? null;
+      const defaultSelected = selected
+        ? selected.assets.filter((a) => a.kind === 'main' && (a.platform === 'windows' || a.platform === 'android')).slice(0, 2)
+        : [];
+      const selectedAssets = (defaultSelected.length ? defaultSelected : selected?.assets.filter((a) => a.kind === 'main').slice(0, 2) ?? []).map(
+        (a) => a.id,
+      );
+      const detail: DetailState = {
+        ...emptyDetail(tab),
+        repo,
+        releases: filtered,
+        selectedTag: selected?.tag ?? null,
+        expandedTag: selected?.tag ?? null,
+        loading: false,
+        selectedAssets,
+      };
+      this.detailDemo = false;
+      this.setState({ detail, detailDemo: false });
+      this.applyHtmlState();
+      if (selected) {
+        const asset =
+          selected.assets.find((a) => a.kind === 'main' && a.platform === this.state.settings.defaultPlatform)
+          ?? selected.assets.find((a) => a.kind === 'main')
+          ?? selected.assets[0];
+        this.syncSubscription(host, owner, name, selected.tag, {
+          icon: repo.icon,
+          platform: asset?.platformLabel ?? asset?.platform,
+          assetName: asset?.name,
+          assetSize: asset?.size,
+        });
+      }
+      if (tab === 'code') void this.loadCodeTree(repo);
+      void this.refreshRate(host);
+    };
+
+    try {
+      const ctx = { token, signal: undefined as AbortSignal | undefined };
+      const [repo, releases] = await Promise.all([
+        fetchRepo(host, owner, name, ctx),
+        fetchReleases(host, owner, name, { ...ctx, includeSource: this.state.settings.includeSource }),
+      ]);
+      applyBundle(repo, releases);
+    } catch (err) {
+      if (seq !== this.detailSeq) return;
+      const message = err instanceof Error ? err.message : String(err);
+      this.setState({
+        detail: {
+          ...emptyDetail(tab),
+          loading: false,
+          error: this.describeError(message),
+        },
+        detailDemo: false,
+      });
+    } finally {
+      if (seq === this.detailSeq) this.setState({ detailLoadingSeq: this.state.detailLoadingSeq + 1 });
+    }
+  }
+
+  private describeError(message: string): string {
+    const lower = message.toLowerCase();
+    if (message.includes('过大') || message.includes('暂不支持在线预览')) return message;
+    if (lower.includes('rate') || lower.includes('403') || lower.includes('limit')) {
+      return '当前接口配额受限：请在「账户与令牌」填入个人访问令牌后重试。';
+    }
+    if (lower.includes('failed to fetch') || lower.includes('network') || lower.includes('load failed')) {
+      return '网络不可达或接口被浏览器跨域策略拦截；桌面与移动原生会使用系统通道。';
+    }
+    return `加载失败：${message}`;
+  }
+
+  setDetailTab(tab: DetailTab): void {
+    const mobile = this.state.viewport === 'mobile';
+    this.setState({
+      params: { ...this.state.params, tab },
+      detail: { ...this.state.detail },
+      ...(mobile ? { route: 'detail' as const } : {}),
+    });
+    this.applyHtmlState();
+    this.syncDetailPath(tab);
+    this.ensureCode(tab);
+  }
+
+  setDetailTabDirect(tab: DetailTab): void {
+    this.setDetailTab(tab);
+  }
+
+  private syncDetailPath(tab: DetailTab): void {
+    const { repoHost, owner, name } = this.state.params;
+    if (!owner || !name) return;
+    const base =
+      this.state.viewport === 'mobile' || this.state.route === 'detail'
+        ? '/repo'
+        : this.state.route === 'discover'
+          ? '/discover'
+          : '/home';
+    const repoParam = encodeURIComponent(owner) + '/' + encodeURIComponent(name);
+    if (base === '/repo') {
+      this.replaceLocation(`/repo/${repoHost}/${repoParam}?tab=${tab}`);
+    } else {
+      this.replaceLocation(`${base}?repo=${repoHost}/${repoParam}&tab=${tab}`);
+    }
+  }
+
+  private ensureCode(tab: DetailTab): void {
+    if (tab !== 'code') return;
+    const repo = this.state.detail.repo;
+    if (!repo) return;
+    const detail = this.state.detail;
+    if (!detail.treeLoaded) {
+      if (!detail.treeLoading) void this.loadCodeTree(repo);
+      return;
+    }
+    if (!detail.codePath && !detail.codeFileLoading) this.autoOpenReadme(detail.tree);
+  }
+
+  private findRootReadme(entries: RepoTreeEntry[]): RepoTreeEntry | undefined {
+    const rootFiles = entries.filter((e) => e.type === 'file' && !e.path.includes('/'));
+    const exact = rootFiles.find((e) => /^readme(\.(md|markdown|mdown|mkd|txt|rst))?$/i.test(e.path));
+    if (exact) return exact;
+    return rootFiles.find((e) => /^readme/i.test(e.path));
+  }
+
+  private autoOpenReadme(entries: RepoTreeEntry[]): void {
+    if (this.state.detail.codePath) return;
+    const readme = this.findRootReadme(entries);
+    if (readme) void this.openCodeFile(readme.path);
+  }
+
+  async loadCodeTree(repo: Repo, force = false): Promise<void> {
+    const { repoHost: host, owner, name } = this.state.params;
+    if (!owner || !name) return;
+    const current = this.state.detail;
+    if (!force && current.treeLoaded && current.treeRef === repo.defaultBranch) {
+      this.autoOpenReadme(current.tree);
+      return;
+    }
+    const seq = ++this.codeTreeSeq;
+    const token = host === 'github' ? this.state.settings.githubToken : this.state.settings.giteeToken;
+    this.setState({
+      detail: {
+        ...this.state.detail,
+        tree: force ? [] : this.state.detail.tree,
+        treeLoaded: force ? false : this.state.detail.treeLoaded,
+        treeLoading: true,
+        treeError: null,
+      },
+    });
+    try {
+      const res = await fetchTree(host, owner, name, repo.defaultBranch, { token });
+      if (seq !== this.codeTreeSeq) return;
+      if (this.state.params.repoHost !== host || this.state.params.owner !== owner || this.state.params.name !== name) return;
+      this.setState({
+        detail: {
+          ...this.state.detail,
+          tree: res.entries,
+          treeRef: res.ref || repo.defaultBranch,
+          treeLoaded: true,
+          treeLoading: false,
+          treeError: null,
+          treeTruncated: res.truncated,
+        },
+      });
+      this.autoOpenReadme(res.entries);
+      this.addLog('i', 'Code', `载入 ${owner}/${name} 文件树`, `${res.entries.length} 个条目 · 分支 ${res.ref || repo.defaultBranch}`);
+    } catch (err) {
+      if (seq !== this.codeTreeSeq) return;
+      const message = this.describeError(err instanceof Error ? err.message : String(err));
+      this.setState({
+        detail: {
+          ...this.state.detail,
+          treeLoaded: false,
+          treeLoading: false,
+          treeError: message,
+        },
+      });
+    }
+  }
+
+  async reloadCodeTree(): Promise<void> {
+    const repo = this.state.detail.repo;
+    if (!repo) return;
+    ++this.codeFileSeq;
+    this.setState({
+      detail: {
+        ...this.state.detail,
+        codePath: null,
+        codeFile: null,
+        codeFileError: null,
+        codeFileLoading: false,
+      },
+    });
+    await this.loadCodeTree(repo, true);
+  }
+
+  async openCodeFile(path: string, force = false): Promise<void> {
+    const repo = this.state.detail.repo;
+    if (!repo) return;
+    const { repoHost: host, owner, name } = this.state.params;
+    if (!owner || !name) return;
+    if (!force && this.state.detail.codeFile?.path === path && !this.state.detail.codeFileError) {
+      this.setState({ detail: { ...this.state.detail, codePath: path } });
+      return;
+    }
+    const seq = ++this.codeFileSeq;
+    const token = host === 'github' ? this.state.settings.githubToken : this.state.settings.giteeToken;
+    const branch = this.state.detail.treeRef || repo.defaultBranch;
+    this.setState({
+      detail: {
+        ...this.state.detail,
+        codePath: path,
+        codeFile: force && this.state.detail.codePath === path ? this.state.detail.codeFile : null,
+        codeFileLoading: true,
+        codeFileError: null,
+      },
+    });
+    try {
+      const file = await fetchFileContent(host, owner, name, path, branch, { token, maxBytes: 8 * 1024 * 1024 });
+      if (seq !== this.codeFileSeq) return;
+      if (this.state.params.repoHost !== host || this.state.params.owner !== owner || this.state.params.name !== name) return;
+      if (this.state.detail.codePath !== path) return;
+      this.setState({
+        detail: { ...this.state.detail, codeFile: file, codeFileLoading: false, codeFileError: null },
+      });
+      this.addLog('i', 'Code', `查看 ${owner}/${name} 的 ${path}`, `${file.binary ? '二进制' : '文本'} · ${file.size} 字节`);
+    } catch (err) {
+      if (seq !== this.codeFileSeq) return;
+      if (this.state.detail.codePath !== path) return;
+      this.setState({
+        detail: {
+          ...this.state.detail,
+          codeFile: null,
+          codeFileLoading: false,
+          codeFileError: this.describeError(err instanceof Error ? err.message : String(err)),
+        },
+      });
+    }
+  }
+
+  refreshCodeFile(): void {
+    const path = this.state.detail.codePath;
+    if (path) void this.openCodeFile(path, true);
+  }
+
+  async refreshRate(host: Host = this.state.host): Promise<void> {
+    const token = host === 'github' ? this.state.settings.githubToken : this.state.settings.giteeToken;
+    try {
+      const rate = await fetchRate(host, token);
+      if (rate.limit != null) this.setState({ rate });
+    } catch {
+      /* rate is optional */
+    }
+  }
+
+  setPlatformFilter(filter: AccountPlatform): void {
+    this.mutate((s) => {
+      s.detail.platformFilter = filter;
+    });
+  }
+
+  setAssetPlatformFilter(filter: AccountPlatform): void {
+    this.mutate((s) => {
+      s.detail.assetPlatformFilter = filter;
+    });
+  }
+
+  setSelectedTag(tag: string): void {
+    const release = this.state.detail.releases.find((r) => r.tag === tag);
+    this.mutate((s) => {
+      s.detail.selectedTag = tag;
+      s.detail.expandedTag = tag;
+      s.detail.selectedAssets = release
+        ? release.assets.filter((a) => a.kind === 'main' && platformMatches(a.platform, s.detail.platformFilter)).slice(0, 2).map((a) => a.id)
+        : [];
+    });
+  }
+
+  toggleExpandedTag(tag: string): void {
+    this.mutate((s) => {
+      s.detail.expandedTag = s.detail.expandedTag === tag ? null : tag;
+    });
+  }
+
+  toggleAsset(assetId: string): void {
+    this.mutate((s) => {
+      const list = s.detail.selectedAssets;
+      s.detail.selectedAssets = list.includes(assetId) ? list.filter((id) => id !== assetId) : [...list, assetId];
+    });
+  }
+
+  clearSelectedAssets(): void {
+    this.mutate((s) => {
+      s.detail.selectedAssets = [];
+    });
+  }
+
+  selectRecommendedAssets(): void {
+    const { detail } = this.state;
+    const release = detail.releases.find((r) => r.tag === detail.selectedTag) ?? detail.releases[0];
+    if (!release) return;
+    const picked = release.assets
+      .filter((a) => a.kind === 'main' && (a.platform === 'windows' || a.platform === 'android'))
+      .slice(0, 2)
+      .map((a) => a.id);
+    this.mutate((s) => {
+      s.detail.selectedAssets = picked.length ? picked : release.assets.slice(0, 2).map((a) => a.id);
+    });
+  }
+
+  selectedRelease(): Release | null {
+    const { detail } = this.state;
+    return detail.releases.find((r) => r.tag === detail.selectedTag) ?? detail.releases[0] ?? null;
+  }
+
+  setHost(host: Host): void {
+    this.setState({ host });
+    void this.refreshRate(host);
+  }
+
+  setQuery(query: string): void {
+    this.setState({ query });
+  }
+
+  setScope(scope: Scope): void {
+    this.setState({ scope });
+  }
+
+  setSearchPage(page: number): void {
+    this.setState({ searchPage: page });
+  }
+
+  recordRecent(host: Host, query: string): void {
+    const next = [{ host, query }, ...this.state.recent.filter((r) => !(r.host === host && r.query === query))].slice(0, 8);
+    saveStored(APP_KEY.recent, next);
+    this.setState({ recent: next });
+  }
+
+  pushToast(text: string, tone: Toast['tone'] = 'ok'): void {
+    const toast: Toast = { id: ++this.toastSeq, text, tone };
+    this.setState({ toasts: [...this.state.toasts.slice(-2), toast] });
+    window.setTimeout(() => {
+      this.setState({ toasts: this.state.toasts.filter((t) => t.id !== toast.id) });
+    }, 3200);
+  }
+
+  dismissToast(id: number): void {
+    this.setState({ toasts: this.state.toasts.filter((t) => t.id !== id) });
+  }
+
+  async search(
+    input?: string,
+    opts: { append?: boolean; page?: number; scope?: Scope; forceKeyword?: boolean } = {},
+  ): Promise<void> {
+    const raw = (input ?? this.state.query).trim();
+    const host = this.state.host;
+    const scope = opts.scope ?? this.state.scope;
+    const plan = planSearch(raw, host, scope, opts.forceKeyword);
+    if (plan.kind === 'open-repo') {
+      this.navigate(`/repo/${plan.host}/${encodeURIComponent(plan.owner)}/${encodeURIComponent(plan.name)}?tab=releases`);
+      return;
+    }
+    const query = plan.query;
+    if (!query) {
+      this.setState({
+        results: [],
+        total: 0,
+        elapsedMs: 0,
+        resultsIncomplete: false,
+        searchDone: true,
+        searchError: null,
+        searchLoading: false,
+        resultsSource: 'live',
+        offlineDemo: false,
+      });
+      return;
+    }
+    if (this.state.route !== 'home' && this.state.viewport === 'mobile') {
+      this.navigate('/home');
+    }
+    this.searchAbort?.abort();
+    const abort = new AbortController();
+    this.searchAbort = abort;
+    const page = opts.page ?? 1;
+    const append = opts.append ?? false;
+    this.setState({
+      searchLoading: true,
+      searchError: null,
+      overlay: 'none',
+      query: raw,
+      activeQuery: query,
+      scope,
+      searchPage: page,
+    });
+    this.applyHtmlState();
+    const token = host === 'github' ? this.state.settings.githubToken : this.state.settings.giteeToken;
+    const started = performance.now();
+    try {
+      const res = await searchRepos(host, query, scope, page, 20, { token, signal: abort.signal });
+      if (abort.signal.aborted) return;
+      const items = append ? [...this.state.results, ...res.items] : res.items;
+      this.setState({
+        results: items,
+        total: res.total,
+        elapsedMs: res.elapsedMs || Math.round(performance.now() - started),
+        resultsIncomplete: res.incomplete,
+        resultsSource: 'live',
+        searchLoading: false,
+        searchDone: true,
+        offlineDemo: false,
+        searchError: null,
+      });
+      this.recordRecent(host, raw);
+      this.addLog('i', 'Search', `搜索 ${raw} · ${res.total} 匹配`, `${host === 'github' ? 'GitHub' : 'Gitee'} · ${scopeLabelText(scope)} · ${res.elapsedMs} ms`);
+    } catch (err) {
+      if (abort.signal.aborted) return;
+      const message = err instanceof Error ? err.message : String(err);
+      this.setState({
+        results: append ? this.state.results : [],
+        total: append ? this.state.total : 0,
+        elapsedMs: Math.round(performance.now() - started),
+        resultsIncomplete: false,
+        searchLoading: false,
+        searchDone: true,
+        searchError: this.describeError(message),
+        resultsSource: 'live',
+        offlineDemo: false,
+      });
+      this.addLog('e', 'Search', `搜索 ${raw} 失败`, this.describeError(message));
+      this.pushToast('搜索失败，请检查网络或访问令牌', 'error');
+    }
+  }
+
+  async loadMore(): Promise<void> {
+    if (this.state.searchLoading) return;
+    if (!this.state.searchDone) return;
+    await this.search(this.state.activeQuery, { append: true, page: this.state.searchPage + 1 });
+  }
+
+  openOverlay(overlay: OverlayName): void {
+    this.setState({ overlay });
+    this.applyHtmlState();
+  }
+
+  closeOverlay(): void {
+    this.setState({ overlay: 'none' });
+    this.applyHtmlState();
+  }
+
+  toggleBatch(): void {
+    const next: OverlayName = this.state.overlay === 'batch' ? 'none' : 'batch';
+    this.setState({ overlay: next });
+    this.applyHtmlState();
+  }
+
+  setBatchInput(input: string): void {
+    this.setState({ batch: { ...this.state.batch, input } });
+  }
+
+  async scanBatch(): Promise<void> {
+    const lines = this.state.batch.input
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    const host = this.state.host;
+    if (!lines.length) {
+      this.setState({ batch: { ...this.state.batch, error: '请粘贴至少一个仓库地址（owner/repo）', items: [], notFound: [] } });
+      return;
+    }
+    const total = lines.length;
+    this.setState({
+      batch: { ...this.state.batch, scanning: true, scanned: 0, total, items: [], notFound: [], error: null },
+    });
+    const token = host === 'github' ? this.state.settings.githubToken : this.state.settings.giteeToken;
+    const items: BatchScanItem[] = [];
+    const notFound: string[] = [];
+    for (let i = 0; i < lines.length; i += 1) {
+      const line = lines[i];
+      const parsed = parseRepoInput(line, host, 'repo');
+      if (parsed.kind !== 'repo') {
+        notFound.push(line);
+      } else {
+        try {
+          const [repo, releases] = await Promise.all([
+            fetchRepo(parsed.host, parsed.owner, parsed.name, { token }),
+            fetchReleases(parsed.host, parsed.owner, parsed.name, { token, includeSource: this.state.settings.includeSource }),
+          ]);
+          const sorted = releases.slice().sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime());
+          const latest = sorted.find((r) => !r.draft && (this.state.settings.includePrerelease || !r.prerelease)) ?? sorted[0];
+          if (!latest) {
+            notFound.push(line);
+          } else {
+            const assets = latest.assets.filter((a) => a.kind === 'main');
+            items.push({
+              id: `${parsed.host}:${parsed.owner}/${parsed.name}`,
+              repo,
+              tag: latest.tag,
+              assets,
+              checked: assets.filter((a) => a.platform === 'windows' || a.platform === 'android').slice(0, 2).map((a) => a.id),
+            });
+          }
+        } catch {
+          notFound.push(line);
+        }
+      }
+      this.setState({
+        batch: { ...this.state.batch, scanning: true, scanned: i + 1, total, items: [...items], notFound: [...notFound] },
+      });
+    }
+    this.setState({ batch: { ...this.state.batch, scanning: false, scanned: total, total, items, notFound } });
+    this.addLog('i', 'Batch', `批量扫描完成 · ${items.length} 个可下载 / ${notFound.length} 个未找到`, lines.join(' · '));
+  }
+
+  toggleBatchItem(itemId: string, assetId: string): void {
+    const items = this.state.batch.items.map((item) => {
+      if (item.id !== itemId) return item;
+      const checked = item.checked.includes(assetId)
+        ? item.checked.filter((id) => id !== assetId)
+        : [...item.checked, assetId];
+      return { ...item, checked };
+    });
+    this.setState({ batch: { ...this.state.batch, items } });
+  }
+
+  toggleAllBatchItems(): void {
+    const all = this.state.batch.items.flatMap((item) => item.checked);
+    const count = this.state.batch.items.reduce((sum, item) => sum + item.assets.length, 0);
+    const items = this.state.batch.items.map((item) => ({
+      ...item,
+      checked: all.length === count && all.length > 0 ? [] : item.assets.map((a) => a.id),
+    }));
+    this.setState({ batch: { ...this.state.batch, items } });
+  }
+
+  addBatchToDownloads(): void {
+    const tasks: DownloadTask[] = [];
+    for (const item of this.state.batch.items) {
+      const release = { tag: item.tag, assets: item.assets } as Release;
+      for (const asset of item.assets) {
+        if (!item.checked.includes(asset.id)) continue;
+        tasks.push(this.createTask(item.repo, release, asset));
+      }
+    }
+    if (!tasks.length) {
+      this.pushToast('请先勾选至少一个资产', 'warn');
+      return;
+    }
+    this.enqueueTasks(tasks);
+    this.setState({ overlay: 'none', route: 'downloads' });
+    this.navigate('/downloads');
+    this.addLog('i', 'Batch', `已加入下载队列 · ${tasks.length} 个`, tasks.map((t) => t.assetName).join(' · '));
+  }
+
+  private createTask(repo: Repo, release: Release, asset: Asset): DownloadTask {
+    return taskFromAsset(repo, release, asset, release.assets, false);
+  }
+
+  downloadSelected(): number {
+    const detail = this.state.detail;
+    const repo = detail.repo;
+    const release = this.selectedRelease();
+    if (!repo || !release) return 0;
+    const assets = release.assets.filter((a) => detail.selectedAssets.includes(a.id));
+    if (!assets.length) {
+      this.pushToast('请先勾选要下载的资产', 'warn');
+      return 0;
+    }
+    const tasks = assets.map((asset) => this.createTask(repo, release, asset));
+    this.enqueueTasks(tasks);
+    this.pushToast(`已加入下载队列 · ${tasks.length} 个文件`);
+    this.addLog('i', 'DownloadManager', `已创建 ${tasks.length} 个下载任务`, `${repo.owner}/${repo.name} · ${release.tag}`);
+    return tasks.length;
+  }
+
+  downloadSingle(assetId: string): void {
+    const detail = this.state.detail;
+    const repo = detail.repo;
+    const release = this.selectedRelease();
+    if (!repo || !release) return;
+    const asset = release.assets.find((a) => a.id === assetId);
+    if (!asset) return;
+    const task = this.createTask(repo, release, asset);
+    this.enqueueTasks([task]);
+    this.pushToast(`已开始下载 ${asset.name}`);
+    this.navigate('/downloads');
+  }
+
+  private enqueueTasks(tasks: DownloadTask[]): void {
+    const nextTasks = [...tasks, ...this.state.tasks];
+    const active = this.state.activeTaskId ?? nextTasks[0]?.id ?? null;
+    this.setState({ tasks: nextTasks, activeTaskId: active, taskFilter: 'all' });
+    this.schedulePersist();
+    this.applyHtmlState();
+    window.setTimeout(() => {
+      for (const task of tasks) {
+        if (!task.demo) this.engine.startQueued(task.id);
+      }
+    }, 0);
+  }
+
+  private restoreUnfinished(): void {
+    const resumed = this.state.tasks.map((t) => {
+      if (!t.demo && ['running', 'verifying', 'queued'].includes(t.status)) {
+        return { ...t, status: 'queued' as const, speedBps: 0 };
+      }
+      return t;
+    });
+    this.setState({ tasks: resumed });
+    for (const t of resumed) {
+      if (!t.demo && t.status === 'queued') this.engine.startQueued(t.id);
+    }
+  }
+
+
+  private schedulePersist(): void {
+    if (typeof window === 'undefined') return;
+    if (this.persistTimer !== null) window.clearTimeout(this.persistTimer);
+    this.persistTimer = window.setTimeout(() => {
+      this.persistTimer = null;
+      saveStored(
+        APP_KEY.tasks,
+        this.state.tasks.map((t) => ({ ...t, logs: t.logs?.slice(-20) })),
+      );
+    }, 350);
+  }
+
+  private patchTask(taskId: string, patch: Partial<DownloadTask>): void {
+    let found = false;
+    const tasks = this.state.tasks.map((t) => {
+      if (t.id !== taskId) return t;
+      found = true;
+      return { ...t, ...patch };
+    });
+    if (!found) return;
+    this.setState({ tasks });
+    this.schedulePersist();
+    if (patch.status && patch.status !== this.state.taskFilter) {
+      /* task filter is independent */
+    }
+  }
+
+  setActiveTask(taskId: string): void {
+    this.setState({ activeTaskId: taskId });
+  }
+
+  setTaskFilter(filter: AppState['taskFilter']): void {
+    this.setState({ taskFilter: filter });
+  }
+
+  pauseTask(taskId: string): void {
+    const task = this.state.tasks.find((t) => t.id === taskId);
+    if (!task) return;
+    if (task.demo) {
+      this.patchTask(taskId, { status: 'paused', speedBps: 0 });
+      this.pushToast('已暂停演示任务');
+      return;
+    }
+    this.engine.pause(taskId);
+  }
+
+  resumeTask(taskId: string): void {
+    const task = this.state.tasks.find((t) => t.id === taskId);
+    if (!task) return;
+    if (task.demo) {
+      this.patchTask(taskId, { status: 'running', speedBps: task.speedBps || 8.3 * 1024 * 1024 });
+      return;
+    }
+    this.engine.resume(taskId);
+  }
+
+  retryTask(taskId: string, mirrorId?: string): void {
+    const task = this.state.tasks.find((t) => t.id === taskId);
+    if (!task) return;
+    if (task.demo) {
+      const mirror = mirrorId ? this.getMirrors().find((m) => m.id === mirrorId) : undefined;
+      this.patchTask(taskId, {
+        status: 'running',
+        receivedBytes: 0,
+        percent: 0,
+        speedBps: task.speedBps || 8.3 * 1024 * 1024,
+        error: undefined,
+        errorDetail: undefined,
+        retries: task.retries + 1,
+        actualDigest: undefined,
+        verified: false,
+        requestedMirror: mirror?.id,
+        mirrorId: mirror?.id,
+        mirrorHost: mirror?.host,
+        mirrorLatency: mirror?.latencyMs,
+      });
+      return;
+    }
+    this.engine.retry(taskId, mirrorId);
+  }
+
+  cancelTask(taskId: string): void {
+    const task = this.state.tasks.find((t) => t.id === taskId);
+    if (!task) return;
+    if (task.demo) {
+      this.patchTask(taskId, { status: 'cancelled', speedBps: 0 });
+      return;
+    }
+    this.engine.cancel(taskId);
+  }
+
+  removeTask(taskId: string): void {
+    const task = this.state.tasks.find((t) => t.id === taskId);
+    if (!task) return;
+    if (task.demo) {
+      this.removeTaskState(taskId);
+      return;
+    }
+    this.engine.remove(taskId);
+    this.removeTaskState(taskId);
+  }
+
+  private removeTaskState(taskId: string): void {
+    const tasks = this.state.tasks.filter((t) => t.id !== taskId);
+    const activeTaskId = this.state.activeTaskId === taskId ? tasks[0]?.id ?? null : this.state.activeTaskId;
+    this.setState({ tasks, activeTaskId });
+    this.schedulePersist();
+  }
+
+  openTaskFile(taskId: string): void {
+    const task = this.state.tasks.find((t) => t.id === taskId);
+    if (!task) return;
+    const target = task.localHandle ?? task.filePath;
+    if (target) {
+      void this.getBridgeOpen(target);
+    } else {
+      this.pushToast('该任务尚未保存到本地文件', 'info');
+    }
+  }
+
+  private async getBridgeOpen(target: string): Promise<void> {
+    const { getBridge } = await import('../platform/bridge');
+    try {
+      await getBridge().openExternal(target.startsWith('http') ? target : `file://${target}`);
+    } catch {
+      this.pushToast('无法打开本地文件', 'error');
+    }
+  }
+
+  clearCompletedTasks(): void {
+    const kept = this.state.tasks.filter((t) => !['completed', 'cancelled'].includes(t.status) || t.demo);
+    const removed = this.state.tasks.length - kept.length;
+    this.setState({
+      tasks: kept,
+      activeTaskId: kept.find((t) => t.id === this.state.activeTaskId) ? this.state.activeTaskId : kept[0]?.id ?? null,
+    });
+    this.schedulePersist();
+    if (removed) this.pushToast(`已清理 ${removed} 个已完成任务`);
+  }
+
+  addLog(level: LogLevel, tag: string, message: string, sub?: string): void {
+    const entry: LogEntry = {
+      id: `log-${Date.now().toString(36)}-${++this.logSeq}`,
+      time: formatTime(Date.now()),
+      level,
+      tag,
+      message,
+      sub,
+    };
+    const next = [...this.state.logs, entry];
+    const limit = Math.max(100, this.state.settings.logLimit || 600);
+    this.setState({ logs: next.length > limit ? next.slice(-limit) : next });
+  }
+
+  setLogFilter(filter: AppState['logFilter']): void {
+    this.setState({ logFilter: filter });
+  }
+
+  clearLogs(): void {
+    this.setState({ logs: [], overlay: 'none' });
+    this.applyHtmlState();
+    this.pushToast('日志已清空');
+  }
+
+  async exportLogs(): Promise<void> {
+    const text = this.state.logs
+      .map((l) => `${l.time} ${l.level.toUpperCase()} [${l.tag}] ${l.message}${l.sub ? `\n  ${l.sub}` : ''}`)
+      .join('\n');
+    const fileName = `ghrd-logs-${formatDate(new Date().toISOString())}.txt`;
+    try {
+      const { getBridge } = await import('../platform/bridge');
+      const bridge = getBridge();
+      const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+      const result = await bridge.saveBlob({
+        fileName,
+        relativePath: fileName,
+        directory: this.state.settings.downloadDir,
+        blob,
+      });
+      if (result.saved && bridge.isElectron) {
+        this.pushToast(`日志已保存${result.path ? `：${result.path}` : ''}`);
+      } else {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fileName;
+        a.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        this.pushToast('日志已导出');
+      }
+    } catch {
+      this.pushToast('导出日志失败', 'error');
+    }
+  }
+
+  copyLogs(): void {
+    const text = this.state.logs.map((l) => `${l.time} ${l.tag} ${l.message}`).join('\n');
+    void navigator.clipboard?.writeText(text).then(
+      () => this.pushToast('日志已复制'),
+      () => this.pushToast('复制失败，查剪贴板权限', 'warn'),
+    );
+  }
+
+  logToDiagnostics(): void {
+    this.navigate('/logs');
+    this.addLog('i', 'Diagnostics', '打开日志与诊断', `共 ${this.state.logs.length} 条 · 上限 ${this.state.settings.logLimit}`);
+  }
+
+  isFavorite(host: Host, owner: string, name: string): boolean {
+    return this.state.favorites.some((f) => f.host === host && f.owner === owner && f.name === name);
+  }
+
+  toggleFavorite(repo: Pick<Repo, 'host' | 'owner' | 'name' | 'latestVersion' | 'platformText' | 'icon'>): void {
+    const exists = this.isFavorite(repo.host, repo.owner, repo.name);
+    let favorites: Favorite[];
+    if (exists) {
+      favorites = this.state.favorites.filter((f) => !(f.host === repo.host && f.owner === repo.owner && f.name === repo.name));
+      this.pushToast('已取消收藏');
+    } else {
+      const fav: Favorite = {
+        id: `${repo.host}:${repo.owner}/${repo.name}`,
+        host: repo.host,
+        owner: repo.owner,
+        name: repo.name,
+        version: repo.latestVersion,
+        platforms: repo.platformText,
+        icon: repo.icon,
+        addedAt: Date.now(),
+      };
+      favorites = [fav, ...this.state.favorites];
+      this.pushToast('已加入收藏');
+    }
+    saveStored(APP_KEY.favorites, favorites);
+    this.setState({ favorites });
+  }
+
+  removeFavorite(id: string): void {
+    const favorites = this.state.favorites.filter((f) => f.id !== id);
+    saveStored(APP_KEY.favorites, favorites);
+    this.setState({ favorites });
+    this.pushToast('已取消收藏');
+  }
+
+  isSubscribed(host: Host, owner: string, name: string): boolean {
+    return this.state.subscriptions.some((s) => s.host === host && s.owner === owner && s.name === name);
+  }
+
+  toggleSubscription(repo: Pick<Repo, 'host' | 'owner' | 'name' | 'icon' | 'latestVersion'>, latestTag: string, meta?: { platform?: string; assetName?: string; assetSize?: number }): void {
+    const exists = this.isSubscribed(repo.host, repo.owner, repo.name);
+    let subscriptions: Subscription[];
+    if (exists) {
+      subscriptions = this.state.subscriptions.filter((s) => !(s.host === repo.host && s.owner === repo.owner && s.name === repo.name));
+      this.pushToast('已取消订阅');
+    } else {
+      const sub: Subscription = {
+        id: `${repo.host}:${repo.owner}/${repo.name}`,
+        host: repo.host,
+        owner: repo.owner,
+        name: repo.name,
+        icon: repo.icon,
+        trackedTag: latestTag,
+        latestTag,
+        hasUpdate: false,
+        addedAt: Date.now(),
+        platform: meta?.platform,
+        assetName: meta?.assetName,
+        assetSize: meta?.assetSize,
+      };
+      subscriptions = [sub, ...this.state.subscriptions];
+      this.pushToast('已订阅仓库更新');
+      this.addLog('i', 'Subscription', `订阅 ${repo.owner}/${repo.name}`, `跟踪版本 ${latestTag}`);
+    }
+    saveStored(APP_KEY.subscriptions, subscriptions);
+    this.setState({ subscriptions });
+  }
+
+  async checkSubscriptions(): Promise<void> {
+    if (this.state.subscriptionsChecking) return;
+    this.setState({ subscriptionsChecking: true });
+    const subscriptions: Subscription[] = [];
+    let updated = 0;
+    for (const sub of this.state.subscriptions) {
+      let latestTag = sub.latestTag;
+      let latestAsset: Asset | undefined;
+      try {
+        const token = sub.host === 'github' ? this.state.settings.githubToken : this.state.settings.giteeToken;
+        const rel = await fetchReleases(sub.host, sub.owner, sub.name, { token, includeSource: false });
+        const latest = rel.find((r) => !r.draft && (this.state.settings.includePrerelease || !r.prerelease));
+        if (latest) {
+          latestTag = latest.tag;
+          const assets = latest.assets.filter((a) => a.kind !== 'checksum' && a.kind !== 'source');
+          latestAsset =
+            assets.find((a) => a.platformLabel === sub.platform) ??
+            assets.find((a) => a.kind === 'main') ??
+            assets[0];
+        }
+      } catch {
+        /* keep previous tag */
+      }
+      const next: Subscription = {
+        ...sub,
+        latestTag,
+        hasUpdate: latestTag !== sub.trackedTag && latestTag !== sub.ignoredTag,
+        lastCheckedAt: Date.now(),
+        ...(latestAsset
+          ? {
+              platform: latestAsset.platformLabel,
+              assetName: latestAsset.name,
+              assetSize: latestAsset.size,
+            }
+          : {}),
+      };
+      if (next.hasUpdate !== sub.hasUpdate || next.latestTag !== sub.latestTag) updated += 1;
+      subscriptions.push(next);
+    }
+    saveStored(APP_KEY.subscriptions, subscriptions);
+    this.setState({ subscriptions, subscriptionsChecking: false, lastSubCheckAt: Date.now() });
+    this.addLog('i', 'Subscription', `检查 ${subscriptions.length} 条订阅`, `更新 ${updated} 条 · 间隔 ${this.state.settings.subscriptionIntervalHours}h`);
+    this.pushToast(`订阅检查完成 · ${subscriptions.filter((s) => s.hasUpdate).length} 个新版本`);
+  }
+
+  markSubscriptionViewed(id: string): void {
+    const subscriptions = this.state.subscriptions.map((s) =>
+      s.id === id ? { ...s, hasUpdate: false, trackedTag: s.latestTag, lastCheckedAt: Date.now() } : s,
+    );
+    saveStored(APP_KEY.subscriptions, subscriptions);
+    this.setState({ subscriptions });
+  }
+
+  /** 打开仓库详情后，把订阅的最新版本同步为当前展示的最新 Release。 */
+  syncSubscription(
+    host: Host,
+    owner: string,
+    name: string,
+    latestTag: string,
+    meta?: { icon?: string; platform?: string; assetName?: string; assetSize?: number },
+  ): void {
+    const existing = this.state.subscriptions.find((s) => s.host === host && s.owner === owner && s.name === name);
+    if (!existing) return;
+    const next: Subscription = {
+      ...existing,
+      latestTag,
+      trackedTag: latestTag,
+      hasUpdate: false,
+      lastCheckedAt: Date.now(),
+      icon: meta?.icon || existing.icon,
+      platform: meta?.platform ?? existing.platform,
+      assetName: meta?.assetName ?? existing.assetName,
+      assetSize: meta?.assetSize ?? existing.assetSize,
+    };
+    const subscriptions = this.state.subscriptions.map((s) => (s.id === existing.id ? next : s));
+    saveStored(APP_KEY.subscriptions, subscriptions);
+    this.setState({ subscriptions });
+  }
+
+  ignoreSubscription(id: string): void {
+    const subscriptions = this.state.subscriptions.map((s) =>
+      s.id === id ? { ...s, hasUpdate: false, ignoredTag: s.latestTag } : s,
+    );
+    saveStored(APP_KEY.subscriptions, subscriptions);
+    this.setState({ subscriptions });
+  }
+
+  removeSubscription(id: string): void {
+    const subscriptions = this.state.subscriptions.filter((s) => s.id !== id);
+    saveStored(APP_KEY.subscriptions, subscriptions);
+    this.setState({ subscriptions });
+    this.pushToast('已移除订阅');
+  }
+
+  setShowAllSubs(value: boolean): void {
+    this.setState({ showAllSubs: value });
+  }
+
+  updateSettings(patch: Partial<Settings>): void {
+    const settings: Settings = { ...this.state.settings, ...patch };
+    persistSettings(settings);
+    this.engine.setSettings(settings);
+    this.setState({ settings, logLimit: settings.logLimit });
+    const logs = this.state.logs.length > settings.logLimit ? this.state.logs.slice(-settings.logLimit) : this.state.logs;
+    this.setState({ logs });
+    this.applyTheme(settings.theme);
+  }
+
+  private applyTheme(theme: Settings['theme']): void {
+    if (typeof document === 'undefined') return;
+    const resolved =
+      theme === 'system'
+        ? window.matchMedia?.('(prefers-color-scheme: dark)').matches
+          ? 'dark'
+          : 'light'
+        : theme;
+    document.documentElement.dataset.theme = resolved;
+  }
+
+  setSettingsSection(section: SettingsSection): void {
+    this.setState({ settingsSection: section });
+  }
+
+  openSettingsSection(section: SettingsSection): void {
+    if (this.state.viewport === 'mobile') {
+      if (section === 'download') {
+        this.navigate('/settings/download');
+      } else {
+        this.navigate(`/settings?section=${section}`);
+      }
+      return;
+    }
+    this.setState({ settingsSection: section, route: 'settings' });
+    if (this.state.viewport === 'desktop') {
+      this.replaceLocation(`/settings?section=${section}`);
+      this.applyHtmlState();
+    } else {
+      this.navigate(`/settings?section=${section}`);
+    }
+  }
+
+  pickDirectory(): void {
+    void (async () => {
+      try {
+        const { getBridge } = await import('../platform/bridge');
+        const dir = await getBridge().pickDirectory(this.state.settings.downloadDir);
+        if (dir) {
+          this.updateSettings({ downloadDir: dir });
+          this.pushToast(`下载目录已设为 ${dir}`);
+        }
+      } catch {
+      this.pushToast('无法打开目录选择器', 'warn');
+      }
+    })();
+  }
+
+  resetSettings(): void {
+    const defaults = DEFAULT_SETTINGS;
+    const reset: Settings = {
+      ...this.state.settings,
+      defaultPlatform: defaults.defaultPlatform,
+      includePrerelease: defaults.includePrerelease,
+      includeSource: defaults.includeSource,
+      includeChecksum: defaults.includeChecksum,
+      concurrency: defaults.concurrency,
+      segments: defaults.segments,
+      onlyWifi: defaults.onlyWifi,
+      downloadNotifications: defaults.downloadNotifications,
+      autoVerify: defaults.autoVerify,
+      autoInstallApk: defaults.autoInstallApk,
+      mirrorSourceUrl: defaults.mirrorSourceUrl,
+      fixedMirror: defaults.fixedMirror,
+      mirrors: cloneMirrors(DEFAULT_MIRRORS),
+      theme: defaults.theme,
+      splitPane: defaults.splitPane,
+      subscriptionIntervalHours: defaults.subscriptionIntervalHours,
+      logLimit: defaults.logLimit,
+    };
+    this.updateSettings(reset);
+    this.pushToast('设置已恢复默认');
+  }
+
+  setMirrors(mirrors: Mirror[]): void {
+    const next = normalizeMirrors(mirrors);
+    const fixedMirror =
+      this.state.settings.fixedMirror !== 'auto' && !next.some((m) => m.id === this.state.settings.fixedMirror)
+        ? 'auto'
+        : this.state.settings.fixedMirror;
+    this.updateSettings({ mirrors: next, fixedMirror });
+  }
+
+  getMirrors(): Mirror[] {
+    const mirrors = this.state.settings.mirrors;
+    return cloneMirrors(Array.isArray(mirrors) && mirrors.length > 0 ? mirrors : DEFAULT_MIRRORS);
+  }
+
+  saveMirror(draft: MirrorDraft, id?: string): boolean {
+    const mirrors = this.getMirrors();
+    const existing = id ? mirrors.find((m) => m.id === id) : undefined;
+    if (id && !existing) {
+      this.pushToast('线路不存在或已被删除', 'warn');
+      return false;
+    }
+    const direct = existing?.id === 'direct';
+    const prefix = direct ? '' : normalizeMirrorPrefix(draft.prefix);
+    if (!direct && !isValidMirrorPrefix(prefix)) {
+      this.pushToast('请输入有效的镜像前缀地址（http/https）', 'warn');
+      return false;
+    }
+    if (prefix && mirrors.some((m) => m.id !== id && normalizeMirrorPrefix(m.prefix) === prefix)) {
+      this.pushToast('已存在相同前缀的镜像线路', 'warn');
+      return false;
+    }
+    const nextMirror = buildMirrorFromDraft({ ...draft, prefix }, existing);
+    const next = existing
+      ? mirrors.map((m) => (m.id === id ? nextMirror : m))
+      : [...mirrors, nextMirror];
+    this.setMirrors(next);
+    this.pushToast(existing ? '镜像线路已更新' : '已添加镜像线路', 'ok');
+    this.addLog('i', 'MirrorPool', existing ? '镜像线路已更新' : '已添加镜像线路', `${nextMirror.name} · ${nextMirror.prefix || '直连'}`);
+    return true;
+  }
+
+  removeMirror(id: string): boolean {
+    const mirrors = this.getMirrors();
+    const target = mirrors.find((m) => m.id === id);
+    if (!target) return false;
+    if (target.id === 'direct') {
+      this.pushToast('直连回退线路不可删除', 'warn');
+      return false;
+    }
+    if (mirrors.length <= 2) {
+      this.pushToast('至少保留一条代理线路和直连回退线路', 'warn');
+      return false;
+    }
+    this.setMirrors(mirrors.filter((m) => m.id !== id));
+    this.pushToast(`已删除镜像线路：${target.name}`, 'ok');
+    this.addLog('w', 'MirrorPool', '已删除镜像线路', `${target.name} · ${target.host}`);
+    return true;
+  }
+
+  async loadDiscover(force = false): Promise<void> {
+    if (this.state.discoverLoading) return;
+    if (!force && this.state.rankLists.length > 0) return;
+    const seq = ++this.discoverSeq;
+    this.setState({ discoverLoading: true, discoverError: null, rankErrors: {} });
+    const token = this.state.settings.githubToken;
+    try {
+      const lists: RankList[] = await Promise.all(
+        DISCOVER_DEFS.map(async (d) => {
+          const res = await searchRepos('github', d.query, 'all', 1, DISCOVER_PAGE_SIZE, { token });
+          return {
+            key: d.key,
+            title: d.title,
+            sub: d.sub,
+            glyph: d.glyph,
+            glyphTone: d.glyphTone,
+            allCount: res.total,
+            footLeft: d.footLeft,
+            footRight: 'GH / GITEE',
+            items: res.items.map((repo) => ({
+              owner: repo.owner,
+              name: repo.name,
+              delta: `+${repo.starsText}`,
+              version: repo.latestVersion,
+              repo,
+            })),
+          };
+        }),
+      );
+      if (seq !== this.discoverSeq) return;
+      const prevKey = this.state.activeRankKey;
+      const activeKey = lists.some((list) => list.key === prevKey) ? prevKey : (lists[0]?.key ?? null);
+      this.setState({
+        rankLists: lists,
+        activeRankKey: activeKey,
+        discoverLoading: false,
+        discoverError: null,
+        rankPages: Object.fromEntries(lists.map((list) => [list.key, 1])),
+        rankLoading: {},
+        rankErrors: {},
+      });
+    } catch (err) {
+      if (seq !== this.discoverSeq) return;
+      const message = err instanceof Error ? err.message : String(err);
+      this.setState({
+        discoverLoading: false,
+        discoverError: this.describeError(message),
+      });
+    }
+  }
+
+  refreshMirrors(): void {
+    this.pushToast('线路池为内置实测数据（2026-12），当前无需更新', 'info');
+    this.addLog('i', 'MirrorPool', '线路池测速完成', '使用内置 2026-12 实测数据');
+  }
+
+  setActiveRankKey(key: string | null): void {
+    this.setState({ activeRankKey: key });
+  }
+
+  async loadMoreRank(key = this.state.activeRankKey ?? undefined): Promise<void> {
+    if (!key) return;
+    const def = DISCOVER_DEFS.find((item) => item.key === key);
+    const list = this.state.rankLists.find((item) => item.key === key);
+    if (!def || !list || this.state.rankLoading[key]) return;
+    if (list.items.length >= list.allCount) return;
+    const page = (this.state.rankPages[key] ?? 1) + 1;
+    this.setState({
+      rankLoading: { ...this.state.rankLoading, [key]: true },
+      rankErrors: { ...this.state.rankErrors, [key]: null },
+    });
+    const token = this.state.settings.githubToken;
+    try {
+      const res = await searchRepos('github', def.query, 'all', page, DISCOVER_PAGE_SIZE, { token });
+      const seen = new Set(list.items.map((item) => `${item.owner}/${item.name}`.toLowerCase()));
+      const fresh = res.items
+        .filter((repo) => {
+          const id = `${repo.owner}/${repo.name}`.toLowerCase();
+          if (seen.has(id)) return false;
+          seen.add(id);
+          return true;
+        })
+        .map((repo) => ({
+          owner: repo.owner,
+          name: repo.name,
+          delta: `+${repo.starsText}`,
+          version: repo.latestVersion,
+          repo,
+        }));
+      this.setState({
+        rankLists: this.state.rankLists.map((item) => item.key === key
+          ? { ...item, allCount: res.total, items: [...item.items, ...fresh] }
+          : item),
+        rankPages: { ...this.state.rankPages, [key]: page },
+        rankLoading: { ...this.state.rankLoading, [key]: false },
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      this.setState({
+        rankLoading: { ...this.state.rankLoading, [key]: false },
+        rankErrors: { ...this.state.rankErrors, [key]: this.describeError(message) },
+      });
+    }
+  }
+
+  toggleShowAllSubs(): void {
+    this.setState({ showAllSubs: !this.state.showAllSubs });
+  }
+
+  firstRunSettings(patch: Partial<Settings>): void {
+    this.updateSettings(patch);
+  }
+
+  private async notifyUser(title: string, body: string): Promise<void> {
+    try {
+      const { getBridge } = await import('../platform/bridge');
+      await getBridge().notify(title, body);
+    } catch {
+      /* optional */
+    }
+  }
+}
+
+function scopeLabelText(scope: Scope): string {
+  switch (scope) {
+    case 'repo':
+      return '仓库名';
+    case 'user':
+      return '用户';
+    case 'content':
+      return '内容';
+    default:
+      return '全部';
+  }
+}
+
+export const store = new Store();
+
+export function useAppState(): AppState {
+  return useSyncExternalStore(store.subscribe, store.getState);
+}

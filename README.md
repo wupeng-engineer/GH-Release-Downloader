@@ -1,0 +1,187 @@
+# GH Release Downloader
+
+[![CI](https://github.com/wupeng-engineer/GH-Release-Downloader/actions/workflows/ci.yml/badge.svg)](https://github.com/wupeng-engineer/GH-Release-Downloader/actions/workflows/ci.yml)
+[![Build & Release](https://github.com/wupeng-engineer/GH-Release-Downloader/actions/workflows/release.yml/badge.svg)](https://github.com/wupeng-engineer/GH-Release-Downloader/actions/workflows/release.yml)
+
+一个使用同一套代码覆盖 **移动端 / 折叠屏 / 桌面端** 的 GitHub / Gitee Release 查询与下载工具。支持 Windows 桌面（Electron）与 Android（Capacitor），并保留可直接运行的 Web 开发模式。
+
+> 项目协议：GPL-3.0-only · 当前版本：v2.4.4
+
+## 功能特性
+
+### 仓库与 Release 查询
+- 支持 GitHub / Gitee 仓库名、用户搜索、关键词搜索，以及直接粘贴仓库链接 / `owner/repo`。
+- 平台筛选（Windows / macOS / Linux / Android 等）与结果排序、分页加载。
+- 仓库详情展示 Star、语言、协议、简介、版本列表与资产列表。
+- 发现页提供热门项目、Android 工具、KMP & Compose、中文项目等实时榜单，支持“查看更多”。
+
+### 仓库代码与文件浏览
+- 仓库详情内置代码标签页：任意分支 / 默认分支的文件树、目录展开、文件筛选与刷新。
+- 支持任意文件类型预览：Markdown（含表格与代码块）、CSV / TSV 表格、纯文本 / 代码（语法着色）、图片、PDF、音频、视频，其他二进制文件提供下载 / 在浏览器打开。
+- 支持复制内容、下载文件、在仓库页面查看。
+
+### 下载能力
+- 资产多选、按平台筛选、下载队列与任务详情。
+- 断点续传、并发分段、暂停 / 继续 / 取消、失败重试、重新下载。
+- SHA-256 校验：优先读取 Release digest，其次同版本校验文件；校验失败会标记并保留文件。
+- 取消后的任务支持重新下载、换源、删除；已完成 / 失败任务的清理与定位。
+- 内置镜像池（GitHub 代理线路）并支持测速、自动选路、手动换源；移动端与桌面端均支持镜像源增删改查与恢复默认。
+- 下载完成通知、日志与诊断页（环形日志缓冲、按级别筛选、清空确认）。
+
+### 收藏、订阅与设置
+- 收藏与订阅均为独立页面；桌面端列表 + 右侧详情，移动端单页详情，查看不跳转其他路由。
+- 订阅跟踪仓库最新 Release 与资产元数据，支持检查更新、忽略此版本、移除订阅。
+- 设置项覆盖下载目录、默认平台、资产类型、并发任务数、分段数、仅 Wi-Fi 下载、自动校验、Android APK 安装、镜像源、主题（浅色 / 深色 / 跟随系统）、大屏双栏等。
+- 令牌与授权：GitHub 个人令牌、设备码 OAuth（需配置 Client ID）、Gitee 私人令牌；令牌仅保存在本机。
+- 支持浅色 / 深色主题、动态布局（手机 / 折叠屏双栏 / 桌面三栏）。
+
+## 支持平台
+
+| 平台 | 形态 | 状态 |
+| --- | --- | --- |
+| Windows 10/11 x64 | Electron 便携版 `.exe` + `.zip` | 支持（GitHub Actions 构建） |
+| Android 7.0+（minSdk 23） | Capacitor WebView APK | 支持（当前为 debug 签名 APK） |
+| 折叠屏 / 平板 | Web 响应式双栏布局 | 支持 |
+| Web | Vite 开发 / 静态构建 | 支持（开发与调试） |
+| macOS / Linux 桌面 | Electron | 已配置 electron-builder 目标，可按需启用 |
+
+## 界面设计
+
+高保真设计稿保存在 [`docs/design/ghrd`](docs/design/ghrd)，可直接用浏览器打开 `docs/design/ghrd/home.html`、`desktop-home.html`、`fold.html`、`detail.html`、`downloads.html`、`settings.html` 等查看。
+
+## 技术栈
+
+- React 19 + TypeScript 5.8 + Vite 6
+- Electron 35 + electron-builder 26（Windows 桌面打包）
+- Capacitor 7（Android 容器，`@capacitor/filesystem`、`@capacitor/share`）
+- marked + DOMPurify（Markdown 渲染与净化）
+- Vitest 3（单元测试）
+
+## 快速开始
+
+环境要求：
+- Node.js 22+
+- pnpm 11+
+- Android 构建额外需要：JDK 21、Android SDK（Platform 35、Build-Tools 35.0.0）
+- Windows 桌面构建在本机执行即可，无需额外依赖
+
+```bash
+pnpm install
+
+# Web 开发（默认 http://127.0.0.1:5173）
+pnpm dev
+
+# 桌面开发（Vite + Electron）
+pnpm desktop:dev
+
+# 检查 / 构建
+pnpm typecheck
+pnpm test
+pnpm build
+```
+
+### 环境变量
+
+复制 `.env.example` 为 `.env.local`：
+
+```bash
+VITE_GITHUB_CLIENT_ID=你的GitHubOAuthAppClientID
+```
+
+用于设置页的 GitHub 设备码 OAuth 授权；未配置时仍可直接粘贴个人令牌。Gitee 仅支持手动令牌。
+
+## 构建与打包
+
+### Windows 桌面端
+
+```bash
+pnpm desktop:build
+```
+
+产物输出到 `release/desktop/`：
+- `GHRD-<version>-windows-x64.exe`（portable 免安装）
+- `GHRD-<version>-windows-x64.zip`（压缩包）
+
+> 当前未配置代码签名证书，Windows SmartScreen 可能提示未知发布者。
+
+### Android
+
+```bash
+pnpm android:sync    # 仅同步 Web 资源到 Android 工程
+pnpm android:build   # 构建 dist + cap sync + Gradle 打包并复制 APK 到 release/android
+```
+
+产物：`release/android/GHRD-<version>-android-debug.apk`。
+
+Android 构建要求 `JAVA_HOME` 指向 JDK 21，并设置好 `ANDROID_HOME` / `ANDROID_SDK_ROOT`。也可直接：
+
+```bash
+cd android
+./gradlew assembleDebug
+```
+
+### 版本发布
+
+1. 更新 `package.json` 的 `version`（Android 的 `versionName` 会自动读取），并按需递增 `android/app/build.gradle` 的 `versionCode`。
+2. 提交后打标签并推送：
+   ```bash
+   git tag v2.4.4
+   git push origin v2.4.4
+   ```
+3. GitHub Actions 的 **Build & Release** 工作流会构建 Windows 与 Android 安装包，自动上传构建产物并创建 / 更新对应的 GitHub Release。
+
+也可以在 Actions 页面手动运行 **Build & Release**（`workflow_dispatch`）只构建并下载 artifacts，不创建 Release。
+
+## GitHub Actions
+
+仓库内置两个工作流：
+
+| 工作流 | 触发条件 | 内容 |
+| --- | --- | --- |
+| [CI](.github/workflows/ci.yml) | push 到 `master` / `main`、PR | 安装依赖、类型检查、单元测试、生产构建 |
+| [Build & Release](.github/workflows/release.yml) | push 标签 `v*`、手动触发 | 并行构建 Windows 桌面端与 Android APK；标签构建自动创建 GitHub Release |
+| 产物 | Actions artifacts | `GHRD-windows-x64`（exe + zip）、`GHRD-android`（apk） |
+
+### 手动触发下载构建产物
+
+1. 打开仓库 **Actions** → **Build & Release** → **Run workflow**。
+2. 等待 `windows` 与 `android` 两个 job 完成。
+3. 在本次运行页面底部 **Artifacts** 下载安装包。
+
+## 项目结构
+
+```text
+.
+├─ src/                    # 应用源码
+│  ├─ api/                 # GitHub / Gitee / HTTP API
+│  ├─ downloads/           # 下载引擎（Web fetch + Electron）
+│  ├─ lib/                 # 解析、镜像、校验、Markdown、文件预览、存储、OAuth
+│  ├─ platform/            # Web / Electron / Capacitor 平台桥
+│  ├─ screens/             # 手机 / 折叠屏 / 桌面页面
+│  ├─ state/               # 全局 store 与设置
+│  ├─ styles/              # 设计令牌与响应式样式
+│  └─ ui/                  # 通用组件（代码浏览器、镜像编辑、导航等）
+├─ electron/               # Electron 主进程与 preload
+├─ android/                # Capacitor Android 工程
+├─ build/                  # 桌面 / 应用图标
+├─ public/                 # 静态资源（图标 sprite、favicon）
+├─ scripts/                # 启动、图标生成、Android 构建脚本
+├─ docs/                   # 文档与设计稿
+├─ .github/workflows/      # GitHub Actions 工作流
+├─ capacitor.config.ts
+├─ vite.config.ts
+└─ package.json
+```
+
+更详细的模块说明见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
+
+## 已知限制
+
+- GitHub 未配置令牌时使用匿名 API（60 次/小时），可能触发 `API 速率已用尽`，请在设置中配置 Token。
+- 公共镜像线路可用性会随时间变化，可在设置页测速、增删改源或恢复默认。
+- Android 发布包当前使用 debug 签名；正式分发前建议配置 release keystore 与签名。
+- 桌面端当前未签名；GitHub Actions 产出的 exe/zip 为便携版。
+
+## 许可
+
+本项目基于 [GPL-3.0-only](https://www.gnu.org/licenses/gpl-3.0.html) 许可发布。

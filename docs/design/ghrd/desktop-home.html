@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-state="default">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>首页 · GH Release Downloader</title>
+  <meta name="dsh-design" content="desktop 1280x800">
+  <meta name="dsh-states" content="default:查单结果, discover:发现榜单">
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="desktop.css">
+</head>
+<body>
+<div class="dsk-screen">
+  <c-dsk-titlebar crumb="首页 / 查单台 · GitHub"></c-dsk-titlebar>
+
+  <div class="dsk-body">
+    <c-dsk-sidebar active="home"></c-dsk-sidebar>
+
+    <main class="dsk-main">
+      <div class="dsk-home">
+        <section class="dsk-left" aria-label="仓库列表">
+          <div class="dsk-left-panel">
+            <div class="dsk-left-results">
+              <div class="dsk-home-head">
+                <div class="dsk-head-row">
+                  <div>
+                    <div class="dsk-h1">查单台</div>
+                    <div class="dsk-sub">GITHUB RELEASE LOOKUP · 112 MS</div>
+                  </div>
+                  <button class="dsk-drop" type="button">
+                    <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-device-desktop-outline"></use></svg>
+                    全部平台 <span class="cnt">3</span>
+                    <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-down-outline"></use></svg>
+                  </button>
+                </div>
+                <div class="dsk-search-row">
+                  <label class="ds-search">
+                    <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-search-outline"></use></svg>
+                    <input type="search" value="2dust/v2rayN" placeholder="仓库 / 用户 / Release 关键词" aria-label="搜索仓库">
+                    <span class="kbd">Ctrl K</span>
+                  </label>
+                  <button class="btn btn--primary btn--icon" type="button" aria-label="查单">
+                    <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-search-outline"></use></svg>
+                  </button>
+                </div>
+                <div class="dsk-tabs">
+                  <button class="is-on" type="button">仓库名</button>
+                  <button type="button">用户</button>
+                  <button type="button">内容</button>
+                </div>
+                <div class="dsk-filterbar">
+                  <button class="dsk-sort" type="button">
+                    <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-filter-outline"></use></svg>
+                    全部结果
+                    <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-down-outline"></use></svg>
+                  </button>
+                  <span class="dsk-rate">
+                    <i></i>API 4,812 / 5,000
+                    <span class="dsk-rate-bar"><b></b></span>
+                  </span>
+                </div>
+                <div class="dsk-history">
+                  <span>最近</span>
+                  <a href="desktop-home.html">2dust/v2rayN</a>
+                  <a href="desktop-home.html">termux/termux-app</a>
+                  <a href="desktop-home.html">microsoft/PowerToys</a>
+                </div>
+              </div>
+
+              <div class="dsk-scroll">
+                <div class="dsk-list">
+                  <a class="dr-row is-on" href="desktop-home.html">
+                    <span class="dr-rank">01</span>
+                    <span class="dr-icon" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-device-desktop-outline"></use></svg></span>
+                    <span class="dr-main">
+                      <span class="dr-name">2dust / <span>v2rayN</span></span>
+                      <span class="dr-desc">Xray / sing-box 图形客户端，支持 Windows、Linux、macOS 与 Android。</span>
+                      <span class="dr-meta">
+                        <span class="ico"><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-star-outline"></use></svg>82.4k</span>
+                        <span>C#</span>
+                        <span class="dr-ver">v7.12.0</span>
+                        <span class="dr-plat">Windows · 多平台</span>
+                      </span>
+                    </span>
+                    <svg class="icon dr-chev" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-right-outline"></use></svg>
+                  </a>
+
+                  <a class="dr-row" href="desktop-home.html">
+                    <span class="dr-rank">02</span>
+                    <span class="dr-icon" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-device-mobile-outline"></use></svg></span>
+                    <span class="dr-main">
+                      <span class="dr-name">2dust / <span>v2rayNG</span></span>
+                      <span class="dr-desc">Android 客户端，基于 Xray 内核，支持 VMess / VLESS / Trojan。</span>
+                      <span class="dr-meta">
+                        <span class="ico"><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-star-outline"></use></svg>41.2k</span>
+                        <span>Kotlin</span>
+                        <span class="dr-ver">v2.1.4</span>
+                        <span class="dr-plat">Android</span>
+                      </span>
+                    </span>
+                    <svg class="icon dr-chev" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-right-outline"></use></svg>
+                  </a>
+
+                  <a class="dr-row" href="desktop-home.html">
+                    <span class="dr-rank">03</span>
+                    <span class="dr-icon" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-server-outline"></use></svg></span>
+                    <span class="dr-main">
+                      <span class="dr-name">XTLS / <span>Xray-core</span></span>
+                      <span class="dr-desc">Xray 内核，支持 XTLS / Reality / Vision 等传输协议。</span>
+                      <span class="dr-meta">
+                        <span class="ico"><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-star-outline"></use></svg>32.1k</span>
+                        <span>Go</span>
+                        <span class="dr-ver">v25.10.15</span>
+                        <span class="dr-plat">全平台</span>
+                      </span>
+                    </span>
+                    <svg class="icon dr-chev" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-right-outline"></use></svg>
+                  </a>
+                </div>
+                <div class="dsk-list-foot">
+                  <span>共 126 个匹配 · 已加载 3 条</span>
+                  <a href="desktop-home.html" style="color: var(--color-primary); font-weight: 600;">加载更多</a>
+                </div>
+              </div>
+            </div>
+
+            <div class="dsk-left-discover">
+              <div class="dsk-disc-head">
+                <div class="dsk-disc-lead">
+                  <div>
+                    <div class="dsk-h1">发现榜单</div>
+                    <div class="dsk-sub">DISCOVER · 3 个榜</div>
+                    <p>按星标、最近活跃与平台构建整理的热门开源工具。</p>
+                  </div>
+                  <span class="dsk-disc-mark" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-compass-outline"></use></svg></span>
+                </div>
+                <div class="dsk-tabs">
+                  <button class="is-on" type="button">本周热门</button>
+                  <button type="button">新发布</button>
+                  <button type="button">中文项目</button>
+                </div>
+              </div>
+              <div class="dsk-disc-scroll">
+                <section class="dsk-rank">
+                  <div class="dsk-rank-head">
+                    <span class="dsk-rank-glyph" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-star-outline"></use></svg></span>
+                    <div>
+                      <div class="dsk-rank-title">本周热门</div>
+                      <div class="dsk-rank-sub">WEEKLY TOP · 按 Star 增量</div>
+                    </div>
+                    <a class="dsk-rank-link" href="desktop-home.html?state=discover">查看全部</a>
+                  </div>
+                  <a class="dr-row" href="desktop-home.html">
+                    <span class="dr-rank">01</span>
+                    <span class="dr-main">
+                      <span class="dr-name">2dust / <span>v2rayN</span></span>
+                      <span class="dr-meta"><span class="ico">+2.4k</span><span class="dr-ver">v7.12.0</span></span>
+                    </span>
+                  </a>
+                  <a class="dr-row" href="desktop-home.html">
+                    <span class="dr-rank">02</span>
+                    <span class="dr-main">
+                      <span class="dr-name">termux / <span>termux-app</span></span>
+                      <span class="dr-meta"><span class="ico">+1.8k</span><span class="dr-ver">v0.118.1</span></span>
+                    </span>
+                  </a>
+                  <a class="dr-row" href="desktop-home.html">
+                    <span class="dr-rank">03</span>
+                    <span class="dr-main">
+                      <span class="dr-name">microsoft / <span>PowerToys</span></span>
+                      <span class="dr-meta"><span class="ico">+1.2k</span><span class="dr-ver">v0.90.0</span></span>
+                    </span>
+                  </a>
+                </section>
+
+                <section class="dsk-rank">
+                  <div class="dsk-rank-head">
+                    <span class="dsk-rank-glyph dsk-rank-glyph--green" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-package-outline"></use></svg></span>
+                    <div>
+                      <div class="dsk-rank-title">新发布</div>
+                      <div class="dsk-rank-sub">FRESH RELEASES · 最近 7 天</div>
+                    </div>
+                    <a class="dsk-rank-link" href="desktop-home.html?state=discover">查看全部</a>
+                  </div>
+                  <a class="dr-row" href="desktop-home.html">
+                    <span class="dr-rank">01</span>
+                    <span class="dr-main">
+                      <span class="dr-name">XTLS / <span>Xray-core</span></span>
+                      <span class="dr-meta"><span class="ico">今天</span><span class="dr-ver">v25.10.15</span></span>
+                    </span>
+                  </a>
+                  <a class="dr-row" href="desktop-home.html">
+                    <span class="dr-rank">02</span>
+                    <span class="dr-main">
+                      <span class="dr-name">2dust / <span>v2rayNG</span></span>
+                      <span class="dr-meta"><span class="ico">2 天前</span><span class="dr-ver">v2.1.4</span></span>
+                    </span>
+                  </a>
+                </section>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="dsk-detail" aria-label="仓库详情">
+          <div class="dsk-detail-head">
+            <span class="dsk-avatar" aria-hidden="true">V2</span>
+            <div class="dsk-detail-title">
+              <h1>v2rayN</h1>
+              <div class="full">2dust/v2rayN · GPL-3.0 · C#</div>
+              <div class="dsk-detail-desc">Xray / sing-box 图形客户端，支持 Windows、Linux、macOS 与 Android。</div>
+              <div class="dsk-detail-stats">
+                <span><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-star-outline"></use></svg><strong>82.4k</strong> Star</span>
+                <span><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-package-outline"></use></svg><strong>12</strong> 个资产</span>
+                <span><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-clock-outline"></use></svg>2 天前发布</span>
+              </div>
+            </div>
+            <div class="dsk-detail-actions">
+              <a class="icon-btn" href="desktop-home.html" aria-label="收藏仓库">
+                <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-star-outline"></use></svg>
+              </a>
+              <a class="icon-btn" href="desktop-readme.html" aria-label="查看 README">
+                <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-book-outline"></use></svg>
+              </a>
+              <a class="btn btn--primary" href="desktop-downloads.html">
+                <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-download-outline"></use></svg>
+                下载 v7.12.0
+              </a>
+            </div>
+          </div>
+
+          <nav class="dsk-tabs-line" aria-label="仓库视图">
+            <a class="is-on" href="desktop-home.html">
+              <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-package-outline"></use></svg>
+              版本与资产 <span class="tab-count">2</span>
+            </a>
+            <a href="desktop-readme.html">
+              <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-book-outline"></use></svg>
+              README 文档
+            </a>
+            <a href="desktop-downloads.html?state=subs">
+              <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-bell-outline"></use></svg>
+              发布订阅
+            </a>
+          </nav>
+
+          <div class="dsk-detail-scroll">
+            <section class="dsk-box">
+              <div class="dsk-box-head">
+                <div class="dsk-box-title">
+                  <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-package-outline"></use></svg>
+                  最新版本
+                </div>
+                <span class="dsk-box-sub">RELEASE · 12 个资产</span>
+              </div>
+              <div class="dsk-release-meta">
+                <span class="dsk-tag">
+                  <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-circle-check-outline"></use></svg>
+                  LATEST
+                </span>
+                <span class="dsk-release-name">v7.12.0 · 隐私与路由增强</span>
+                <span class="dsk-release-date">2026-12-14 · 2dust/v2rayN</span>
+              </div>
+              <div class="dsk-filter">
+                <span class="dsk-filter-label">筛选</span>
+                <button class="chip is-on" type="button">全部 12</button>
+                <button class="chip" type="button">Windows 4</button>
+                <button class="chip" type="button">Android 4</button>
+                <button class="chip" type="button">Linux 3</button>
+                <button class="chip" type="button">校验文件 1</button>
+              </div>
+              <div class="asset-list">
+                <label class="asset-row is-selected">
+                  <span class="asset-check">
+                    <input type="checkbox" checked aria-label="选择 v2rayN-windows-64.zip">
+                    <span class="check-box" aria-hidden="true"></span>
+                  </span>
+                  <span class="asset-icon" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-device-desktop-outline"></use></svg></span>
+                  <span class="asset-main">
+                    <span class="asset-name">v2rayN-windows-64.zip</span>
+                    <span class="asset-sub">
+                      <span class="asset-kind">Windows x64</span>
+                      <span class="asset-digest"><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-shield-check-outline"></use></svg>SHA-256</span>
+                    </span>
+                  </span>
+                  <span class="asset-size">85.4 MB</span>
+                </label>
+                <label class="asset-row is-selected">
+                  <span class="asset-check">
+                    <input type="checkbox" checked aria-label="选择 v2rayN-android-arm64.apk">
+                    <span class="check-box" aria-hidden="true"></span>
+                  </span>
+                  <span class="asset-icon" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-device-mobile-outline"></use></svg></span>
+                  <span class="asset-main">
+                    <span class="asset-name">v2rayN-android-arm64.apk</span>
+                    <span class="asset-sub">
+                      <span class="asset-kind">Android arm64</span>
+                      <span class="asset-digest"><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-shield-check-outline"></use></svg>SHA-256</span>
+                    </span>
+                  </span>
+                  <span class="asset-size">38.2 MB</span>
+                </label>
+                <label class="asset-row">
+                  <span class="asset-check">
+                    <input type="checkbox" aria-label="选择 v2rayN-linux-x64.tar.gz">
+                    <span class="check-box" aria-hidden="true"></span>
+                  </span>
+                  <span class="asset-icon" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-file-outline"></use></svg></span>
+                  <span class="asset-main">
+                    <span class="asset-name">v2rayN-linux-x64.tar.gz</span>
+                    <span class="asset-sub">
+                      <span class="asset-kind">Linux x64</span>
+                      <span class="asset-digest asset-digest--none"><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-alert-triangle-outline"></use></svg>无校验源</span>
+                    </span>
+                  </span>
+                  <span class="asset-size">30.5 MB</span>
+                </label>
+              </div>
+              <div class="release-foot dsk-release-foot">
+                <span>SHA-256 摘要可用 3 / 4</span>
+                <span>预发布 0 个 · 已选 2 项</span>
+              </div>
+            </section>
+
+            <section class="dsk-box">
+              <div class="dsk-box-head" style="padding-bottom: 11px;">
+                <div class="dsk-box-title">
+                  <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-clock-outline"></use></svg>
+                  历史版本
+                </div>
+                <a href="desktop-home.html" style="font-size: 11px; color: var(--color-primary); font-weight: 600;">查看全部 2 个</a>
+              </div>
+              <div class="asset-row" style="border-top: 1px solid var(--color-line-subtle); border-bottom: 0;">
+                <span class="asset-icon" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-package-outline"></use></svg></span>
+                <span class="asset-main">
+                  <span class="asset-name" style="font-family: var(--font-sans); font-size: 12px;">v7.11.8</span>
+                  <span class="asset-sub"><span class="asset-kind">10 个资产</span>2026-11-28 · 预发布 0</span>
+                </span>
+                <button class="btn btn--sm" type="button">展开</button>
+              </div>
+            </section>
+
+            <div class="dsk-info-strip">
+              <div><span>仓库</span><strong>2dust/v2rayN</strong></div>
+              <div><span>许可证</span><strong>GPL-3.0</strong></div>
+              <div><span>目标平台</span><strong>Windows · Android · Linux</strong></div>
+            </div>
+
+          </div>
+
+          <footer class="dsk-footbar">
+            <div class="sum">
+              <strong>已选 2 项 · 123.6 MB</strong>
+              <span>Windows x64 / Android arm64 · 自动校验 SHA-256</span>
+            </div>
+            <div class="acts">
+              <a class="btn btn--ghost" href="desktop-readme.html">查看 README</a>
+              <a class="btn btn--primary" href="desktop-downloads.html">
+                <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-download-outline"></use></svg>
+                开始下载 2 项
+              </a>
+            </div>
+          </footer>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <c-dsk-statusbar left="就绪 · GitHub API 4,812 / 5,000 · 线路 GH-Proxy 128 ms" right="SHA-256 校验已开启"></c-dsk-statusbar>
+</div>
+</body>
+</html>

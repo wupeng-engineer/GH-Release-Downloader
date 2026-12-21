@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-state="default">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>README · GH Release Downloader</title>
+  <meta name="dsh-design" content="desktop 1280x800">
+  <meta name="dsh-states" content="default:README 文档">
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="desktop.css">
+</head>
+<body>
+<div class="dsk-screen">
+  <c-dsk-titlebar crumb="首页 / 2dust/v2rayN / README"></c-dsk-titlebar>
+
+  <div class="dsk-body">
+    <c-dsk-sidebar active="home"></c-dsk-sidebar>
+
+    <main class="dsk-main">
+      <div class="dsk-readme">
+        <aside class="dsk-doc-nav" aria-label="文档目录">
+          <div class="dsk-doc-head">
+            <h1>README 文档</h1>
+            <p>与仓库默认分支同步的只读渲染视图。</p>
+            <div class="dsk-doc-repo">
+              <span class="dsk-avatar" aria-hidden="true">V2</span>
+              <div>
+                <strong>2dust / v2rayN</strong>
+                <span>README.zh-CN.md · main</span>
+              </div>
+            </div>
+          </div>
+          <div class="dsk-doc-list">
+            <div class="dsk-doc-group">文档</div>
+            <a class="dsk-doc-item is-on" href="desktop-readme.html">
+              <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-book-outline"></use></svg>
+              README（中文）
+              <span class="tag">当前</span>
+            </a>
+            <a class="dsk-doc-item" href="desktop-readme.html">
+              <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-file-outline"></use></svg>
+              README (English)
+            </a>
+            <a class="dsk-doc-item" href="desktop-readme.html">
+              <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-list-check-outline"></use></svg>
+              更新日志
+              <span class="tag">v7.12.0</span>
+            </a>
+            <a class="dsk-doc-item" href="desktop-readme.html">
+              <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-shield-outline"></use></svg>
+              安全策略
+            </a>
+            <div class="dsk-doc-group">仓库</div>
+            <a class="dsk-doc-item" href="desktop-home.html">
+              <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-package-outline"></use></svg>
+              版本与资产
+              <span class="tag">12</span>
+            </a>
+            <a class="dsk-doc-item" href="desktop-home.html">
+              <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-star-outline"></use></svg>
+              收藏仓库
+            </a>
+            <a class="dsk-doc-item" href="desktop-home.html?state=discover">
+              <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-compass-outline"></use></svg>
+              发现更多
+            </a>
+          </div>
+          <div class="dsk-doc-foot">
+            <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-lock-outline"></use></svg>
+            只读文档 · 不执行仓库内脚本
+          </div>
+        </aside>
+
+        <section class="dsk-doc-main" aria-label="README 正文">
+          <div class="dsk-doc-bar">
+            <span class="dsk-doc-path">
+              <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-book-outline"></use></svg>
+              2dust/v2rayN / <strong>README.zh-CN.md</strong>
+            </span>
+            <span class="grow"></span>
+            <span class="seg">
+              <span class="is-on">中文</span>
+              <span>English</span>
+            </span>
+            <a class="btn btn--sm" href="desktop-home.html">版本与资产</a>
+            <a class="btn btn--sm btn--primary" href="desktop-home.html">
+              <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-download-outline"></use></svg>
+              下载 v7.12.0
+            </a>
+          </div>
+
+          <div class="dsk-doc-scroll">
+            <article class="dsk-article">
+              <h1>v2rayN</h1>
+              <p class="muted">一个跨平台的代理客户端图形界面，基于 Xray / sing-box 内核。</p>
+              <div class="badge-row">
+                <span class="badge"><b>release</b><i>v7.12.0</i></span>
+                <span class="badge badge--orange"><b>platform</b><i>Desktop + Android</i></span>
+                <span class="badge badge--ink"><b>license</b><i>GPL-3.0</i></span>
+              </div>
+
+              <div class="figure">
+                <div class="figure-art" aria-hidden="true">
+                  <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-device-desktop-outline"></use></svg>
+                </div>
+                <figcaption><span>图 1 · 桌面端主窗口</span><span>docs/screenshot.png</span></figcaption>
+              </div>
+
+              <h2>主要功能</h2>
+              <ul>
+                <li><strong>多协议</strong>：VMess / VLESS / Trojan / Shadowsocks / Socks，兼容 Xray 与 sing-box 内核。</li>
+                <li><strong>订阅管理</strong>：支持剪贴板、二维码与本地文件导入，自动更新订阅。</li>
+                <li><strong>路由规则</strong>：按域名、IP 与进程分流，自定义路由与 DNS 设置。</li>
+                <li><strong>多平台</strong>：Windows、Linux、macOS 桌面端 + Android 客户端。</li>
+              </ul>
+
+              <blockquote>提示：Release 资产通常提供 <strong>legacy</strong> 与 <strong>self-contained</strong> 两种构建，首次使用建议下载带运行时版本。</blockquote>
+
+              <h2>快速开始</h2>
+              <div class="codeblock">
+                <div class="codeblock-head">
+                  <span class="codeblock-lang">bash</span>
+                  <button class="codeblock-copy" type="button">
+                    <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-copy-outline"></use></svg>复制
+                  </button>
+                </div>
+                <pre><span class="c"># 通过 Release 资产便携运行</span>
+<span class="k">chmod</span> +x v2rayN
+./v2rayN <span class="s">--help</span></pre>
+              </div>
+
+              <h2>下载与安装</h2>
+              <table class="md-table">
+                <thead><tr><th>资产</th><th>平台</th><th>说明</th></tr></thead>
+                <tbody>
+                  <tr><td class="mono">v2rayN-windows-64.zip</td><td>Windows</td><td>64 位 · 含内核 · 85.4 MB</td></tr>
+                  <tr><td class="mono">v2rayN-android-arm64.apk</td><td>Android</td><td>arm64-v8a · 38.2 MB</td></tr>
+                  <tr><td class="mono">v2rayN-linux-x64.tar.gz</td><td>Linux</td><td>AppImage 可选 · 30.5 MB</td></tr>
+                </tbody>
+              </table>
+
+              <div class="md-details">
+                <div class="md-detail-row"><span>SHA-256 校验说明</span><span class="plus">+</span></div>
+              </div>
+
+              <p class="muted">文档内容来自仓库默认分支，仅用于展示与阅读；应用不会执行 README 中的任何命令或脚本。</p>
+            </article>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <c-dsk-statusbar left="README.zh-CN.md · 与默认分支同步 · 最后更新 2026-12-14" right="只读文档"></c-dsk-statusbar>
+</div>
+</body>
+</html>

@@ -1,0 +1,72 @@
+import { useEffect } from 'react';
+import type { Mirror } from '../lib/types';
+import { store } from '../state/store';
+import { Icon } from './Icon';
+
+export interface MirrorPickerProps {
+  title?: string;
+  current?: string;
+  onPick: (mirrorId?: string) => void;
+  onClose: () => void;
+}
+
+/** Pick a route for one task. Choosing auto calls onPick without an id. */
+export function MirrorPicker({ title = '选择镜像线路', current, onPick, onClose }: MirrorPickerProps) {
+  const mirrors: Mirror[] = store.getMirrors();
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  return (
+    <div
+      className="mirror-editor-backdrop"
+      role="presentation"
+      onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
+    >
+      <section className="mirror-editor-card mirror-picker-card" role="dialog" aria-modal="true" aria-label={title}>
+        <header className="mirror-editor-head">
+          <div>
+            <h2>{title}</h2>
+            <p>选择后将从 0 开始重新下载；原有本地文件不会被自动删除。</p>
+          </div>
+          <button className="icon-btn" type="button" aria-label="关闭" onClick={onClose}><Icon name="chevron-down" size={24} /></button>
+        </header>
+        <div className="mirror-picker-list">
+          <button
+            className={`mirror-picker-row${!current ? ' is-on' : ''}`}
+            type="button"
+            onClick={() => onPick(undefined)}
+          >
+            <span className="mirror-picker-main">
+              <strong>自动选路</strong>
+              <span>按线路池延迟顺序尝试，直连兜底</span>
+            </span>
+            {!current ? <Icon name="check" size={20} /> : null}
+          </button>
+          {mirrors.map((m) => {
+            const on = current === m.id;
+            return (
+              <button
+                key={m.id}
+                className={`mirror-picker-row${on ? ' is-on' : ''}`}
+                type="button"
+                onClick={() => onPick(m.id)}
+              >
+                <span className="mirror-picker-main">
+                  <strong>{m.name}{m.id === 'direct' ? ' · 直连' : ''}</strong>
+                  <span>{m.host} · {m.latencyMs} ms{m.note ? ` · ${m.note}` : ''}</span>
+                </span>
+                {on ? <Icon name="check" size={20} /> : null}
+              </button>
+            );
+          })}
+        </div>
+      </section>
+    </div>
+  );
+}

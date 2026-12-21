@@ -1,0 +1,243 @@
+import { useState } from 'react';
+import { store, useAppState } from '../state/store';
+import { AppStatusBar } from '../ui/Shell';
+import { Icon } from '../ui/Icon';
+import type { AccountPlatform, Mirror, MirrorId } from '../lib/types';
+import { APP_VERSION } from '../state/settings';
+import { MirrorEditor } from '../ui/MirrorEditor';
+
+const PLATFORM_OPTIONS: { value: AccountPlatform; label: string }[] = [
+  { value: 'all', label: '全部平台' },
+  { value: 'windows', label: 'Windows' },
+  { value: 'macos', label: 'macOS' },
+  { value: 'linux', label: 'Linux' },
+  { value: 'android', label: 'Android' },
+];
+
+const DEFAULT_DIR = '/storage/emulated/0/Download/GHReleaseDownloader/';
+
+function signalClass(mirror: Mirror, fixed: string): 'good' | 'mid' | 'bad' {
+  if (fixed === mirror.id) return 'good';
+  if (mirror.latencyMs <= 250) return 'good';
+  if (mirror.latencyMs <= 400) return 'mid';
+  return 'bad';
+}
+
+export default function SettingsDownloadScreen() {
+  const { settings } = useAppState();
+  const [mirrorSource, setMirrorSource] = useState(settings.mirrorSourceUrl);
+  const [editor, setEditor] = useState<{ mirror: Mirror | null } | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const mirrors = store.getMirrors();
+  const fixedOptions: { value: MirrorId | 'auto'; label: string }[] = [
+    { value: 'auto', label: '自动选路' },
+    ...mirrors.filter((m) => m.id !== 'direct').map((m) => ({ value: m.id, label: m.name })),
+    { value: 'direct', label: '直连' },
+  ];
+
+  const update = (patch: Parameters<typeof store.updateSettings>[0]) => store.updateSettings(patch);
+
+  return (
+    <div className="screen">
+      <AppStatusBar />
+      <div className="detail-bar">
+        <button className="icon-btn" type="button" aria-label="返回设置" onClick={() => store.navigate('/settings')}><Icon name="chevron-left" size={24} /></button>
+        <div className="detail-title">
+          <h1>下载与镜像</h1>
+          <div className="eyebrow">DOWNLOAD · MIRROR &amp; VERIFY</div>
+        </div>
+        <button className="icon-btn" type="button" aria-label="查看运行日志" onClick={() => store.navigate('/logs')}><Icon name="terminal" size={24} /></button>
+      </div>
+
+      <main className="content">
+        <section className="card form-card" aria-label="默认下载">
+          <div className="form-block">
+            <div className="form-block-head">
+              <div className="form-block-title"><Icon name="device-desktop" size={24} />默认下载</div>
+              <span className="section-meta">仅影响新任务</span>
+            </div>
+            <div className="field">
+              <span className="field-label">默认平台</span>
+              <div className="chips">
+                {PLATFORM_OPTIONS.map((p) => (
+                  <button key={p.value} className={`chip ${settings.defaultPlatform === p.value ? 'is-on' : ''}`} type="button" onClick={() => update({ defaultPlatform: p.value })}>{p.label}</button>
+                ))}
+              </div>
+            </div>
+            <div className="field">
+              <span className="field-label">资产类型</span>
+              <div className="chips">
+                <button className={`chip ${settings.includePrerelease ? 'is-on' : ''}`} type="button" onClick={() => update({ includePrerelease: !settings.includePrerelease })}>含预发布</button>
+                <button className={`chip ${settings.includeSource ? 'is-on' : ''}`} type="button" onClick={() => update({ includeSource: !settings.includeSource })}>源码包</button>
+                <button className={`chip ${settings.includeChecksum ? 'is-on' : ''}`} type="button" onClick={() => update({ includeChecksum: !settings.includeChecksum })}>校验文件</button>
+              </div>
+              <p className="form-hint">开启「含预发布」后，Release 列表会展示 draft / pre-release 版本。</p>
+            </div>
+            <div className="field">
+              <span className="field-label">下载目录</span>
+              <div className="path-field">
+                <Icon name="folder" size={24} />
+                <span>{settings.downloadDir || DEFAULT_DIR}</span>
+              </div>
+              <div className="inline-field" style={{ marginTop: 2 }}>
+                <button className="btn btn--sm" type="button" style={{ flex: 1 }} onClick={() => store.pickDirectory()}>选择目录</button>
+                <button className="btn btn--sm btn--ghost" type="button" style={{ flex: 1 }} onClick={() => { update({ downloadDir: DEFAULT_DIR }); store.pushToast('已恢复默认下载目录'); }}>恢复默认</button>
+              </div>
+              <p className="form-hint">默认隔离在 Download/GHReleaseDownloader/，避免与系统下载目录混在一起。</p>
+            </div>
+          </div>
+        </section>
+
+        <section className="card form-card" aria-label="并发与连接">
+          <div className="form-block">
+            <div className="form-block-head">
+              <div className="form-block-title"><Icon name="server" size={24} />并发与连接</div>
+              <span className="section-meta">断点续传已开启</span>
+            </div>
+            <div className="step-row">
+              <div>
+                <div className="step-label">同时下载任务数</div>
+                <div className="step-note">队列中最多并行 {settings.concurrency} 个任务</div>
+              </div>
+              <span className="step">
+                <button type="button" aria-label="减少并发" onClick={() => update({ concurrency: Math.max(1, settings.concurrency - 1) })}>−</button>
+                <output>{settings.concurrency}</output>
+                <button type="button" aria-label="增加并发" onClick={() => update({ concurrency: Math.min(8, settings.concurrency + 1) })}>+</button>
+              </span>
+            </div>
+            <div className="step-row">
+              <div>
+                <div className="step-label">单任务分段连接数</div>
+                <div className="step-note">每段独立续传 · 过高可能触发限流</div>
+              </div>
+              <span className="step">
+                <button type="button" aria-label="减少分段" onClick={() => update({ segments: Math.max(1, settings.segments - 1) })}>−</button>
+                <output>{settings.segments}</output>
+                <button type="button" aria-label="增加分段" onClick={() => update({ segments: Math.min(16, settings.segments + 1) })}>+</button>
+              </span>
+            </div>
+            <div className="switch-row">
+              <div className="switch-main">
+                <div className="switch-title">仅 Wi-Fi 下载</div>
+                <div className="switch-sub">流量环境下任务自动暂停，恢复 Wi-Fi 后继续</div>
+              </div>
+              <button className={`switch ${settings.onlyWifi ? 'is-on' : ''}`} type="button" role="switch" aria-checked={settings.onlyWifi} aria-label="仅 Wi-Fi 下载" onClick={() => update({ onlyWifi: !settings.onlyWifi })} />
+            </div>
+            <div className="switch-row">
+              <div className="switch-main">
+                <div className="switch-title">下载完成通知</div>
+                <div className="switch-sub">完成后在通知栏提示，可一键打开文件</div>
+              </div>
+              <button className={`switch ${settings.downloadNotifications ? 'is-on' : ''}`} type="button" role="switch" aria-checked={settings.downloadNotifications} aria-label="下载完成通知" onClick={() => update({ downloadNotifications: !settings.downloadNotifications })} />
+            </div>
+          </div>
+        </section>
+
+        <section className="card form-card" aria-label="线路池与镜像">
+          <div className="form-block">
+            <div className="form-block-head">
+              <div className="form-block-title"><Icon name="cloud" size={24} />线路池与镜像</div>
+              <div className="mirror-head-actions">
+                <button className="btn btn--sm" type="button" onClick={() => setEditor({ mirror: null })}><Icon name="plus" size={24} />新增线路</button>
+                <button className="btn btn--sm btn--ghost" type="button" onClick={() => { store.refreshMirrors(); void store.addLog('i', 'MirrorPool', '手动触发线路池测速', `当前 ${mirrors.length} 条候选线路`); }}><Icon name="refresh" size={24} />测速</button>
+              </div>
+            </div>
+            <p className="form-hint">按真实 Release 资产 URL 测速；自动选路顺序为 首选 → 其余候选 → 直连。可增删改线路，失败任务会按当前线路池换源重试。</p>
+            <div className="mirror-list">
+              {mirrors.map((m, i) => {
+                const sig = signalClass(m, settings.fixedMirror);
+                const picked = settings.fixedMirror === m.id;
+                return (
+                  <div key={m.id} className={`mirror-row ${picked ? 'is-picked' : ''}`}>
+                    <span className="mirror-rank">{String(i + 1).padStart(2, '0')}</span>
+                    <div className="mirror-name">
+                      <strong>{m.name}{m.preferred ? <span className="section-meta" style={{ color: 'var(--color-primary)' }}>首选</span> : null}</strong>
+                      <span>{m.host} · {m.note}</span>
+                    </div>
+                    <div className={`mirror-lat ${sig === 'bad' ? 'mirror-lat--bad' : ''}`}>
+                      <span className={`signal-bars signal-bars--${sig}`} aria-hidden="true"><i /><i /><i /><i /></span>
+                      <strong>{m.latencyMs} ms</strong>
+                    </div>
+                    <button className="mirror-pick" type="button" aria-label={`${picked ? '取消固定' : '固定使用'} ${m.name}`} aria-pressed={picked} onClick={() => { update({ fixedMirror: picked ? 'auto' : m.id }); store.pushToast(picked ? '已恢复自动选路' : `已固定使用 ${m.name}`); }}>
+                      {picked ? <Icon name="check" size={24} /> : null}
+                    </button>
+                    <div className="mirror-row-actions">
+                      <button className="mirror-mini-btn" type="button" onClick={() => setEditor({ mirror: m })}>编辑</button>
+                      {m.id !== 'direct' && (
+                        <button
+                          className="mirror-mini-btn mirror-mini-btn--danger"
+                          type="button"
+                          onClick={() => {
+                            if (confirmDeleteId === m.id) {
+                              store.removeMirror(m.id);
+                              setConfirmDeleteId(null);
+                            } else {
+                              setConfirmDeleteId(m.id);
+                            }
+                          }}
+                        >
+                          {confirmDeleteId === m.id ? '确认删除' : '删除'}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="field">
+              <label className="field-label" htmlFor="mirror-source">线路源地址（可选）</label>
+              <div className="inline-field">
+                <input className="input mono" id="mirror-source" type="url" placeholder="https://example.com/mirrors.json" value={mirrorSource} onChange={(e) => setMirrorSource(e.target.value)} />
+                <button className="btn btn--sm" type="button" onClick={() => { update({ mirrorSourceUrl: mirrorSource.trim() }); store.pushToast(mirrorSource.trim() ? '线路源地址已保存' : '已清除线路源地址'); }}>导入</button>
+              </div>
+            </div>
+            <div className="field">
+              <span className="field-label">固定线路</span>
+              <div className="chips">
+                {fixedOptions.map((o) => (
+                  <button key={o.value} className={`chip ${settings.fixedMirror === o.value ? 'is-on' : ''}`} type="button" onClick={() => update({ fixedMirror: o.value })}>{o.label}</button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section className="card form-card" aria-label="校验与安装">
+          <div className="form-block">
+            <div className="form-block-head">
+              <div className="form-block-title"><Icon name="shield-check" size={24} />校验与安装</div>
+              <span className="section-meta">v{APP_VERSION}</span>
+            </div>
+            <div className="switch-row">
+              <div className="switch-main">
+                <div className="switch-title">下载完成后自动校验</div>
+                <div className="switch-sub">优先读取资产 digest，其次同 Release 的 .sha256 / checksum 资产</div>
+              </div>
+              <button className={`switch ${settings.autoVerify ? 'is-on' : ''}`} type="button" role="switch" aria-checked={settings.autoVerify} aria-label="自动校验" onClick={() => update({ autoVerify: !settings.autoVerify })} />
+            </div>
+            <div className="switch-row">
+              <div className="switch-main">
+                <div className="switch-title">Android APK 自动安装</div>
+                <div className="switch-sub">仅在 SHA-256 校验通过后拉起系统安装器</div>
+              </div>
+              <button className={`switch ${settings.autoInstallApk ? 'is-on' : ''}`} type="button" role="switch" aria-checked={settings.autoInstallApk} aria-label="自动安装 APK" onClick={() => update({ autoInstallApk: !settings.autoInstallApk })} />
+            </div>
+            <div className="platform-note">
+              <Icon name="shield" size={24} />
+              <div>
+                <strong>校验策略说明</strong>
+                <p>找不到可信摘要时标记为「无校验源」并可照常使用文件；若计算值与摘要不符，卡片标红并保留文件，不自动删除。</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <div className="inline-field">
+          <button className="btn btn--ghost" type="button" style={{ flex: 1 }} onClick={() => { store.resetSettings(); setMirrorSource(store.getState().settings.mirrorSourceUrl); store.pushToast('下载设置已恢复默认'); }}>恢复默认</button>
+          <button className="btn btn--primary" type="button" style={{ flex: 1 }} onClick={() => { store.pushToast('设置已保存'); store.navigate('/settings'); }}><Icon name="check" size={24} />保存并返回</button>
+        </div>
+      </main>
+      {editor && <MirrorEditor mirror={editor.mirror} onClose={() => setEditor(null)} />}
+    </div>
+  );
+}

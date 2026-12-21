@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-state="readme">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>2dust/v2rayN · GH Release Downloader</title>
+  <meta name="dsh-design" content="app 390x844">
+  <meta name="dsh-states" content="info:仓库信息, readme:README 文档, releases:版本与构建">
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="screen">
+  <c-app-statusbar></c-app-statusbar>
+
+  <div class="detail-bar">
+    <a class="icon-btn" href="home.html" aria-label="返回查单台">
+      <svg class="icon" width="24" height="24" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-left-outline"></use></svg>
+    </a>
+    <div class="detail-title">
+      <h1>2dust / v2rayN</h1>
+      <div class="eyebrow">GITHUB · RELEASE DETAIL</div>
+    </div>
+    <a class="icon-btn" href="home.html?state=fav" aria-label="收藏此仓库">
+      <svg class="icon" width="24" height="24" aria-hidden="true"><use href="icons.svg#ic-tabler-star-outline"></use></svg>
+    </a>
+    <a class="icon-btn" href="https://github.com/2dust/v2rayN" aria-label="在浏览器打开">
+      <svg class="icon" width="24" height="24" aria-hidden="true"><use href="icons.svg#ic-tabler-link-outline"></use></svg>
+    </a>
+  </div>
+
+  <main class="content detail-content">
+    <section class="card hero-card">
+      <div class="hero-top">
+        <span class="hero-avatar" aria-hidden="true">V2</span>
+        <div style="flex: 1; min-width: 0;">
+          <div class="hero-name">v2rayN</div>
+          <div class="hero-fullname">github.com/2dust/v2rayN</div>
+        </div>
+        <span class="rr-ver" style="font-family: var(--font-mono); font-size: 10.5px; padding-top: 4px;">v7.12.0</span>
+      </div>
+      <div class="hero-desc">Xray / sing-box 图形客户端，支持 Windows、Linux、macOS 与 Android。协议覆盖 VMess / VLESS / Trojan，节点与订阅管理一体化。</div>
+      <div class="hero-stats">
+        <span><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-star-outline"></use></svg><strong>82.4k</strong></span>
+        <span><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-code-outline"></use></svg>C#</span>
+        <span><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-key-outline"></use></svg>GPL-3.0</span>
+        <span><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-clock-outline"></use></svg>2 天前更新</span>
+      </div>
+      <div class="hero-actions">
+        <a class="btn btn--primary" href="https://github.com/2dust/v2rayN">
+          <svg class="icon" width="24" height="24" aria-hidden="true"><use href="icons.svg#ic-tabler-link-outline"></use></svg>
+          在浏览器打开
+        </a>
+        <a class="btn btn--soft" href="detail.html?state=releases">
+          <svg class="icon" width="24" height="24" aria-hidden="true"><use href="icons.svg#ic-tabler-download-outline"></use></svg>
+          选资产下载
+        </a>
+      </div>
+    </section>
+
+    <div class="tabs" role="tablist" aria-label="仓库详情分区">
+      <a href="detail.html?state=info" data-tab="info" role="tab">
+        <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-package-outline"></use></svg>仓库信息
+      </a>
+      <a href="detail.html?state=readme" data-tab="readme" role="tab">
+        <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-book-outline"></use></svg>README
+      </a>
+      <a href="detail.html?state=releases" data-tab="releases" role="tab">
+        <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-download-outline"></use></svg>版本与构建
+      </a>
+    </div>
+
+    <!-- 仓库信息 -->
+    <section class="tab-panel tab-panel--info" aria-label="仓库信息">
+      <div class="info-grid">
+        <div class="info-cell"><span>平台</span><strong>Windows · macOS · Linux · Android</strong></div>
+        <div class="info-cell"><span>许可证</span><strong>GPL-3.0</strong></div>
+        <div class="info-cell"><span>默认分支</span><strong>master</strong></div>
+        <div class="info-cell"><span>最新版本</span><strong>v7.12.0</strong></div>
+        <div class="info-cell"><span>最近更新</span><strong>2026-12-14</strong></div>
+        <div class="info-cell"><span>Release 资产</span><strong>12 个 · 154.1 MB</strong></div>
+      </div>
+      <div class="platform-note">
+        <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-device-mobile-outline"></use></svg>
+        <div>
+          <strong>Android 支持自动安装</strong>
+          <p>在设置中开启「下载后自动安装 APK」后，APK 校验通过即拉起系统安装器；其他平台下载完成后打开文件即可。</p>
+        </div>
+      </div>
+      <section class="card settings-group">
+        <div class="card-head">
+          <div class="card-title"><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-folder-open-outline"></use></svg>仓库入口</div>
+        </div>
+        <a class="set-row" href="https://github.com/2dust/v2rayN/releases">
+          <span class="set-glyph set-glyph--primary"><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-package-outline"></use></svg></span>
+          <span class="set-main"><span class="set-title">GitHub Releases</span><span class="set-sub">12 个版本 · 最新 v7.12.0</span></span>
+          <svg class="set-chev" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-right-outline"></use></svg>
+        </a>
+        <a class="set-row" href="https://github.com/2dust/v2rayN">
+          <span class="set-glyph"><svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-code-outline"></use></svg></span>
+          <span class="set-main"><span class="set-title">源码与 Issues</span><span class="set-sub">master · 82.4k stars</span></span>
+          <svg class="set-chev" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-right-outline"></use></svg>
+        </a>
+      </section>
+    </section>
+
+    <!-- README 文档 -->
+    <section class="tab-panel tab-panel--readme" aria-label="README 文档">
+      <div class="doc-switch">
+        <div class="chips">
+          <button class="doc-chip is-on" type="button">
+            <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-book-outline"></use></svg>中文 README
+          </button>
+          <button class="doc-chip" type="button">English</button>
+          <button class="doc-chip" type="button">
+            <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-file-outline"></use></svg>更新日志
+          </button>
+        </div>
+        <span class="doc-count">1 / 3</span>
+      </div>
+
+      <article class="card readme" aria-label="v2rayN README">
+        <div>
+          <h2 style="margin-top: 0;">v2rayN</h2>
+          <p class="muted" style="margin-top: 4px;">一个跨平台的代理客户端图形界面，基于 Xray / sing-box 内核。</p>
+        </div>
+        <div class="badge-row">
+          <span class="badge"><b>release</b><i>v7.12.0</i></span>
+          <span class="badge badge--orange"><b>platform</b><i>Desktop + Android</i></span>
+          <span class="badge badge--ink"><b>license</b><i>GPL-3.0</i></span>
+        </div>
+
+        <div class="figure">
+          <div class="figure-art" aria-hidden="true">
+            <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-device-desktop-outline"></use></svg>
+          </div>
+          <figcaption><span>图 1 · 桌面端主窗口</span><span>docs/screenshot.png</span></figcaption>
+        </div>
+
+        <h3>主要功能</h3>
+        <ul>
+          <li><strong>多协议</strong>：VMess / VLESS / Trojan / Shadowsocks / Socks，兼容 Xray 与 sing-box 内核。</li>
+          <li><strong>订阅管理</strong>：支持剪贴板、二维码与本地文件导入，自动更新订阅。</li>
+          <li><strong>路由规则</strong>：按域名、IP 与进程分流，自定义路由与 DNS 设置。</li>
+          <li><strong>多平台</strong>：Windows、Linux、macOS 桌面端 + Android 客户端。</li>
+        </ul>
+
+        <blockquote>提示：Release 资产通常提供 <strong>legacy</strong> 与 <strong>self-contained</strong> 两种构建，首次使用建议下载带运行时版本。</blockquote>
+
+        <h3>快速开始</h3>
+        <div class="codeblock">
+          <div class="codeblock-head">
+            <span class="codeblock-lang">bash</span>
+            <button class="codeblock-copy" type="button">
+              <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-copy-outline"></use></svg>复制
+            </button>
+          </div>
+          <pre><span class="c"># 通过 Release 资产便携运行</span>
+<span class="k">chmod</span> +x v2rayN
+./v2rayN <span class="s">--help</span></pre>
+        </div>
+
+        <table class="md-table">
+          <thead><tr><th>资产</th><th>平台</th><th>说明</th></tr></thead>
+          <tbody>
+            <tr><td class="mono">v2rayN-win64.zip</td><td>Windows</td><td>64 位 · 含内核</td></tr>
+            <tr><td class="mono">v2rayN-android.apk</td><td>Android</td><td>arm64-v8a</td></tr>
+            <tr><td class="mono">v2rayN-linux-amd64</td><td>Linux</td><td>可选</td></tr>
+          </tbody>
+        </table>
+
+        <details class="md-details">
+          <summary>SHA-256 校验说明</summary>
+          <div class="md-details-body">v2.4.4 起优先读取 Release 资产的 <code>digest</code> 字段（sha256:hex）；缺失时再寻找同 Release 的 <code>.sha256</code> 或 checksum 资产；两处都没有则标记为「无校验源」。</div>
+        </details>
+      </article>
+    </section>
+
+    <!-- 版本与构建 -->
+    <section class="tab-panel tab-panel--releases" aria-label="版本与构建">
+      <div class="chips chips--scroll" aria-label="按平台筛选">
+        <button class="chip chip--sm is-on" type="button">全部平台</button>
+        <button class="chip chip--sm" type="button">Windows</button>
+        <button class="chip chip--sm" type="button">macOS</button>
+        <button class="chip chip--sm" type="button">Linux</button>
+        <button class="chip chip--sm" type="button">Android</button>
+      </div>
+
+      <article class="card release-card" aria-label="Release v7.12.0">
+        <div class="release-head">
+          <div style="flex: 1; min-width: 0;">
+            <span class="release-tag">
+              <svg class="icon" width="24" height="24" aria-hidden="true"><use href="icons.svg#ic-tabler-circle-check-outline"></use></svg>
+              v7.12.0
+            </span>
+            <div class="release-name">v7.12.0 · 2026-12 稳定版</div>
+            <div class="release-date">发布于 2026-12-14 · 12 个资产</div>
+          </div>
+          <button class="release-toggle" type="button" aria-label="收起 Release v7.12.0">
+            <svg class="icon" width="24" height="24" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-down-outline"></use></svg>
+          </button>
+        </div>
+        <div class="release-filter">
+          <div class="chips">
+            <span class="chip chip--sm is-on">平台 · 全部</span>
+            <span class="chip chip--sm">Windows</span>
+            <span class="chip chip--sm">Android</span>
+          </div>
+        </div>
+        <div class="asset-list">
+          <div class="asset-row is-selected">
+            <label class="asset-check">
+              <input type="checkbox" checked aria-label="选择 v2rayN-windows-64.zip">
+              <span class="check-box" aria-hidden="true"></span>
+            </label>
+            <span class="asset-icon" aria-hidden="true"><svg class="icon" width="24" height="24"><use href="icons.svg#ic-tabler-device-desktop-outline"></use></svg></span>
+            <div class="asset-main">
+              <div class="asset-name">v2rayN-windows-64.zip</div>
+              <div class="asset-sub">
+                <span class="asset-kind">Windows</span>
+                <span class="asset-digest">
+                  <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-shield-check-outline"></use></svg>SHA-256 digest
+                </span>
+              </div>
+            </div>
+            <div class="asset-size">85.4 MB</div>
+          </div>
+          <div class="asset-row is-selected">
+            <label class="asset-check">
+              <input type="checkbox" checked aria-label="选择 v2rayN-android.apk">
+              <span class="check-box" aria-hidden="true"></span>
+            </label>
+            <span class="asset-icon" aria-hidden="true"><svg class="icon" width="24" height="24"><use href="icons.svg#ic-tabler-device-mobile-outline"></use></svg></span>
+            <div class="asset-main">
+              <div class="asset-name">v2rayN-android.apk</div>
+              <div class="asset-sub">
+                <span class="asset-kind">Android</span>
+                <span class="asset-digest">
+                  <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-shield-check-outline"></use></svg>SHA-256 digest
+                </span>
+              </div>
+            </div>
+            <div class="asset-size">38.2 MB</div>
+          </div>
+          <div class="asset-row">
+            <label class="asset-check">
+              <input type="checkbox" aria-label="选择 v2rayN-linux-amd64.tar.gz">
+              <span class="check-box" aria-hidden="true"></span>
+            </label>
+            <span class="asset-icon" aria-hidden="true"><svg class="icon" width="24" height="24"><use href="icons.svg#ic-tabler-server-outline"></use></svg></span>
+            <div class="asset-main">
+              <div class="asset-name">v2rayN-linux-amd64.tar.gz</div>
+              <div class="asset-sub">
+                <span class="asset-kind">Linux</span>
+                <span class="asset-digest asset-digest--none">
+                  <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-shield-outline"></use></svg>无 digest · 查找 .sha256
+                </span>
+              </div>
+            </div>
+            <div class="asset-size">30.5 MB</div>
+          </div>
+        </div>
+        <div class="release-foot">
+          <span>3 个匹配资产 · 154.1 MB</span>
+          <span>校验源 · digest</span>
+        </div>
+      </article>
+
+      <article class="card release-card">
+        <div class="release-collapsed">
+          <svg class="icon" width="24" height="24" aria-hidden="true"><use href="icons.svg#ic-tabler-package-outline"></use></svg>
+          <span class="mono">v7.11.8</span>
+          <span class="section-meta">2026-10-30 · 10 个资产</span>
+          <svg class="icon" width="24" height="24" aria-hidden="true" style="margin-left: auto;"><use href="icons.svg#ic-tabler-chevron-right-outline"></use></svg>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <div class="download-bar" aria-label="下载选择">
+    <div class="sum">
+      <strong>已选 2 项</strong>
+      <span>123.6 MB · Windows / Android</span>
+    </div>
+    <a class="btn btn--primary" href="downloads.html">开始下载</a>
+  </div>
+</div>
+</body>
+</html>

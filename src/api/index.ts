@@ -1,0 +1,108 @@
+import type { Host, ReadmeDoc, Release, RepoFileData, RepoTree, RateInfo, Repo, SearchResult, Scope } from '../lib/types';
+import { buildGithubQuery, buildGiteeQuery } from '../lib/parse';
+import * as gh from './github';
+import * as gt from './gitee';
+
+export interface ApiContext {
+  host: Host;
+  token?: string;
+  signal?: AbortSignal;
+  includeSource?: boolean;
+}
+
+export async function fetchRepo(host: Host, owner: string, name: string, ctx: Omit<ApiContext, 'host'>): Promise<Repo> {
+  return host === 'gitee' ? gt.getGiteeRepo(owner, name, ctx.token, ctx.signal) : gh.getGithubRepo(owner, name, ctx.token, ctx.signal);
+}
+
+export async function fetchReleases(
+  host: Host,
+  owner: string,
+  name: string,
+  ctx: Omit<ApiContext, 'host'> & { includeSource?: boolean },
+): Promise<Release[]> {
+  if (host === 'gitee') return gt.getGiteeReleases(owner, name, ctx.token, ctx.signal);
+  const releases = await gh.getGithubReleases(owner, name, ctx.token, ctx.signal, ctx.includeSource ?? true);
+  return releases.filter((r) => !r.draft);
+}
+
+export async function fetchReadme(
+  host: Host,
+  owner: string,
+  name: string,
+  ref: string | undefined,
+  ctx: Omit<ApiContext, 'host'>,
+): Promise<ReadmeDoc> {
+  return host === 'gitee'
+    ? gt.getGiteeReadme(owner, name, ref, ctx.token, ctx.signal)
+    : gh.getGithubReadme(owner, name, ref, ctx.token, ctx.signal);
+}
+
+export async function fetchReadmeFile(
+  host: Host,
+  owner: string,
+  name: string,
+  ref: string | undefined,
+  path: string,
+  ctx: Omit<ApiContext, 'host'>,
+): Promise<ReadmeDoc> {
+  return host === 'gitee'
+    ? gt.getGiteeReadmeFile(owner, name, path, ref, ctx.token, ctx.signal)
+    : gh.getGithubReadmeFile(owner, name, path, ref, ctx.token, ctx.signal);
+}
+
+export async function fetchTree(
+  host: Host,
+  owner: string,
+  name: string,
+  ref: string | undefined,
+  ctx: Omit<ApiContext, 'host'>,
+): Promise<RepoTree> {
+  return host === 'gitee'
+    ? gt.getGiteeTree(owner, name, ref, ctx.token, ctx.signal)
+    : gh.getGithubTree(owner, name, ref, ctx.token, ctx.signal);
+}
+
+export async function fetchFileContent(
+  host: Host,
+  owner: string,
+  name: string,
+  path: string,
+  ref: string | undefined,
+  ctx: Omit<ApiContext, 'host'> & { maxBytes?: number },
+): Promise<RepoFileData> {
+  return host === 'gitee'
+    ? gt.getGiteeFileContent(owner, name, path, ref, ctx.token, ctx.signal, ctx.maxBytes)
+    : gh.getGithubFileContent(owner, name, path, ref, ctx.token, ctx.signal, ctx.maxBytes);
+}
+
+export async function searchRepos(
+  host: Host,
+  query: string,
+  scope: Scope,
+  page: number,
+  perPage: number,
+  ctx: Omit<ApiContext, 'host'>,
+): Promise<SearchResult> {
+  const started = performance.now();
+  const q = host === 'gitee' ? buildGiteeQuery(query, scope) : buildGithubQuery(query, scope);
+  const res = host === 'gitee' ? await gt.searchGiteeRepos(q, page, perPage, ctx.token, ctx.signal) : await gh.searchGithubRepos(q, page, perPage, ctx.token, ctx.signal);
+  return {
+    total: res.total,
+    items: res.items,
+    incomplete: res.incomplete,
+    elapsedMs: Math.max(1, Math.round(performance.now() - started)),
+  };
+}
+
+export async function fetchRate(host: Host, token?: string): Promise<RateInfo> {
+  return host === 'gitee' ? gt.getGiteeRateLimit() : gh.getGithubRateLimit(token);
+}
+
+export async function verifyToken(host: Host, token: string): Promise<{ login: string; name?: string }> {
+  if (host === 'gitee') {
+    const u = await gt.getGiteeUser(token);
+    return { login: u.login, name: u.name };
+  }
+  const u = await gh.getGithubUser(token);
+  return { login: u.login, name: u.name };
+}

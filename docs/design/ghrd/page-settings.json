@@ -1,0 +1,77 @@
+{
+  "screens": {
+    "home.html": {
+      "original": {
+        "kind": "app",
+        "size": "390x844"
+      }
+    },
+    "downloads.html": {
+      "original": {
+        "kind": "app",
+        "size": "390x844"
+      }
+    },
+    "desktop-home.html": {
+      "original": {
+        "kind": "desktop",
+        "size": "1280x800"
+      }
+    },
+    "fold.html": {
+      "original": {
+        "kind": "tablet",
+        "size": "884x1104"
+      }
+    },
+    "logs.html": {
+      "original": {
+        "kind": "app",
+        "size": "390x844"
+      }
+    },
+    "desktop-settings.html": {
+      "original": {
+        "kind": "desktop",
+        "size": "1280x800"
+      }
+    },
+    "discover.html": {
+      "original": {
+        "kind": "app",
+        "size": "390x844"
+      }
+    },
+    "detail.html": {
+      "original": {
+        "kind": "app",
+        "size": "390x844"
+      }
+    },
+    "settings.html": {
+      "original": {
+        "kind": "app",
+        "size": "390x844"
+      }
+    },
+    "settings-download.html": {
+      "original": {
+        "kind": "app",
+        "size": "390x844"
+      }
+    },
+    "desktop-downloads.html": {
+      "original": {
+        "kind": "desktop",
+        "size": "1280x800"
+      }
+    },
+    "desktop-readme.html": {
+      "original": {
+        "kind": "desktop",
+        "size": "1280x800"
+      }
+    }
+  },
+  "format": "dsh-design-studio/page-settings@1"
+}

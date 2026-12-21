@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-state="default">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>发现 · GH Release Downloader</title>
+  <meta name="dsh-design" content="app 390x844">
+  <meta name="dsh-states" content="default:四组快捷榜单">
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="screen">
+  <c-app-statusbar></c-app-statusbar>
+  <c-app-topbar title="发现" eyebrow="DISCOVER · 4 LISTS">
+    <a class="icon-btn" href="home.html" aria-label="回到查单台">
+      <svg class="icon" width="24" height="24" aria-hidden="true"><use href="icons.svg#ic-tabler-search-outline"></use></svg>
+    </a>
+    <a class="icon-btn" href="discover.html" aria-label="换一批榜单">
+      <svg class="icon" width="24" height="24" aria-hidden="true"><use href="icons.svg#ic-tabler-refresh-outline"></use></svg>
+    </a>
+  </c-app-topbar>
+
+  <main class="content">
+    <section class="discover-lead">
+      <div>
+        <span class="eyebrow">Today's pick · 09:20 更新</span>
+        <h1>今天值得装的开源 Release</h1>
+        <p>四组榜单，按下载热度与更新频率选取。点开直达仓库，挑版本下资产。</p>
+      </div>
+      <span class="lead-mark" aria-hidden="true">
+        <svg class="icon" width="24" height="24"><use href="icons.svg#ic-tabler-compass-outline"></use></svg>
+      </span>
+    </section>
+
+    <section class="card rank-card" aria-label="热门项目">
+      <div class="rank-card-head">
+        <span class="rank-glyph" aria-hidden="true">
+          <svg class="icon" width="24" height="24"><use href="icons.svg#ic-tabler-star-outline"></use></svg>
+        </span>
+        <div>
+          <div class="rank-title">热门项目</div>
+          <div class="rank-sub">TRENDING · 近 24 小时</div>
+        </div>
+        <a class="text-btn" href="discover.html">全部 20</a>
+      </div>
+      <div class="list">
+        <c-repo-row rank="01" icon="terminal-outline" owner="microsoft" name="terminal" desc="Windows 终端：标签页、窗格与 GPU 文本渲染。" stars="97.3k" lang="C++" version="v1.22" platform="Windows" href="detail.html"></c-repo-row>
+        <c-repo-row rank="02" icon="device-desktop-outline" owner="2dust" name="v2rayN" desc="Xray / sing-box 图形客户端，支持 Windows、Linux、macOS 与 Android。" stars="82.4k" lang="C#" version="v7.12.0" platform="Windows · 多平台" href="detail.html"></c-repo-row>
+        <c-repo-row rank="03" icon="code-outline" owner="oven-sh" name="bun" desc="一体化 JavaScript 运行时、打包器、测试运行器与包管理器。" stars="78.1k" lang="Zig" version="v1.2.3" platform="全平台" href="detail.html"></c-repo-row>
+      </div>
+      <div class="rank-foot">
+        <span>30 天发布 · 下载热度加权</span>
+        <span>GH / Gitee</span>
+      </div>
+    </section>
+
+    <section class="card rank-card" aria-label="Android 工具">
+      <div class="rank-card-head">
+        <span class="rank-glyph rank-glyph--green" aria-hidden="true">
+          <svg class="icon" width="24" height="24"><use href="icons.svg#ic-tabler-device-mobile-outline"></use></svg>
+        </span>
+        <div>
+          <div class="rank-title">Android 工具</div>
+          <div class="rank-sub">ANDROID · 直链可下</div>
+        </div>
+        <a class="text-btn" href="discover.html">全部 12</a>
+      </div>
+      <div class="list">
+        <c-repo-row rank="01" icon="device-mobile-outline" owner="termux" name="termux-app" desc="终端模拟器与 Linux 环境，带包管理。" stars="41.9k" lang="Java" version="v0.118.1" platform="Android" href="detail.html"></c-repo-row>
+        <c-repo-row rank="02" icon="device-mobile-outline" owner="2dust" name="v2rayNG" desc="Android 客户端，基于 Xray 内核，支持 VMess / VLESS / Trojan。" stars="41.2k" lang="Kotlin" version="v2.1.4" platform="Android" href="detail.html"></c-repo-row>
+        <c-repo-row rank="03" icon="shield-check-outline" owner="M66B" name="FairEmail" desc="注重隐私的开放源代码邮件客户端。" stars="2.4k" lang="Java" version="1.2268" platform="Android" href="detail.html"></c-repo-row>
+      </div>
+      <div class="rank-foot">
+        <span>仅显示含 APK 资产的 Release</span>
+        <span>Android</span>
+      </div>
+    </section>
+
+    <section class="card rank-card" aria-label="KMP & Compose">
+      <div class="rank-card-head">
+        <span class="rank-glyph rank-glyph--ink" aria-hidden="true">
+          <svg class="icon" width="24" height="24"><use href="icons.svg#ic-tabler-code-outline"></use></svg>
+        </span>
+        <div>
+          <div class="rank-title">KMP &amp; Compose</div>
+          <div class="rank-sub">KOTLIN · 跨平台</div>
+        </div>
+        <a class="text-btn" href="discover.html">全部 16</a>
+      </div>
+      <div class="list">
+        <c-repo-row rank="01" icon="device-desktop-outline" owner="JetBrains" name="compose-multiplatform" desc="用 Kotlin 构建跨平台 UI 的声明式框架。" stars="16.8k" lang="Kotlin" version="v1.10.0" platform="全平台" href="detail.html"></c-repo-row>
+        <c-repo-row rank="02" icon="refresh-outline" owner="Kotlin" name="kotlinx.coroutines" desc="Kotlin 协程：异步与并发的官方支持库。" stars="13.4k" lang="Kotlin" version="v1.10.1" platform="JVM · Gradle" href="detail.html"></c-repo-row>
+        <c-repo-row rank="03" icon="package-outline" owner="Kotlin" name="kotlinx.serialization" desc="编译期安全的 Kotlin 序列化。" stars="5.8k" lang="Kotlin" version="v1.7.3" platform="JVM · Gradle" href="detail.html"></c-repo-row>
+      </div>
+      <div class="rank-foot">
+        <span>包含 Gradle 发布页的仓库</span>
+        <span>KMP</span>
+      </div>
+    </section>
+
+    <section class="card rank-card" aria-label="中文项目">
+      <div class="rank-card-head">
+        <span class="rank-glyph" aria-hidden="true">
+          <svg class="icon" width="24" height="24"><use href="icons.svg#ic-tabler-world-outline"></use></svg>
+        </span>
+        <div>
+          <div class="rank-title">中文项目</div>
+          <div class="rank-sub">中文 README · 国内可达</div>
+        </div>
+        <a class="text-btn" href="discover.html">全部 18</a>
+      </div>
+      <div class="list">
+        <c-repo-row rank="01" icon="server-outline" owner="XTLS" name="Xray-core" desc="Xray 内核，支持 XTLS / Reality / Vision 等传输协议。" stars="32.1k" lang="Go" version="v25.10.15" platform="全平台" href="detail.html"></c-repo-row>
+        <c-repo-row rank="02" icon="device-desktop-outline" owner="2dust" name="v2rayN" desc="Xray / sing-box 图形客户端，支持 Windows、Linux、macOS 与 Android。" stars="82.4k" lang="C#" version="v7.12.0" platform="Windows · 多平台" href="detail.html"></c-repo-row>
+        <c-repo-row rank="03" icon="book-outline" owner="ruanyf" name="weekly" desc="科技爱好者周刊，每周五发布。" stars="36.9k" lang="Markdown" version="—" platform="文档" href="detail.html"></c-repo-row>
+      </div>
+      <div class="rank-foot">
+        <span>中文 README 占比 &gt; 50%</span>
+        <span>中文</span>
+      </div>
+    </section>
+  </main>
+
+  <c-app-nav active="discover" dlBadge="2"></c-app-nav>
+</div>
+</body>
+</html>

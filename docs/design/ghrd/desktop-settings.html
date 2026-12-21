@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-state="default">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>设置 · GH Release Downloader</title>
+  <meta name="dsh-design" content="desktop 1280x800">
+  <meta name="dsh-states" content="default:设置">
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="desktop.css">
+</head>
+<body>
+<div class="dsk-screen">
+  <c-dsk-titlebar crumb="设置 / 下载与镜像"></c-dsk-titlebar>
+
+  <div class="dsk-body">
+    <c-dsk-sidebar active="settings"></c-dsk-sidebar>
+
+    <main class="dsk-main">
+      <div class="dsk-settings">
+        <aside class="dsk-set-nav" aria-label="设置分区">
+          <div class="dsk-set-head">
+            <h1>设置</h1>
+            <p>7 个分区 · 变更即时保存</p>
+          </div>
+          <div class="dsk-set-acct">
+            <span class="av" aria-hidden="true">W</span>
+            <div>
+              <strong>wupen</strong>
+              <span>GitHub Token · Gitee 未设置</span>
+            </div>
+            <span class="ok">已授权</span>
+          </div>
+          <div class="dsk-set-list">
+            <a class="dsk-set-item" href="desktop-settings.html">
+              <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-key-outline"></use></svg>
+              账户与令牌
+              <svg class="icon chev" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-right-outline"></use></svg>
+            </a>
+            <a class="dsk-set-item is-on" href="desktop-settings.html">
+              <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-download-outline"></use></svg>
+              下载与镜像
+              <svg class="icon chev" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-right-outline"></use></svg>
+            </a>
+            <a class="dsk-set-item" href="desktop-settings.html">
+              <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-palette-outline"></use></svg>
+              主题与显示
+              <svg class="icon chev" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-right-outline"></use></svg>
+            </a>
+            <a class="dsk-set-item" href="desktop-downloads.html?state=subs">
+              <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-bell-outline"></use></svg>
+              订阅与更新
+              <svg class="icon chev" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-right-outline"></use></svg>
+            </a>
+            <a class="dsk-set-item" href="desktop-settings.html">
+              <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-cloud-outline"></use></svg>
+              备份与同步
+              <svg class="icon chev" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-right-outline"></use></svg>
+            </a>
+            <a class="dsk-set-item" href="logs.html">
+              <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-terminal-outline"></use></svg>
+              日志与诊断
+              <svg class="icon chev" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-right-outline"></use></svg>
+            </a>
+            <a class="dsk-set-item" href="desktop-settings.html">
+              <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-package-outline"></use></svg>
+              关于
+              <svg class="icon chev" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-right-outline"></use></svg>
+            </a>
+          </div>
+          <div class="dsk-set-foot">
+            <span>版本 v2.4.4 (32)</span>
+            <button type="button">检查更新</button>
+          </div>
+        </aside>
+
+        <section class="dsk-set-main" aria-label="下载与镜像设置">
+          <div class="dsk-set-top">
+            <div>
+              <h2>下载与镜像</h2>
+              <p>线路池、并发连接与校验策略 · 设置项变更即时保存</p>
+            </div>
+            <span class="dsk-saved">
+              <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-circle-check-outline"></use></svg>
+              已保存 · 10:41
+            </span>
+          </div>
+
+          <div class="dsk-set-scroll">
+            <section class="dsk-card">
+              <div class="dsk-card-head">
+                <div class="dsk-card-title">
+                  <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-device-desktop-outline"></use></svg>
+                  默认下载
+                </div>
+                <span class="dsk-card-sub">仅影响新任务</span>
+              </div>
+              <div class="dsk-card-body">
+                <div class="dsk-row-between">
+                  <div>
+                    <div class="dsk-label">默认平台</div>
+                    <div class="dsk-note-line">资产列表优先展示该平台的构建</div>
+                  </div>
+                  <span class="dsk-segment">
+                    <span class="is-on">全部平台</span>
+                    <span>Windows</span>
+                    <span>macOS</span>
+                    <span>Linux</span>
+                    <span>Android</span>
+                  </span>
+                </div>
+                <div class="dsk-field">
+                  <span class="dsk-field-label">资产类型</span>
+                  <div class="dsk-checks">
+                    <label class="dsk-check-pill is-on"><input type="checkbox" checked>含预发布</label>
+                    <label class="dsk-check-pill is-on"><input type="checkbox" checked>源码包</label>
+                    <label class="dsk-check-pill"><input type="checkbox">校验文件</label>
+                  </div>
+                  <p class="dsk-note-line">开启「含预发布」后，Release 列表会展示 draft / pre-release 版本；校验文件默认随主资产自动读取。</p>
+                </div>
+                <div class="dsk-field">
+                  <span class="dsk-field-label">下载目录</span>
+                  <div class="dsk-pathbox">
+                    <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-folder-outline"></use></svg>
+                    <code>D:\Downloads\GHReleaseDownloader\</code>
+                    <button class="btn btn--sm" type="button">选择目录</button>
+                  </div>
+                  <p class="dsk-note-line">默认隔离在 GHReleaseDownloader 子目录，保留仓库与版本层级。</p>
+                </div>
+              </div>
+            </section>
+
+            <section class="dsk-card">
+              <div class="dsk-card-head">
+                <div class="dsk-card-title">
+                  <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-server-outline"></use></svg>
+                  并发与连接
+                </div>
+                <span class="dsk-card-sub">断点续传已开启</span>
+              </div>
+              <div class="dsk-card-body">
+                <div class="dsk-row-between">
+                  <div>
+                    <div class="dsk-label">同时下载任务数</div>
+                    <div class="dsk-note-line">队列中最多并行 4 个任务，其余排队等待</div>
+                  </div>
+                  <span class="dsk-stepper">
+                    <button type="button" aria-label="减少并发">−</button>
+                    <output>4</output>
+                    <button type="button" aria-label="增加并发">+</button>
+                  </span>
+                </div>
+                <div class="dsk-row-between">
+                  <div>
+                    <div class="dsk-label">单任务分段连接数</div>
+                    <div class="dsk-note-line">每段独立续传 · 过高可能触发上游限流</div>
+                  </div>
+                  <span class="dsk-stepper">
+                    <button type="button" aria-label="减少分段">−</button>
+                    <output>8</output>
+                    <button type="button" aria-label="增加分段">+</button>
+                  </span>
+                </div>
+                <div class="dsk-row-between" style="border-top: 1px solid var(--color-line-subtle); padding-top: 10px;">
+                  <div>
+                    <div class="dsk-label">仅 Wi-Fi 下载</div>
+                    <div class="dsk-note-line">流量环境下任务自动暂停，恢复 Wi-Fi 后继续</div>
+                  </div>
+                  <button class="switch is-on" type="button" role="switch" aria-checked="true" aria-label="仅 Wi-Fi 下载"></button>
+                </div>
+                <div class="dsk-row-between">
+                  <div>
+                    <div class="dsk-label">下载完成通知</div>
+                    <div class="dsk-note-line">完成后在系统通知区提示，可一键打开文件</div>
+                  </div>
+                  <button class="switch" type="button" role="switch" aria-checked="false" aria-label="下载完成通知"></button>
+                </div>
+              </div>
+            </section>
+
+            <section class="dsk-card">
+              <div class="dsk-card-head">
+                <div class="dsk-card-title">
+                  <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-cloud-outline"></use></svg>
+                  线路池与镜像
+                </div>
+                <button class="btn btn--sm" type="button">
+                  <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-refresh-outline"></use></svg>
+                  实测测速
+                </button>
+              </div>
+              <div class="dsk-card-body">
+                <p class="dsk-note-line" style="margin-top: -2px;">按真实 Release 资产 URL 测速；自动选路顺序为 首选 → 其余候选 → 直连，失败任务最多尝试 4 条候选线路。</p>
+                <div class="dsk-mirrors">
+                  <div class="dsk-mrow is-fixed">
+                    <span class="dsk-mrank">01</span>
+                    <div class="dsk-mname">
+                      <strong>GH-Proxy <span class="dsk-tagline" style="color: var(--color-primary);">首选</span></strong>
+                      <span>gh-proxy.com · release URL 代理</span>
+                    </div>
+                    <span class="dsk-mbar"><b style="width: 96%;"></b></span>
+                    <span class="dsk-mlat">128 ms<small>P50 164 ms</small></span>
+                    <button class="btn btn--sm btn--ghost" type="button">取消固定</button>
+                  </div>
+                  <div class="dsk-mrow">
+                    <span class="dsk-mrank">02</span>
+                    <div class="dsk-mname">
+                      <strong>ghproxy.net</strong>
+                      <span>ghproxy.net · release URL 代理</span>
+                    </div>
+                    <span class="dsk-mbar"><b style="width: 64%;"></b></span>
+                    <span class="dsk-mlat">210 ms<small>P50 240 ms</small></span>
+                    <button class="btn btn--sm btn--ghost" type="button">固定</button>
+                  </div>
+                  <div class="dsk-mrow">
+                    <span class="dsk-mrank">03</span>
+                    <div class="dsk-mname">
+                      <strong>GitMirror</strong>
+                      <span>mirror.ghproxy.com · release URL 代理</span>
+                    </div>
+                    <span class="dsk-mbar"><b style="width: 28%; background: var(--color-warning);"></b></span>
+                    <span class="dsk-mlat" style="color: var(--color-warning);">356 ms<small>超时较多</small></span>
+                    <button class="btn btn--sm btn--ghost" type="button">固定</button>
+                  </div>
+                  <div class="dsk-mrow">
+                    <span class="dsk-mrank">04</span>
+                    <div class="dsk-mname">
+                      <strong>GitHub 直连</strong>
+                      <span>github.com · 直连回退线路</span>
+                    </div>
+                    <span class="dsk-mbar"><b style="width: 52%;"></b></span>
+                    <span class="dsk-mlat">480 ms<small>直连回退</small></span>
+                    <button class="btn btn--sm btn--ghost" type="button">固定</button>
+                  </div>
+                </div>
+                <div class="dsk-row2">
+                  <div class="dsk-field">
+                    <label class="dsk-field-label" for="dsk-mirror-source">线路源地址（可选）</label>
+                    <input class="dsk-input mono" id="dsk-mirror-source" type="url" value="https://gh-proxy.com/mirrors.json">
+                  </div>
+                  <div class="dsk-field">
+                    <span class="dsk-field-label">固定线路</span>
+                    <span class="dsk-segment">
+                      <span class="is-on">自动选路</span>
+                      <span>GH-Proxy</span>
+                      <span>ghproxy.net</span>
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <section class="dsk-card">
+              <div class="dsk-card-head">
+                <div class="dsk-card-title">
+                  <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-shield-check-outline"></use></svg>
+                  校验与安装
+                </div>
+                <span class="dsk-card-sub">SHA-256 · 失败不删除</span>
+              </div>
+              <div class="dsk-card-body">
+                <div class="dsk-row-between">
+                  <div>
+                    <div class="dsk-label">下载完成后自动校验</div>
+                    <div class="dsk-note-line">优先读取资产 digest，其次同 Release 的 .sha256 / checksum 资产</div>
+                  </div>
+                  <button class="switch is-on" type="button" role="switch" aria-checked="true" aria-label="自动校验"></button>
+                </div>
+                <div class="dsk-row-between">
+                  <div>
+                    <div class="dsk-label">Android APK 自动安装</div>
+                    <div class="dsk-note-line">仅在 SHA-256 校验通过后拉起系统安装器</div>
+                  </div>
+                  <button class="switch" type="button" role="switch" aria-checked="false" aria-label="自动安装 APK"></button>
+                </div>
+                <p class="dsk-note-line">找不到可信摘要时标记为「无校验源」并可照常使用文件；计算值与摘要不符时标红并保留文件，不自动删除。</p>
+              </div>
+            </section>
+          </div>
+
+          <div class="dsk-foot-actions">
+            <span>设置即时保存 · 最近保存 10:41 · 线路池 2026-12 实测</span>
+            <div class="acts">
+              <button class="btn btn--ghost" type="button">恢复默认</button>
+              <a class="btn btn--primary" href="desktop-home.html">
+                <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-check-outline"></use></svg>
+                完成
+              </a>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <c-dsk-statusbar left="设置 / 下载与镜像 · 已保存" right="v2.4.4 (32)"></c-dsk-statusbar>
+</div>
+</body>
+</html>

@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-state="default">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>日志与诊断 · GH Release Downloader</title>
+  <meta name="dsh-design" content="app 390x844">
+  <meta name="dsh-states" content="default:运行日志, clear:清空确认">
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="screen">
+  <c-app-statusbar></c-app-statusbar>
+  <div class="detail-bar">
+    <a class="icon-btn" href="settings.html" aria-label="返回设置">
+      <svg class="icon" width="24" height="24" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-left-outline"></use></svg>
+    </a>
+    <div class="detail-title">
+      <h1>日志与诊断</h1>
+      <div class="eyebrow">LOGGER · 600 条环形缓冲</div>
+    </div>
+    <a class="icon-btn" href="settings-download.html" aria-label="下载与镜像设置">
+      <svg class="icon" width="24" height="24" aria-hidden="true"><use href="icons.svg#ic-tabler-server-outline"></use></svg>
+    </a>
+  </div>
+
+  <main class="content">
+    <div class="log-summary" aria-label="日志统计">
+      <div class="log-stat">
+        <strong>12</strong>
+        <span>当前条数</span>
+      </div>
+      <div class="log-stat log-stat--warn">
+        <strong>2</strong>
+        <span>警告</span>
+      </div>
+      <div class="log-stat log-stat--err">
+        <strong>1</strong>
+        <span>错误</span>
+      </div>
+    </div>
+
+    <div class="chips chips--scroll" role="tablist" aria-label="日志级别筛选">
+      <button class="chip chip--sm is-on" type="button" role="tab" aria-selected="true">全部 12</button>
+      <button class="chip chip--sm" type="button" role="tab" aria-selected="false">错误 1</button>
+      <button class="chip chip--sm" type="button" role="tab" aria-selected="false">警告 2</button>
+      <button class="chip chip--sm" type="button" role="tab" aria-selected="false">信息 9</button>
+    </div>
+
+    <section class="card" aria-label="日志列表">
+      <div class="log-list">
+        <div class="log-line">
+          <span class="log-time">10:42:11</span>
+          <span class="log-lv log-lv--i">INFO</span>
+          <span class="log-msg">[DownloadManager] 开始下载 v2rayN-windows-64.zip
+            <span class="sub">任务 dl-7f3a2c · 85.4 MB · 目录 Download/GHReleaseDownloader/2dust/</span>
+          </span>
+        </div>
+        <div class="log-line">
+          <span class="log-time">10:42:11</span>
+          <span class="log-lv log-lv--i">INFO</span>
+          <span class="log-msg">[MirrorPool] GH-Proxy 测速 128 ms，选用为首选线路
+            <span class="sub">gh-proxy.com · release URL 代理 · P50 164 ms</span>
+          </span>
+        </div>
+        <div class="log-line">
+          <span class="log-time">10:42:12</span>
+          <span class="log-lv log-lv--i">INFO</span>
+          <span class="log-msg">[Http] Range 请求成功，8 段续传连接已建立
+            <span class="sub">206 Partial Content · Accept-Ranges: bytes</span>
+          </span>
+        </div>
+        <div class="log-line">
+          <span class="log-time">10:42:14</span>
+          <span class="log-lv log-lv--i">INFO</span>
+          <span class="log-msg">[DownloadManager] 解析完成，识别到 4 个可下载段
+            <span class="sub">Content-Disposition 文件名 v2rayN-windows-64.zip</span>
+          </span>
+        </div>
+        <div class="log-line">
+          <span class="log-time">10:42:16</span>
+          <span class="log-lv log-lv--w">WARN</span>
+          <span class="log-msg">[GitMirror] 线路响应超时，跳过当前候选
+            <span class="sub">356 ms 内无首字节 · 尝试其余候选 → GitHub 直连</span>
+          </span>
+        </div>
+        <div class="log-line">
+          <span class="log-time">10:42:18</span>
+          <span class="log-lv log-lv--i">INFO</span>
+          <span class="log-msg">[Verify] 资产 digest 命中，进入 SHA-256 校验
+            <span class="sub">长度为 64 位十六进制，与 Release 资产摘要比对</span>
+          </span>
+        </div>
+        <div class="log-line">
+          <span class="log-time">10:42:23</span>
+          <span class="log-lv log-lv--i">INFO</span>
+          <span class="log-msg">[DownloadManager] v2rayN 下载完成 85.4 MB · 12.4 s
+            <span class="sub">SHA-256 校验通过 · 已写入 MediaScanner</span>
+          </span>
+        </div>
+        <div class="log-line">
+          <span class="log-time">10:43:02</span>
+          <span class="log-lv log-lv--w">WARN</span>
+          <span class="log-msg">[Verify] 未找到可用校验源，标记为无校验源
+            <span class="sub">asset digest 为空且 Release 未附带 .sha256 资产</span>
+          </span>
+        </div>
+        <div class="log-line">
+          <span class="log-time">10:43:05</span>
+          <span class="log-lv log-lv--e">ERROR</span>
+          <span class="log-msg">[Http] GitMirror 连接被重置：StreamReset(INTERNAL_ERROR)
+            <span class="sub">任务 dl-9c41 · 自动切换下一条候选线路 · 重试 1/4</span>
+          </span>
+        </div>
+        <div class="log-line">
+          <span class="log-time">10:43:07</span>
+          <span class="log-lv log-lv--i">INFO</span>
+          <span class="log-msg">[MirrorPool] 切换至 ghproxy.net，续传从 42% 继续
+            <span class="sub">Range: bytes=35885056- · 210 ms</span>
+          </span>
+        </div>
+      </div>
+    </section>
+
+    <div class="log-actions">
+      <button class="btn btn--sm" type="button">
+        <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-download-outline"></use></svg>
+        导出日志
+      </button>
+      <a class="btn btn--sm" href="logs.html?state=clear">
+        <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-trash-outline"></use></svg>
+        清空日志
+      </a>
+    </div>
+
+    <p class="section-meta" style="text-align: center; padding: 0 6px 10px;">
+      日志最多保留 600 条，自动脱敏令牌与账户信息；导出文件为 .log 文本
+    </p>
+  </main>
+
+  <div class="dialog-layer">
+    <a class="dialog-scrim" href="logs.html" aria-label="取消清空日志"></a>
+    <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="clear-log-title">
+      <span class="dialog-icon" aria-hidden="true">
+        <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-trash-outline"></use></svg>
+      </span>
+      <h2 id="clear-log-title">清空全部日志？</h2>
+      <p>将移除当前设备上的 12 条日志记录（含 1 条错误），此操作不可撤销。已导出的日志文件不受影响。</p>
+      <div class="dialog-actions">
+        <a class="btn btn--ghost" href="logs.html">保留日志</a>
+        <a class="btn btn--danger" href="logs.html">清空</a>
+      </div>
+    </section>
+  </div>
+</div>
+</body>
+</html>

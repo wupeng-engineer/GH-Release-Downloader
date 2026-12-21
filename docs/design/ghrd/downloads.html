@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-state="default">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>下载 · GH Release Downloader</title>
+  <meta name="dsh-design" content="app 390x844">
+  <meta name="dsh-states" content="default:任务列表, subs:订阅菜单, batch:批量扫描">
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="screen">
+  <c-app-statusbar></c-app-statusbar>
+  <c-app-topbar title="下载" eyebrow="TRANSFER · TASKS">
+    <a class="sub-btn" href="downloads.html?state=subs" aria-label="打开订阅菜单">
+      <svg class="icon" width="24" height="24" aria-hidden="true"><use href="icons.svg#ic-tabler-bell-outline"></use></svg>
+      订阅 2 <span class="new">1 新</span>
+    </a>
+    <a class="icon-btn" href="downloads.html?state=batch" aria-label="批量扫描">
+      <svg class="icon" width="24" height="24" aria-hidden="true"><use href="icons.svg#ic-tabler-plus-outline"></use></svg>
+    </a>
+  </c-app-topbar>
+
+  <main class="content">
+    <div class="tally" aria-label="下载概览">
+      <div class="tally-item tally-item--hot">
+        <div class="tally-num">2</div>
+        <div class="tally-label">进行中</div>
+      </div>
+      <div class="tally-item">
+        <div class="tally-num">12</div>
+        <div class="tally-label">已完成</div>
+      </div>
+      <div class="tally-item">
+        <div class="tally-num">1.8G</div>
+        <div class="tally-label">本周流量</div>
+      </div>
+    </div>
+
+    <div class="section-head">
+      <div>
+        <div class="section-title">下载任务</div>
+        <div class="section-meta">2 进行中 · 1 已完成 · 1 失败</div>
+      </div>
+      <a class="section-meta" href="logs.html" style="color: var(--color-primary); font-weight: 600;">运行日志</a>
+    </div>
+
+    <article class="manifest" aria-label="下载任务 2dust/v2rayN">
+      <div class="manifest-top">
+        <span class="manifest-glyph" aria-hidden="true">
+          <svg class="icon" width="24" height="24"><use href="icons.svg#ic-tabler-file-outline"></use></svg>
+        </span>
+        <div class="manifest-id">
+          <div class="manifest-repo">2dust / v2rayN <span class="rr-ver">v7.12.0</span></div>
+          <div class="manifest-file">v2rayN-windows-64.zip</div>
+        </div>
+        <span class="status-pill st--run"><i></i>下载中</span>
+      </div>
+      <div class="perf"></div>
+      <div class="manifest-body">
+        <div class="progress-row">
+          <div class="progress-size">61.5 MB <em>/ 85.4 MB</em></div>
+          <div class="progress-speed">3.2 MB/s</div>
+        </div>
+        <div class="progress-track"><div class="progress-fill" style="width: 72%;"></div></div>
+        <div class="progress-meta">
+          <span>线路 GH-Proxy · 断点已保留</span>
+          <span class="mono">剩余约 8 s</span>
+        </div>
+        <div class="routeline">
+          <span class="route-node route-node--live"><svg class="icon" width="24" height="24" aria-hidden="true"><use href="icons.svg#ic-tabler-cloud-outline"></use></svg><strong>GH-Proxy</strong> 128 ms</span>
+          <span class="route-line"></span>
+          <span class="route-node"><svg class="icon" width="24" height="24" aria-hidden="true"><use href="icons.svg#ic-tabler-folder-open-outline"></use></svg>Downloads/GHReleaseDownloader</span>
+        </div>
+        <div class="verify-line">
+          <div class="verify-text">
+            <span class="verify-label verify-label--none">
+              <svg class="icon" width="24" height="24" aria-hidden="true"><use href="icons.svg#ic-tabler-shield-outline"></use></svg>
+              待下载完成后校验
+            </span>
+            <span class="verify-hash">SHA-256 · 优先读取资产 digest</span>
+          </div>
+          <div class="seal seal--none" aria-hidden="true"><strong>待</strong><span>PENDING</span></div>
+        </div>
+        <div class="task-actions">
+          <button class="btn btn--soft" type="button">
+            <svg class="icon" width="24" height="24" aria-hidden="true"><use href="icons.svg#ic-tabler-player-pause-outline"></use></svg>
+            暂停
+          </button>
+          <button class="btn btn--ghost" type="button">取消</button>
+          <button class="btn btn--icon btn--ghost" type="button" aria-label="更多操作">
+            <svg class="icon" width="24" height="24" aria-hidden="true"><use href="icons.svg#ic-tabler-list-check-outline"></use></svg>
+          </button>
+        </div>
+      </div>
+    </article>
+
+    <article class="manifest" aria-label="下载任务 termux/termux-app">
+      <div class="manifest-top">
+        <span class="manifest-glyph" aria-hidden="true">
+          <svg class="icon" width="24" height="24"><use href="icons.svg#ic-tabler-device-mobile-outline"></use></svg>
+        </span>
+        <div class="manifest-id">
+          <div class="manifest-repo">termux / termux-app <span class="rr-ver">v0.118.1</span></div>
+          <div class="manifest-file">termux-app_v0.118.1.apk</div>
+        </div>
+        <span class="status-pill st--verify"><i></i>校验中</span>
+      </div>
+      <div class="perf"></div>
+      <div class="manifest-body">
+        <div class="progress-row">
+          <div class="progress-size">28.4 MB <em>/ 28.4 MB</em></div>
+          <div class="progress-speed">已完成</div>
+        </div>
+        <div class="progress-track"><div class="progress-fill progress-fill--verify" style="width: 100%;"></div></div>
+        <div class="verify-line">
+          <div class="verify-text">
+            <span class="verify-label verify-label--pend">
+              <svg class="icon" width="24" height="24" aria-hidden="true"><use href="icons.svg#ic-tabler-shield-outline"></use></svg>
+              正在计算 SHA-256
+            </span>
+            <span class="verify-hash">9f2c…a41d · 来源 资产 digest</span>
+          </div>
+          <div class="seal seal--pend" aria-hidden="true"><strong>验</strong><span>CHECKING</span></div>
+        </div>
+      </div>
+    </article>
+
+    <article class="manifest" aria-label="下载任务 microsoft/PowerToys">
+      <div class="manifest-top">
+        <span class="manifest-glyph" aria-hidden="true">
+          <svg class="icon" width="24" height="24"><use href="icons.svg#ic-tabler-device-desktop-outline"></use></svg>
+        </span>
+        <div class="manifest-id">
+          <div class="manifest-repo">microsoft / PowerToys <span class="rr-ver">v0.90.0</span></div>
+          <div class="manifest-file">PowerToysUserSetup-0.90.0-x64.exe</div>
+        </div>
+        <span class="status-pill st--done"><i></i>已完成</span>
+      </div>
+      <div class="perf"></div>
+      <div class="manifest-body">
+        <div class="progress-track"><div class="progress-fill progress-fill--done" style="width: 100%;"></div></div>
+        <div class="verify-line">
+          <div class="verify-text">
+            <span class="verify-label verify-label--pass">
+              <svg class="icon" width="24" height="24" aria-hidden="true"><use href="icons.svg#ic-tabler-circle-check-outline"></use></svg>
+              校验通过 · SHA-256 一致
+            </span>
+            <span class="verify-hash">4c81…9de0 · 来自同 Release 的 .sha256</span>
+          </div>
+          <div class="seal seal--pass" aria-hidden="true"><strong>通过</strong><span>SHA-256</span></div>
+        </div>
+        <div class="task-actions">
+          <button class="btn btn--primary" type="button">
+            <svg class="icon" width="24" height="24" aria-hidden="true"><use href="icons.svg#ic-tabler-folder-open-outline"></use></svg>
+            打开文件
+          </button>
+          <button class="btn btn--icon" type="button" aria-label="复制下载链接">
+            <svg class="icon" width="24" height="24" aria-hidden="true"><use href="icons.svg#ic-tabler-link-outline"></use></svg>
+          </button>
+          <button class="btn btn--icon btn--danger" type="button" aria-label="删除任务">
+            <svg class="icon" width="24" height="24" aria-hidden="true"><use href="icons.svg#ic-tabler-trash-outline"></use></svg>
+          </button>
+        </div>
+      </div>
+    </article>
+
+    <article class="manifest" aria-label="下载任务 XTLS/Xray-core">
+      <div class="manifest-top">
+        <span class="manifest-glyph" aria-hidden="true">
+          <svg class="icon" width="24" height="24"><use href="icons.svg#ic-tabler-server-outline"></use></svg>
+        </span>
+        <div class="manifest-id">
+          <div class="manifest-repo">XTLS / Xray-core <span class="rr-ver">v25.10.15</span></div>
+          <div class="manifest-file">Xray-windows-64.zip</div>
+        </div>
+        <span class="status-pill st--fail"><i></i>失败</span>
+      </div>
+      <div class="perf"></div>
+      <div class="manifest-body">
+        <div class="progress-track"><div class="progress-fill progress-fill--fail" style="width: 34%;"></div></div>
+        <div class="progress-meta">
+          <span>33.8 MB / 99.2 MB · 断点已保留</span>
+          <span class="mono">候选线路 4 条</span>
+        </div>
+        <div class="task-error">
+          <svg class="icon" width="24" height="24" aria-hidden="true"><use href="icons.svg#ic-tabler-alert-triangle-outline"></use></svg>
+          <div>
+            <strong>GitMirror 线路连接被重置</strong>
+            <span>HTTP/2 StreamReset(INTERNAL_ERROR) · 可换源继续，断点不会丢失</span>
+          </div>
+        </div>
+        <div class="verify-line">
+          <div class="verify-text">
+            <span class="verify-label verify-label--none">
+              <svg class="icon" width="24" height="24" aria-hidden="true"><use href="icons.svg#ic-tabler-shield-outline"></use></svg>
+              未校验
+            </span>
+            <span class="verify-hash">SHA-256 · 无 digest</span>
+          </div>
+          <div class="seal seal--fail" aria-hidden="true"><strong>失败</strong><span>FAILED</span></div>
+        </div>
+        <div class="task-actions">
+          <button class="btn btn--primary" type="button">
+            <svg class="icon" width="24" height="24" aria-hidden="true"><use href="icons.svg#ic-tabler-refresh-outline"></use></svg>
+            重试
+          </button>
+          <button class="btn btn--soft" type="button">
+            <svg class="icon" width="24" height="24" aria-hidden="true"><use href="icons.svg#ic-tabler-cloud-outline"></use></svg>
+            换源
+          </button>
+          <button class="btn btn--icon btn--danger" type="button" aria-label="删除任务">
+            <svg class="icon" width="24" height="24" aria-hidden="true"><use href="icons.svg#ic-tabler-trash-outline"></use></svg>
+          </button>
+        </div>
+      </div>
+    </article>
+  </main>
+
+  <c-app-nav active="downloads" dlBadge="2"></c-app-nav>
+
+  <!-- 订阅二级菜单 -->
+  <div class="sheet-layer sheet-layer--subs" aria-label="订阅">
+    <a class="sheet-scrim" href="downloads.html" aria-label="关闭订阅菜单"></a>
+    <section class="sheet">
+      <span class="sheet-grip" aria-hidden="true"></span>
+      <div class="sheet-head">
+        <div>
+          <div class="sheet-title">订阅</div>
+          <div class="sheet-sub">2 条跟踪 · 1 条有新版本 · 手动检查</div>
+        </div>
+        <a class="icon-btn" href="downloads.html" aria-label="关闭订阅菜单">
+          <svg class="icon" width="24" height="24" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-down-outline"></use></svg>
+        </a>
+      </div>
+      <div class="sheet-scroll">
+        <div class="sub-item">
+          <div class="sub-item-top">
+            <span class="rr-icon" style="width: 34px; height: 34px; border-radius: 9px;" aria-hidden="true">
+              <svg class="icon" width="24" height="24"><use href="icons.svg#ic-tabler-device-desktop-outline"></use></svg>
+            </span>
+            <div style="flex: 1; min-width: 0;">
+              <div class="sub-item-name">JetBrains / compose-multiplatform</div>
+              <div class="sub-item-track">已跟踪 v1.9.2</div>
+            </div>
+            <span class="sub-update">新 v1.10.0</span>
+          </div>
+          <div class="sub-item-actions">
+            <a class="btn btn--sm btn--primary" href="downloads.html?state=batch">快捷下载</a>
+            <button class="btn btn--sm btn--ghost" type="button">忽略此版本</button>
+            <button class="btn btn--sm btn--danger" type="button">移除</button>
+          </div>
+        </div>
+        <div class="sub-item">
+          <div class="sub-item-top">
+            <span class="rr-icon" style="width: 34px; height: 34px; border-radius: 9px;" aria-hidden="true">
+              <svg class="icon" width="24" height="24"><use href="icons.svg#ic-tabler-package-outline"></use></svg>
+            </span>
+            <div style="flex: 1; min-width: 0;">
+              <div class="sub-item-name">2dust / v2rayN</div>
+              <div class="sub-item-track">已跟踪 v7.12.0 · 已是最新</div>
+            </div>
+            <span class="status-pill st--done">已同步</span>
+          </div>
+          <div class="sub-item-actions">
+            <a class="btn btn--sm" href="detail.html?state=releases">查看 Release</a>
+            <button class="btn btn--sm btn--ghost" type="button">移除</button>
+          </div>
+        </div>
+      </div>
+      <div class="sheet-foot">
+        <a class="btn btn--primary" href="detail.html" style="flex: 1;">去详情页添加订阅</a>
+      </div>
+    </section>
+  </div>
+
+  <!-- 批量扫描 -->
+  <div class="sheet-layer sheet-layer--batch" aria-label="批量扫描">
+    <a class="sheet-scrim" href="downloads.html" aria-label="关闭批量扫描"></a>
+    <section class="sheet">
+      <span class="sheet-grip" aria-hidden="true"></span>
+      <div class="sheet-head">
+        <div>
+          <div class="sheet-title">批量扫描</div>
+          <div class="sheet-sub">多仓库 Release 资产 · 勾选后统一下载</div>
+        </div>
+        <a class="icon-btn" href="downloads.html" aria-label="关闭批量扫描">
+          <svg class="icon" width="24" height="24" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-down-outline"></use></svg>
+        </a>
+      </div>
+      <div class="sheet-scroll">
+        <div class="field">
+          <label class="field-label" for="batch-repos">仓库列表（每行一个 owner/repo）</label>
+          <textarea class="textarea input mono" id="batch-repos">2dust/v2rayN
+termux/termux-app
+microsoft/PowerToys</textarea>
+        </div>
+        <div class="chips" aria-label="批量扫描选项">
+          <button class="chip" type="button">含预发布</button>
+          <button class="chip is-on" type="button">全部平台</button>
+          <button class="chip" type="button">Windows</button>
+          <button class="chip" type="button">macOS</button>
+          <button class="chip" type="button">Linux</button>
+          <button class="chip" type="button">Android</button>
+        </div>
+        <div class="scan-result">
+          <div class="scan-repo">
+            <svg class="icon" width="24" height="24" aria-hidden="true"><use href="icons.svg#ic-tabler-package-outline"></use></svg>
+            2dust / v2rayN
+            <span class="tag">v7.12.0 · 2 项</span>
+          </div>
+          <label class="scan-asset">
+            <input type="checkbox" checked>
+            <span class="check-box" aria-hidden="true"></span>
+            <span class="scan-asset-main">
+              <span class="scan-asset-name" style="display: block;">v2rayN-windows-64.zip</span>
+              <span class="scan-asset-sub"><span>Windows</span><span>85.4 MB</span></span>
+            </span>
+            <span class="scan-asset-size">SHA-256</span>
+          </label>
+          <label class="scan-asset">
+            <input type="checkbox" checked>
+            <span class="check-box" aria-hidden="true"></span>
+            <span class="scan-asset-main">
+              <span class="scan-asset-name" style="display: block;">v2rayN-android.apk</span>
+              <span class="scan-asset-sub"><span>Android</span><span>38.2 MB</span></span>
+            </span>
+            <span class="scan-asset-size">SHA-256</span>
+          </label>
+          <div class="scan-repo" style="border-top: 1px solid var(--color-line-subtle);">
+            <svg class="icon" width="24" height="24" aria-hidden="true"><use href="icons.svg#ic-tabler-package-outline"></use></svg>
+            termux / termux-app
+            <span class="tag">v0.118.1 · 1 项</span>
+          </div>
+          <label class="scan-asset">
+            <input type="checkbox">
+            <span class="check-box" aria-hidden="true"></span>
+            <span class="scan-asset-main">
+              <span class="scan-asset-name" style="display: block;">termux-app_v0.118.1.apk</span>
+              <span class="scan-asset-sub"><span>Android</span><span>28.4 MB</span></span>
+            </span>
+            <span class="scan-asset-size">SHA-256</span>
+          </label>
+        </div>
+      </div>
+      <div class="sheet-foot">
+        <div style="flex: 1;">
+          <div class="section-meta">已选 2 项 · 123.6 MB</div>
+        </div>
+        <button class="btn btn--primary" type="button">下载所选 2 项</button>
+      </div>
+    </section>
+  </div>
+</div>
+</body>
+</html>

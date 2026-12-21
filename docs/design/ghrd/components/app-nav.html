@@ -1,0 +1,20 @@
+<nav class="app-nav" data-active="{{active}}" aria-label="主导航">
+  <a href="home.html" data-nav="home" aria-label="首页">
+    <svg class="icon" width="24" height="24" aria-hidden="true"><use href="icons.svg#ic-tabler-home-outline"></use></svg>
+    <span>首页</span>
+  </a>
+  <a href="discover.html" data-nav="discover" aria-label="发现">
+    <svg class="icon" width="24" height="24" aria-hidden="true"><use href="icons.svg#ic-tabler-compass-outline"></use></svg>
+    <span>发现</span>
+  </a>
+  <a href="downloads.html" data-nav="downloads" aria-label="下载">
+    <svg class="icon" width="24" height="24" aria-hidden="true"><use href="icons.svg#ic-tabler-download-outline"></use></svg>
+    <span>下载</span>
+    <span class="nav-badge" data-if="dlBadge">{{dlBadge | }}</span>
+  </a>
+  <a href="settings.html" data-nav="settings" aria-label="设置">
+    <svg class="icon" width="24" height="24" aria-hidden="true"><use href="icons.svg#ic-tabler-settings-outline"></use></svg>
+    <span>设置</span>
+  </a>
+  <span class="home-bar" aria-hidden="true"></span>
+</nav>

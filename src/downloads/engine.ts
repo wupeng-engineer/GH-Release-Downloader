@@ -1,0 +1,905 @@
+import type { DownloadTask, Host, LogLevel, Mirror, MirrorId, Settings, TaskStatus } from '../lib/types';
+import { DEFAULT_MIRRORS, buildRouteOrder, mirrorById, rewriteUrl } from '../lib/mirror';
+import { percentOf, sanitizeFilename } from '../lib/format';
+import { deletePartial, loadPartial, savePartial, type PartialRecord, type PartialSegment } from '../lib/storage';
+import { parseChecksumFile, sha256OfBlob, verifyDigest } from '../lib/verify';
+import { getBridge, type ElectronDownloadEvent } from '../platform/bridge';
+
+export interface EngineEvents {
+  update(taskId: string, patch: Partial<DownloadTask>): void;
+  log(level: LogLevel, tag: string, message: string, sub?: string): void;
+  notify(title: string, body: string, taskId?: string): void;
+}
+
+interface SegmentState {
+  index: number;
+  start: number;
+  end: number;
+  received: number;
+  chunks: Blob[];
+  controller?: AbortController;
+  done: boolean;
+}
+
+interface RunState {
+  id: string;
+  segments: SegmentState[];
+  received: number;
+  total: number;
+  paused: boolean;
+  cancelled: boolean;
+  timer: number | null;
+  lastTickAt: number;
+  lastReceived: number;
+  smoothSpeed: number;
+  routeId?: MirrorId;
+  resolving?: (ok: boolean) => void;
+  rangeSupported?: boolean;
+}
+
+class RangeUnsupportedError extends Error {
+  constructor() {
+    super('RANGE_UNSUPPORTED');
+  }
+}
+
+export class DownloadEngine {
+  private runs = new Map<string, RunState>();
+  private queue: string[] = [];
+  private activeCount = 0;
+  private settings: Settings;
+  private events: EngineEvents;
+  private getTask: (id: string) => DownloadTask | undefined;
+  private unsubElectron: (() => void) | null = null;
+  private electronWaiters = new Map<string, (ev: ElectronDownloadEvent) => void>();
+  private wifiListenerBound = false;
+
+  constructor(events: EngineEvents, settings: Settings, getTask: (id: string) => DownloadTask | undefined) {
+    this.events = events;
+    this.settings = settings;
+    this.getTask = getTask;
+    const bridge = getBridge();
+    if (bridge.isElectron && bridge.onDownloadEvent) {
+      this.unsubElectron = bridge.onDownloadEvent((ev) => {
+        const waiter = this.electronWaiters.get(ev.taskId);
+        if (waiter) waiter(ev);
+        else this.handleElectronIdle(ev);
+      });
+    }
+    this.bindWifiWatch();
+  }
+
+  dispose(): void {
+    if (this.unsubElectron) this.unsubElectron();
+    this.unsubElectron = null;
+    if (typeof window !== 'undefined') window.removeEventListener('online', this.onOnline);
+    for (const run of this.runs.values()) {
+      if (run.timer !== null) window.clearInterval(run.timer);
+      for (const s of run.segments) s.controller?.abort();
+    }
+    this.runs.clear();
+  }
+
+  setSettings(settings: Settings): void {
+    this.settings = settings;
+    this.scheduleQueue();
+  }
+
+  private activeMirrors(): Mirror[] {
+    const mirrors = this.settings.mirrors;
+    return Array.isArray(mirrors) && mirrors.length > 0 ? mirrors : DEFAULT_MIRRORS;
+  }
+
+  isRunning(taskId: string): boolean {
+    return this.runs.has(taskId);
+  }
+
+  /** Register an already-created task (persisted or newly created) for starting. */
+  startQueued(taskId: string): void {
+    if (!this.queue.includes(taskId) && !this.runs.has(taskId)) {
+      this.queue.push(taskId);
+      this.scheduleQueue();
+    }
+  }
+
+  pause(taskId: string): void {
+    const task = this.getTask(taskId);
+    const run = this.runs.get(taskId);
+    if (task?.demo) return;
+    if (task?.status === 'queued') {
+      this.queue = this.queue.filter((id) => id !== taskId);
+      this.events.update(taskId, { status: 'paused', speedBps: 0 });
+      return;
+    }
+    const bridge = getBridge();
+    if (bridge.isElectron && bridge.downloadPause) {
+      void bridge.downloadPause(taskId);
+      const waiter = this.electronWaiters.get(taskId);
+      waiter?.({ taskId, type: 'paused' });
+      this.events.update(taskId, { status: 'paused', speedBps: 0 });
+      return;
+    }
+    if (!run) return;
+    run.paused = true;
+    for (const s of run.segments) s.controller?.abort();
+    this.stopTimer(run);
+    const patch: Partial<DownloadTask> = { status: 'paused', speedBps: 0, receivedBytes: run.received };
+    this.events.update(taskId, patch);
+    this.events.log('i', 'DownloadManager', '任务已暂停', `任务 ${taskId} · 已下载 ${(run.received / 1024 / 1024).toFixed(1)} MB，已保存分片`);
+    void this.persistRun(taskId, run);
+  }
+
+  resume(taskId: string): void {
+    const task = this.getTask(taskId);
+    if (!task || task.demo) return;
+    if (this.runs.has(taskId) || this.queue.includes(taskId)) return;
+    const bridge = getBridge();
+    if (bridge.isElectron && bridge.downloadStart) {
+      this.events.update(taskId, { status: 'queued' as TaskStatus });
+      this.queue.push(taskId);
+      this.scheduleQueue();
+      return;
+    }
+    this.queue.push(taskId);
+    this.events.update(taskId, { status: 'queued' as TaskStatus });
+    this.scheduleQueue();
+  }
+
+  cancel(taskId: string): void {
+    const task = this.getTask(taskId);
+    if (!task || task.demo) return;
+    this.queue = this.queue.filter((id) => id !== taskId);
+    const run = this.runs.get(taskId);
+    if (run) {
+      run.cancelled = true;
+      this.stopTimer(run);
+      for (const s of run.segments) s.controller?.abort();
+      this.runs.delete(taskId);
+    }
+    const bridge = getBridge();
+    if (bridge.isElectron && bridge.downloadCancel) {
+      void bridge.downloadCancel(taskId);
+      const waiter = this.electronWaiters.get(taskId);
+      waiter?.({ taskId, type: 'cancelled' });
+    }
+    void deletePartial(taskId);
+    this.events.update(taskId, { status: 'cancelled', speedBps: 0, receivedBytes: 0, percent: 0 });
+    this.events.log('w', 'DownloadManager', '任务已取消', `任务 ${taskId} · 清理未完成文件`);
+  }
+
+  remove(taskId: string): void {
+    this.cancel(taskId);
+  }
+
+  retry(taskId: string, mirrorId?: string): void {
+    const task = this.getTask(taskId);
+    if (!task || task.demo) return;
+    const patch: Partial<DownloadTask> = {
+      status: 'queued',
+      receivedBytes: 0,
+      percent: 0,
+      speedBps: 0,
+      retries: 0,
+      attempts: 0,
+      error: undefined,
+      errorDetail: undefined,
+      finishedAt: undefined,
+      startedAt: undefined,
+      requestedMirror: undefined,
+      mirrorId: undefined,
+      mirrorHost: undefined,
+      mirrorLatency: undefined,
+    };
+    if (mirrorId) {
+      const mirror = mirrorById(mirrorId, this.activeMirrors());
+      patch.requestedMirror = mirror.id;
+      patch.mirrorId = mirror.id;
+      patch.mirrorHost = mirror.host;
+      patch.mirrorLatency = mirror.latencyMs;
+    }
+    this.events.update(taskId, patch);
+    void deletePartial(taskId);
+    this.queue.push(taskId);
+    this.scheduleQueue();
+  }
+
+  private bindWifiWatch(): void {
+    if (typeof window === 'undefined' || this.wifiListenerBound) return;
+    this.wifiListenerBound = true;
+    window.addEventListener('online', this.onOnline);
+    const conn = (navigator as Navigator & { connection?: { addEventListener?: (t: string, cb: () => void) => void } }).connection;
+    conn?.addEventListener?.('change', () => this.enforceWifiOnly());
+  }
+
+  private onOnline = (): void => {
+    this.scheduleQueue();
+  };
+
+  private enforceWifiOnly(): void {
+    if (!this.settings.onlyWifi) return;
+    const conn = (navigator as Navigator & { connection?: { type?: string } }).connection;
+    const cellular = conn?.type === 'cellular';
+    if (!cellular) return;
+    for (const [id, run] of this.runs) {
+      if (run.paused) continue;
+      this.events.log('w', 'Network', '检测到蜂窝网络，仅 Wi-Fi 下载已开启', `任务 ${id} 自动暂停`);
+      this.pause(id);
+    }
+  }
+
+  private scheduleQueue(): void {
+    if (this.settings.onlyWifi) {
+      const conn = (navigator as Navigator & { connection?: { type?: string } }).connection;
+      if (conn?.type === 'cellular') return;
+    }
+    while (this.activeCount < Math.max(1, this.settings.concurrency) && this.queue.length > 0) {
+      const id = this.queue.shift()!;
+      const task = this.getTask(id);
+      if (!task) continue;
+      if (task.status !== 'queued' && task.status !== 'paused' && task.status !== 'running') continue;
+      this.activeCount += 1;
+      void this.runTask(id);
+    }
+  }
+
+  private releaseSlot(): void {
+    this.activeCount = Math.max(0, this.activeCount - 1);
+    this.scheduleQueue();
+  }
+
+  private stopTimer(run: RunState): void {
+    if (run.timer !== null) {
+      window.clearInterval(run.timer);
+      run.timer = null;
+    }
+  }
+
+  private relativeDir(host: Host, owner: string, repo: string, tag: string): string {
+    return `${host}/${sanitizeFilename(owner)}/${sanitizeFilename(repo)}/${sanitizeFilename(tag)}`;
+  }
+
+  private async resolveExpectedDigest(task: DownloadTask): Promise<{ digest?: string; source: DownloadTask['digestSource'] }> {
+    if (task.expectedDigest) return { digest: task.expectedDigest, source: task.digestSource || 'digest' };
+    if (task.checksumUrl) {
+      try {
+        const mirrors = this.activeMirrors();
+        const mirrorId = mirrors.some((m) => m.id === task.mirrorId)
+          ? task.mirrorId!
+          : mirrorById(task.requestedMirror, mirrors).id;
+        const url = rewriteUrl(task.checksumUrl, mirrorId, mirrors);
+        const res = await fetch(url);
+        if (res.ok) {
+          const text = await res.text();
+          const digest = parseChecksumFile(text, task.assetName);
+          if (digest) return { digest, source: 'checksums' };
+        }
+      } catch {
+        // fall through to no-digest
+      }
+    }
+    return { source: 'none' };
+  }
+
+  private async runTask(taskId: string): Promise<void> {
+    const task = this.getTask(taskId);
+    if (!task || task.demo) {
+      this.releaseSlot();
+      return;
+    }
+    const bridge = getBridge();
+    try {
+      if (bridge.isElectron && bridge.downloadStart) {
+        await this.runElectron(task);
+      } else {
+        await this.runFetch(task);
+      }
+    } catch (err) {
+      // Unexpected error outside attempt handling
+      this.events.update(taskId, {
+        status: 'failed',
+        speedBps: 0,
+        error: '下载失败',
+        errorDetail: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      const run = this.runs.get(taskId);
+      if (run) {
+        this.stopTimer(run);
+        this.runs.delete(taskId);
+      }
+      this.releaseSlot();
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Fetch (web / Capacitor) implementation with Range segments + IDB partials
+  // ---------------------------------------------------------------------------
+  private async runFetch(task: DownloadTask): Promise<void> {
+    const mirrors = this.activeMirrors();
+    const pinned = task.requestedMirror && mirrors.some((m) => m.id === task.requestedMirror)
+      ? task.requestedMirror
+      : this.settings.fixedMirror;
+    const route = buildRouteOrder(pinned, mirrors, Math.max(4, mirrors.length));
+    let lastError: unknown = null;
+    let attempts = 0;
+    let expectedResolved = false;
+
+    for (let routeIndex = 0; routeIndex < route.length; routeIndex += 1) {
+      const mirror = route[routeIndex];
+      attempts += 1;
+      this.events.update(task.id, {
+        status: 'running',
+        startedAt: task.startedAt ?? Date.now(),
+        mirrorId: mirror.id,
+        mirrorHost: mirror.host,
+        mirrorLatency: mirror.latencyMs,
+        retries: attempts - 1,
+        attempts,
+        speedBps: 0,
+      });
+      this.events.log(
+        attempts === 1 ? 'i' : 'w',
+        'MirrorPool',
+        attempts === 1 ? `${mirror.name} 线路已选用` : `${mirror.name} 线路建立连接（第 ${attempts} 次尝试）`,
+        `${mirror.host} · ${mirror.note} · ${mirror.latencyMs} ms`,
+      );
+      try {
+        if (!expectedResolved) {
+          const expected = await this.resolveExpectedDigest(task);
+          expectedResolved = true;
+          this.events.update(task.id, { expectedDigest: expected.digest, digestSource: expected.source });
+        }
+        await this.attemptWithMirror(task, mirror);
+        return;
+      } catch (err) {
+        if (err instanceof RangeUnsupportedError) {
+          // re-attempt same mirror as single stream
+          try {
+            await this.attemptWithMirror(task, mirror, true);
+            return;
+          } catch (err2) {
+            lastError = err2;
+          }
+        } else {
+          lastError = err;
+        }
+        const current = this.getTask(task.id);
+        if (current?.status === 'paused' || current?.status === 'cancelled') return;
+        const message = lastError instanceof Error ? lastError.message : String(lastError);
+        this.events.log('w', 'MirrorPool', `${mirror.name} 线路失败，切换下一候选`, message);
+      }
+    }
+
+    const message = lastError instanceof Error ? lastError.message : '所有线路均失败';
+    this.events.update(task.id, {
+      status: 'failed',
+      speedBps: 0,
+      error: '下载失败，已尝试全部候选线路',
+      errorDetail: message,
+    });
+    this.events.log('e', 'DownloadManager', '任务失败，已尝试全部候选线路', `${task.assetName} · ${message}`);
+  }
+
+  private async attemptWithMirror(task: DownloadTask, mirror: Mirror, forceSingle = false): Promise<void> {
+    const existing = await loadPartial(task.id);
+    let total = task.totalBytes || 0;
+    let rangeSupported = !forceSingle;
+    let finalUrl = rewriteUrl(task.assetUrl, mirror.id, this.activeMirrors());
+
+    if (!forceSingle) {
+      try {
+        const probeCtrl = new AbortController();
+        const probe = await fetch(finalUrl, {
+          method: 'GET',
+          headers: { Range: 'bytes=0-0' },
+          signal: probeCtrl.signal,
+        });
+        if (probe.status === 206) {
+          const cr = probe.headers.get('content-range') || '';
+          const m = cr.match(/\/(\d+)$/);
+          if (m) total = Number(m[1]);
+          rangeSupported = true;
+        } else if (probe.status === 200) {
+          rangeSupported = false;
+          const len = Number(probe.headers.get('content-length'));
+          if (Number.isFinite(len) && len > 0) total = len;
+        } else if (probe.status === 403 || probe.status === 404 || probe.status >= 500) {
+          throw new Error(`HTTP ${probe.status}`);
+        }
+        try {
+          await probe.body?.cancel();
+        } catch {
+          // ignore
+        }
+        probeCtrl.abort();
+      } catch (err) {
+        if (err instanceof TypeError) throw new Error('无法连接下载线路（可能被浏览器跨域策略拦截）');
+        throw err;
+      }
+    }
+
+    const segmentCount = rangeSupported && total > 256 * 1024 ? Math.min(8, Math.max(1, this.settings.segments)) : 1;
+    const segments = buildSegments(existing, total, segmentCount, rangeSupported);
+    const run: RunState = {
+      id: task.id,
+      segments,
+      received: segments.reduce((sum, s) => sum + s.received, 0),
+      total,
+      paused: false,
+      cancelled: false,
+      timer: null,
+      lastTickAt: Date.now(),
+      lastReceived: 0,
+      smoothSpeed: 0,
+      routeId: mirror.id,
+      rangeSupported,
+    };
+    this.runs.set(task.id, run);
+    this.events.update(task.id, { receivedBytes: run.received, totalBytes: total || task.totalBytes, percent: percentOf(run.received, total) });
+    this.startTimer(task.id, run);
+
+    const downloadOne = async (seg: SegmentState): Promise<void> => {
+      if (seg.done) return;
+      if (seg.received >= seg.end - seg.start + 1) {
+        seg.done = true;
+        return;
+      }
+      const controller = new AbortController();
+      seg.controller = controller;
+      const from = seg.start + seg.received;
+      const headers: Record<string, string> = {};
+      if (rangeSupported) headers.Range = `bytes=${from}-${seg.end}`;
+      const res = await fetch(finalUrl, { headers, signal: controller.signal });
+      if (!res.ok) {
+        if (res.status === 403) throw new Error('线路返回 403（Token 无权限或线路已失效）');
+        if (res.status === 404) throw new Error('资产不存在或版本已删除（404）');
+        throw new Error(`HTTP ${res.status}`);
+      }
+      let readerTarget = seg;
+      let remainingToSkip = 0;
+      if (res.status === 200 && rangeSupported && from > 0) {
+        // Server ignored Range: restart this segment from byte 0.
+        seg.received = 0;
+        seg.chunks = [];
+        remainingToSkip = 0;
+        recalcReceived(run);
+      } else if (res.status === 200 && rangeSupported && seg.start === 0 && from === 0) {
+        // First segment of a multi-range plan got the whole body: keep only its byte window from stream.
+        readerTarget = seg;
+      }
+      const reader = res.body?.getReader();
+      if (!reader) throw new Error('响应不包含可读取的数据流');
+      const windowEnd = rangeSupported ? seg.end : Number.POSITIVE_INFINITY;
+      let absolute = seg.start + seg.received;
+      let skipped = remainingToSkip;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (!value || value.length === 0) continue;
+        let chunk: Uint8Array = value;
+        if (skipped > 0) {
+          if (chunk.length <= skipped) {
+            skipped -= chunk.length;
+            continue;
+          }
+          chunk = chunk.slice(skipped);
+          skipped = 0;
+        }
+        const take = Math.min(chunk.length, Math.max(0, windowEnd - absolute + 1));
+        if (take <= 0) break;
+        const part = take === chunk.length ? chunk : chunk.slice(0, take);
+        readerTarget.chunks.push(new Blob([part]));
+        readerTarget.received += part.length;
+        absolute += part.length;
+        run.received = run.segments.reduce((sum, s) => sum + s.received, 0);
+      }
+      readerTarget.done = true;
+      if (readerTarget.received >= readerTarget.end - readerTarget.start + 1) {
+        readerTarget.done = true;
+      }
+      try {
+        await reader.cancel();
+      } catch {
+        // ignore
+      }
+    };
+
+    try {
+      if (rangeSupported) {
+        await Promise.all(run.segments.map((seg) => downloadOne(seg)));
+        if (run.segments.some((s) => s.received < s.end - s.start + 1 || s.received === 0)) {
+          if (run.segments.some((s) => !s.done)) throw new Error('分片未完整下载');
+        }
+      } else {
+        const only = run.segments[0];
+        only.done = false;
+        only.end = Math.max(0, total - 1);
+        await downloadOne(only);
+      }
+    } catch (err) {
+      if (run.paused || run.cancelled) return;
+      for (const s of run.segments) s.controller?.abort();
+      this.stopTimer(run);
+      // Keep partial chunks for resume through next mirror or manual pause
+      await this.persistRun(task.id, run);
+      throw err;
+    }
+
+    this.stopTimer(run);
+    const complete = rangeSupported
+      ? run.segments.every((s) => s.received >= s.end - s.start + 1)
+      : run.received >= Math.max(1, total) || total === 0;
+    if (!complete && total > 0) {
+      await this.persistRun(task.id, run);
+      throw new Error('下载未完整完成');
+    }
+    await this.finishFetch(task, run);
+  }
+
+  private startTimer(taskId: string, run: RunState): void {
+    run.timer = window.setInterval(() => {
+      const now = Date.now();
+      const dt = Math.max(0.001, (now - run.lastTickAt) / 1000);
+      const delta = run.received - run.lastReceived;
+      const instant = delta / dt;
+      run.smoothSpeed = run.smoothSpeed === 0 ? instant : run.smoothSpeed * 0.55 + instant * 0.45;
+      run.lastTickAt = now;
+      run.lastReceived = run.received;
+      const eta = run.total > 0 && run.smoothSpeed > 0 ? Math.max(0, (run.total - run.received) / run.smoothSpeed) : undefined;
+      this.events.update(taskId, {
+        receivedBytes: run.received,
+        totalBytes: run.total || undefined,
+        percent: percentOf(run.received, run.total),
+        speedBps: run.smoothSpeed,
+        etaSeconds: eta,
+      });
+    }, 500);
+  }
+
+  private async persistRun(taskId: string, run: RunState): Promise<void> {
+    const segments: PartialSegment[] = run.segments.map((s) => ({
+      index: s.index,
+      start: s.start,
+      end: s.end,
+      received: s.received,
+      chunks: s.chunks,
+    }));
+    const record: PartialRecord = {
+      taskId,
+      totalBytes: run.total,
+      segments,
+      savedAt: Date.now(),
+      routeId: run.routeId,
+    };
+    try {
+      await savePartial(record);
+    } catch {
+      // ignore partial save errors
+    }
+  }
+
+  private async finishFetch(task: DownloadTask, run: RunState): Promise<void> {
+    const ordered = [...run.segments].sort((a, b) => a.start - b.start);
+    const blob = new Blob(ordered.flatMap((s) => s.chunks), { type: 'application/octet-stream' });
+    await this.finishWithBlob(task, blob, run.total);
+    await deletePartial(task.id);
+  }
+
+  private async finishWithBlob(task: DownloadTask, blob: Blob, total: number): Promise<void> {
+    const current = this.getTask(task.id);
+    const expected = current?.expectedDigest || task.expectedDigest;
+    const source = current?.digestSource || task.digestSource || 'none';
+    this.events.update(task.id, { status: 'verifying', percent: 100, receivedBytes: blob.size || total, speedBps: 0 });
+    this.events.log('i', 'DownloadManager', `${task.assetName} 下载完成`, `${(formatMB(blob.size || total))} · 进入 SHA-256 校验`);
+    let actualDigest = '';
+    let pass = true;
+    let reason = '无校验源';
+    if (expected) {
+      actualDigest = await sha256OfBlob(blob);
+      const result = verifyDigest(expected, actualDigest);
+      pass = result.pass;
+      reason = result.reason;
+    }
+    const bridge = getBridge();
+    const fileName = sanitizeFilename(task.assetName);
+    const relativePath = this.relativeDir(task.host, task.owner, task.repo, task.tag);
+    let savedPath: string | undefined;
+    try {
+      const saved = await bridge.saveBlob({
+        fileName,
+        relativePath,
+        directory: this.settings.downloadDir,
+        blob,
+      });
+      savedPath = saved.path;
+    } catch (err) {
+      this.events.update(task.id, {
+        status: 'failed',
+        error: '下载完成但保存失败',
+        errorDetail: err instanceof Error ? err.message : String(err),
+        actualDigest: actualDigest || undefined,
+      });
+      return;
+    }
+
+    if (passed(pass, expected)) {
+      this.events.update(task.id, {
+        status: 'completed',
+        percent: 100,
+        speedBps: 0,
+        finishedAt: Date.now(),
+        expectedDigest: expected,
+        actualDigest: actualDigest || undefined,
+        digestSource: source,
+        verified: Boolean(expected && pass),
+        error: undefined,
+        errorDetail: undefined,
+        filePath: savedPath,
+        etaSeconds: 0,
+        notificationSent: true,
+      });
+      this.events.log('i', 'Verify', expected ? 'SHA-256 校验通过' : '未找到可用校验源，已标记为「无校验源」', `${task.assetName} · ${expected ? reason : '继续保存并完成下载'}`);
+      if (this.settings.downloadNotifications) {
+        this.events.notify('下载完成', `${task.owner}/${task.repo} · ${task.assetName}`, task.id);
+      }
+      if (this.settings.autoInstallApk && task.platform === 'android' && /\.(apk|aab)$/i.test(task.assetName) && savedPath) {
+        try {
+          if (bridge.shareFile) await bridge.shareFile(savedPath);
+          else await bridge.openFile?.(savedPath);
+        } catch {
+          // ignore install prompt errors
+        }
+      }
+    } else {
+      this.events.update(task.id, {
+        status: 'verify-failed',
+        percent: 100,
+        speedBps: 0,
+        finishedAt: Date.now(),
+        expectedDigest: expected,
+        actualDigest,
+        digestSource: source,
+        verified: false,
+        error: '校验失败 · 摘要不一致',
+        errorDetail: 'SHA-256 校验失败，文件已保留，可重新下载或忽略校验。',
+        filePath: savedPath,
+      });
+      this.events.log('e', 'Verify', 'SHA-256 校验失败，已保留文件', `${task.assetName} · 预期 ${short(expected)} · 实际 ${short(actualDigest)}`);
+      if (this.settings.downloadNotifications) {
+        this.events.notify('校验失败', `${task.owner}/${task.repo} · ${task.assetName}`, task.id);
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Electron main-process delegated downloads (streaming to disk, Range resume)
+  // ---------------------------------------------------------------------------
+  private async runElectron(task: DownloadTask): Promise<void> {
+    const bridge = getBridge();
+    if (!bridge.isElectron || !bridge.downloadStart) {
+      await this.runFetch(task);
+      return;
+    }
+    const mirrors = this.activeMirrors();
+    const pinned = task.requestedMirror && mirrors.some((m) => m.id === task.requestedMirror)
+      ? task.requestedMirror
+      : this.settings.fixedMirror;
+    const route = buildRouteOrder(pinned, mirrors, Math.max(4, mirrors.length));
+    let lastError = '所有线路均失败';
+    let attempts = 0;
+    for (const mirror of route) {
+      attempts += 1;
+      this.events.update(task.id, {
+        status: 'running',
+        startedAt: task.startedAt ?? Date.now(),
+        mirrorId: mirror.id,
+        mirrorHost: mirror.host,
+        mirrorLatency: mirror.latencyMs,
+        retries: attempts - 1,
+        attempts,
+        speedBps: 0,
+      });
+      try {
+        const url = rewriteUrl(task.assetUrl, mirror.id, mirrors);
+        const fileName = sanitizeFilename(task.assetName);
+        const relativePath = this.relativeDir(task.host, task.owner, task.repo, task.tag);
+        const current = this.getTask(task.id);
+        const expected = current?.expectedDigest;
+        const event = await this.callElectronDownload({
+          taskId: task.id,
+          url,
+          fileName,
+          directory: this.settings.downloadDir,
+          relativePath,
+          token: undefined,
+        });
+        const received = event.received ?? event.total ?? task.totalBytes;
+        const total = event.total ?? task.totalBytes;
+        let actualDigest = event.digest || '';
+        let verified = false;
+        let status: TaskStatus = 'completed';
+        let error: string | undefined;
+        let errorDetail: string | undefined;
+        if (expected) {
+          const result = verifyDigest(expected, actualDigest);
+          verified = result.pass;
+          if (!result.pass) {
+            status = 'verify-failed';
+            error = '校验失败 · 摘要不一致';
+            errorDetail = 'SHA-256 校验失败，文件已保留，可重新下载或忽略校验。';
+          }
+        } else if (task.checksumUrl) {
+          // Renderer couldn't pre-resolve; try checksum fetch now
+          try {
+            const checksumUrl = rewriteUrl(task.checksumUrl, mirror.id, mirrors);
+            const res = await fetch(checksumUrl);
+            if (res.ok) {
+              const digest = parseChecksumFile(await res.text(), task.assetName);
+              if (digest) {
+                const result = verifyDigest(digest, actualDigest);
+                verified = result.pass;
+                this.events.update(task.id, { expectedDigest: digest, digestSource: 'checksums' });
+                if (!result.pass) {
+                  status = 'verify-failed';
+                  error = '校验失败 · 摘要不一致';
+                  errorDetail = 'SHA-256 校验失败，文件已保留，可重新下载或忽略校验。';
+                }
+              }
+            }
+          } catch {
+            // no digest source
+          }
+        }
+        this.events.update(task.id, {
+          status,
+          percent: 100,
+          receivedBytes: received,
+          totalBytes: total,
+          speedBps: 0,
+          finishedAt: Date.now(),
+          expectedDigest: expected,
+          actualDigest: actualDigest || undefined,
+          verified,
+          error,
+          errorDetail,
+          filePath: event.filePath,
+          etaSeconds: 0,
+          notificationSent: true,
+        });
+        this.events.log(
+          status === 'completed' ? 'i' : 'e',
+          'Verify',
+          status === 'completed' ? (expected ? 'SHA-256 校验通过' : '下载完成（无校验源）') : 'SHA-256 校验失败，已保留文件',
+          task.assetName,
+        );
+        if (this.settings.downloadNotifications) {
+          this.events.notify(status === 'completed' ? '下载完成' : '校验失败', `${task.owner}/${task.repo} · ${task.assetName}`, task.id);
+        }
+        return;
+      } catch (err) {
+        const current = this.getTask(task.id);
+        if (current?.status === 'paused' || current?.status === 'cancelled') return;
+        lastError = err instanceof Error ? err.message : String(err);
+        this.events.log('w', 'MirrorPool', `${mirror.name} 线路失败，切换下一候选`, lastError);
+      }
+    }
+    this.events.update(task.id, { status: 'failed', speedBps: 0, error: '下载失败，已尝试全部候选线路', errorDetail: lastError });
+    this.events.log('e', 'DownloadManager', '任务失败，已尝试全部候选线路', `${task.assetName} · ${lastError}`);
+  }
+
+  private callElectronDownload(options: Parameters<NonNullable<ReturnType<typeof getBridge>['downloadStart']>>[0]): Promise<ElectronDownloadEvent> {
+    const bridge = getBridge();
+    return new Promise((resolve, reject) => {
+      this.electronWaiters.set(options.taskId, (ev) => {
+        if (ev.type === 'progress') {
+          this.events.update(options.taskId, {
+            receivedBytes: ev.received,
+            totalBytes: ev.total,
+            percent: percentOf(ev.received ?? 0, ev.total ?? 0),
+            speedBps: ev.speedBps ?? 0,
+            etaSeconds: ev.speedBps && ev.total && ev.received !== undefined ? Math.max(0, (ev.total - ev.received) / ev.speedBps) : undefined,
+          });
+          return;
+        }
+        if (ev.type === 'paused') {
+          reject(new Error('__paused__'));
+          this.electronWaiters.delete(options.taskId);
+          return;
+        }
+        if (ev.type === 'done') {
+          resolve(ev);
+          this.electronWaiters.delete(options.taskId);
+          return;
+        }
+        if (ev.type === 'cancelled') {
+          reject(new Error('已取消'));
+          this.electronWaiters.delete(options.taskId);
+          return;
+        }
+        if (ev.type === 'error') {
+          reject(new Error(ev.message || '主进程下载失败'));
+          this.electronWaiters.delete(options.taskId);
+        }
+      });
+      bridge.downloadStart?.(options).catch((err) => {
+        this.electronWaiters.delete(options.taskId);
+        reject(err);
+      });
+    });
+  }
+
+  private handleElectronIdle(ev: ElectronDownloadEvent): void {
+    if (ev.type === 'progress') {
+      this.events.update(ev.taskId, {
+        receivedBytes: ev.received,
+        totalBytes: ev.total,
+        percent: percentOf(ev.received ?? 0, ev.total ?? 0),
+        speedBps: ev.speedBps ?? 0,
+      });
+    }
+  }
+}
+
+function passed(pass: boolean, expected?: string): boolean {
+  return !expected || pass;
+}
+
+function short(hex?: string): string {
+  if (!hex) return '—';
+  return `${hex.slice(0, 8)}…${hex.slice(-6)}`;
+}
+
+function formatMB(bytes: number): string {
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+function recalcReceived(run: RunState): void {
+  run.received = run.segments.reduce((sum, s) => sum + s.received, 0);
+}
+
+function buildSegments(existing: PartialRecord | null, total: number, segmentCount: number, rangeSupported: boolean): SegmentState[] {
+  const usable = existing && existing.totalBytes === total ? existing : null;
+  if (!rangeSupported || total <= 0 || segmentCount <= 1) {
+    const prev = usable?.segments?.find((s) => s.start === 0);
+    if (prev && prev.end === Math.max(0, total - 1) && prev.received < total) {
+      return [
+        {
+          index: 0,
+          start: 0,
+          end: Math.max(0, total - 1),
+          received: prev.received,
+          chunks: [...prev.chunks],
+          done: false,
+        },
+      ];
+    }
+    return [{ index: 0, start: 0, end: Math.max(0, total - 1), received: 0, chunks: [], done: false }];
+  }
+  const count = usable && usable.segments.length > 1 ? usable.segments.length : segmentCount;
+  const segSize = Math.ceil(total / count);
+  const segments: SegmentState[] = [];
+  for (let i = 0; i < count; i += 1) {
+    const start = i * segSize;
+    const end = Math.min(total - 1, (i + 1) * segSize - 1);
+    if (start > end) break;
+    const prev = usable?.segments?.find((s) => s.start === start && s.end === end);
+    const received = prev ? Math.min(prev.received, end - start + 1) : 0;
+    segments.push({
+      index: i,
+      start,
+      end,
+      received,
+      chunks: prev ? [...prev.chunks] : [],
+      done: false,
+    });
+  }
+  return segments;
+}
+
+export function createEngine(events: EngineEvents, settings: Settings, getTask: (id: string) => DownloadTask | undefined): DownloadEngine {
+  return new DownloadEngine(events, settings, getTask);
+}
+
+export function mirrorLabelFor(id?: string, mirrors: Mirror[] = DEFAULT_MIRRORS): Mirror {
+  return mirrorById(id, mirrors);
+}

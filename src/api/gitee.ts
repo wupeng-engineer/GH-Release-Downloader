@@ -1,0 +1,389 @@
+import type { Asset, ReadmeDoc, Release, Repo, RepoFileData, RepoTree, RepoTreeEntry, RateInfo } from '../lib/types';
+import { ApiError, buildUrl, requestBinary, requestJson } from './http';
+import { compactNumber } from '../lib/format';
+import { assetPlatformLabel, iconForRepo, inferAssetKind, inferPlatform, initials } from '../lib/platform';
+import { base64ToBytes, bytesToBase64, isBinaryContent, resolveMime } from '../lib/filePreview';
+
+const BASE = 'https://gitee.com/api/v5';
+
+interface GiteeRepoRaw {
+  id?: number;
+  full_name?: string;
+  name: string;
+  owner?: { login?: string; name?: string };
+  description?: string | null;
+  stargazers_count?: number;
+  language?: string | null;
+  license?: string | { name?: string; spdx_id?: string | null } | null;
+  default_branch?: string;
+  updated_at?: string;
+  pushed_at?: string;
+  created_at?: string;
+  html_url?: string;
+  topics?: string[];
+  archived?: boolean;
+}
+
+interface GiteeAssetRaw {
+  id: number | string;
+  name: string;
+  size: number;
+  browser_download_url: string;
+}
+
+interface GiteeReleaseRaw {
+  id: number;
+  tag_name: string;
+  name?: string | null;
+  body?: string | null;
+  created_at?: string;
+  released_at?: string;
+  prerelease?: boolean;
+  html_url?: string;
+  assets?: GiteeAssetRaw[];
+}
+
+interface GiteeUser {
+  login: string;
+  name?: string;
+  avatar_url?: string;
+}
+
+function withToken(url: string, token?: string): string {
+  if (!token?.trim()) return url;
+  const u = new URL(url);
+  u.searchParams.set('access_token', token.trim());
+  return u.toString();
+}
+
+function licenseText(license: GiteeRepoRaw['license']): string {
+  if (!license) return '未标注';
+  if (typeof license === 'string') return license || '未标注';
+  return license.spdx_id || license.name || '未标注';
+}
+
+export function mapGiteeRepo(r: GiteeRepoRaw): Repo {
+  const fullName = r.full_name || '';
+  const owner = r.owner?.login || fullName.split('/')[0] || 'unknown';
+  const name = r.name || fullName.split('/')[1] || 'repo';
+  const stars = r.stargazers_count ?? 0;
+  const updated = r.updated_at || r.pushed_at || new Date().toISOString();
+  const desc = (r.description || '').trim();
+  return {
+    id: `gitee:${owner}/${name}`.toLowerCase(),
+    host: 'gitee',
+    owner,
+    name,
+    fullName: `${owner}/${name}`,
+    desc: desc || '暂无描述',
+    stars,
+    starsText: compactNumber(stars),
+    language: r.language || '—',
+    license: licenseText(r.license),
+    defaultBranch: r.default_branch || 'master',
+    updatedAt: updated,
+    createdAt: r.created_at,
+    topics: r.topics || [],
+    htmlUrl: r.html_url || `https://gitee.com/${owner}/${name}`,
+    latestVersion: '—',
+    platforms: ['all'],
+    platformText: '多平台',
+    icon: iconForRepo(name, ['all']),
+    avatar: initials(name),
+    archived: r.archived,
+  };
+}
+
+export function mapGiteeRelease(r: GiteeReleaseRaw): Release {
+  const assets: Asset[] = (r.assets || [])
+    .filter((a) => a.name)
+    .map((a) => {
+      const platform = inferPlatform(a.name);
+      return {
+        id: String(a.id),
+        name: a.name,
+        size: a.size || 0,
+        platform,
+        platformLabel: assetPlatformLabel(a.name, platform),
+        kind: inferAssetKind(a.name, platform),
+        downloadUrl: a.browser_download_url,
+        htmlUrl: a.browser_download_url,
+      };
+    });
+  return {
+    id: String(r.id),
+    tag: r.tag_name,
+    name: r.name || r.tag_name,
+    publishedAt: r.released_at || r.created_at || new Date().toISOString(),
+    prerelease: Boolean(r.prerelease || /-(alpha|beta|rc|pre)/i.test(r.tag_name)),
+    draft: false,
+    body: r.body || '',
+    htmlUrl: r.html_url || '',
+    assets,
+  };
+}
+
+export async function getGiteeRepo(owner: string, name: string, token?: string, signal?: AbortSignal): Promise<Repo> {
+  const url = withToken(buildUrl(BASE, `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`), token);
+  const data = await requestJson<GiteeRepoRaw>(url, { signal });
+  return mapGiteeRepo(data);
+}
+
+export async function searchGiteeRepos(
+  q: string,
+  page: number,
+  perPage: number,
+  token?: string,
+  signal?: AbortSignal,
+): Promise<{ items: Repo[]; total: number; incomplete: boolean }> {
+  const url = withToken(buildUrl(BASE, '/search/repositories', { q, page, per_page: perPage }), token);
+  const data = await requestJson<GiteeRepoRaw[]>(url, { signal });
+  const items = (Array.isArray(data) ? data : []).map(mapGiteeRepo);
+  return { items, total: items.length, incomplete: false };
+}
+
+export async function getGiteeReleases(owner: string, name: string, token?: string, signal?: AbortSignal): Promise<Release[]> {
+  const url = withToken(
+    buildUrl(BASE, `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/releases`, { page: 1, per_page: 20 }),
+    token,
+  );
+  const data = await requestJson<GiteeReleaseRaw[]>(url, { signal });
+  return (Array.isArray(data) ? data : []).map(mapGiteeRelease);
+}
+
+export async function getGiteeReleaseByTag(
+  owner: string,
+  name: string,
+  tag: string,
+  token?: string,
+  signal?: AbortSignal,
+): Promise<Release> {
+  const url = withToken(
+    buildUrl(BASE, `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/releases/tags/${encodeURIComponent(tag)}`),
+    token,
+  );
+  const data = await requestJson<GiteeReleaseRaw>(url, { signal });
+  return mapGiteeRelease(data);
+}
+
+export function decodeBase64Utf8(input: string): string {
+  const clean = input.replace(/\s+/g, '');
+  const binary = atob(clean);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  return new TextDecoder('utf-8').decode(bytes);
+}
+
+export async function getGiteeReadme(
+  owner: string,
+  name: string,
+  ref?: string,
+  token?: string,
+  signal?: AbortSignal,
+): Promise<ReadmeDoc> {
+  const url = withToken(
+    buildUrl(BASE, `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/readme`, { ref }),
+    token,
+  );
+  const data = await requestJson<{ content?: string; encoding?: string; name?: string; path?: string }>(url, { signal });
+  const content = data.content || '';
+  if (!content.trim()) throw new Error('该仓库没有 README 文件');
+  let text = content;
+  if (!data.encoding || data.encoding === 'base64') {
+    try {
+      text = decodeBase64Utf8(content);
+    } catch {
+      text = content;
+    }
+  }
+  return {
+    name: data.name || data.path || 'README.md',
+    content: text,
+    html: '',
+    branch: ref || 'master',
+  };
+}
+
+export async function getGiteeReadmeFile(
+  owner: string,
+  name: string,
+  path: string,
+  ref?: string,
+  token?: string,
+  signal?: AbortSignal,
+): Promise<ReadmeDoc> {
+  const url = withToken(
+    buildUrl(BASE, `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/contents/${path}`, { ref }),
+    token,
+  );
+  const data = await requestJson<{ content?: string; encoding?: string; name?: string; path?: string }>(url, { signal });
+  const content = data.content || '';
+  if (!content.trim()) throw new Error(`未找到 ${path}`);
+  let text = content;
+  if (!data.encoding || data.encoding === 'base64') {
+    try {
+      text = decodeBase64Utf8(content);
+    } catch {
+      text = content;
+    }
+  }
+  return { name: data.name || data.path || path, content: text, html: '', branch: ref || 'master' };
+}
+
+interface GiteeTreeItem {
+  path?: string;
+  mode?: string;
+  type?: string;
+  sha?: string;
+  size?: number;
+}
+
+interface GiteeTreeResponse {
+  sha?: string;
+  tree?: GiteeTreeItem[];
+  truncated?: boolean;
+}
+
+interface GiteeContentItem {
+  name?: string;
+  path?: string;
+  type?: string;
+  sha?: string;
+  size?: number;
+  content?: string;
+  encoding?: string;
+  download_url?: string;
+}
+
+function encPath(path: string): string {
+  return path.split('/').map(encodeURIComponent).join('/');
+}
+
+function mapGiteeTreeType(type?: string): RepoTreeEntry['type'] {
+  if (type === 'tree' || type === 'dir' || type === 'directory') return 'dir';
+  if (type === 'commit' || type === 'submodule') return 'submodule';
+  return 'file';
+}
+
+export async function getGiteeTree(
+  owner: string,
+  name: string,
+  ref?: string,
+  token?: string,
+  signal?: AbortSignal,
+): Promise<RepoTree> {
+  const repoPath = `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`;
+  try {
+    const url = withToken(
+      buildUrl(BASE, `${repoPath}/git/trees/${encodeURIComponent(ref || 'master')}`, { recursive: 1 }),
+      token,
+    );
+    const data = await requestJson<GiteeTreeResponse>(url, { signal, timeoutMs: 30_000 });
+    if (Array.isArray(data.tree)) {
+      return {
+        entries: data.tree
+          .filter((item) => Boolean(item.path))
+          .map((item) => ({
+            path: item.path as string,
+            type: mapGiteeTreeType(item.type),
+            size: item.size,
+            sha: item.sha,
+          })),
+        truncated: Boolean(data.truncated),
+        ref: ref || 'master',
+      };
+    }
+  } catch (err) {
+    if (err instanceof ApiError && err.kind === 'cancelled') throw err;
+    // fall through to recursive contents API
+  }
+  return walkGiteeContents(owner, name, ref, token, signal);
+}
+
+async function walkGiteeContents(
+  owner: string,
+  name: string,
+  ref: string | undefined,
+  token: string | undefined,
+  signal: AbortSignal | undefined,
+): Promise<RepoTree> {
+  const repoPath = `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`;
+  const entries: RepoTreeEntry[] = [];
+  const queue: string[] = [''];
+  let truncated = false;
+  let dirs = 0;
+  while (queue.length > 0) {
+    if (signal?.aborted) throw new ApiError('请求已取消', 'cancelled');
+    if (entries.length >= 1200 || dirs >= 50) {
+      truncated = true;
+      break;
+    }
+    const dir = queue.shift() ?? '';
+    dirs += 1;
+    const url = withToken(
+      buildUrl(BASE, `${repoPath}/contents${dir ? `/${encPath(dir)}` : ''}`, { ref }),
+      token,
+    );
+    const data = await requestJson<GiteeContentItem[] | GiteeContentItem>(url, { signal, timeoutMs: 30_000 });
+    const list = Array.isArray(data) ? data : [data];
+    for (const item of list) {
+      if (!item.path) continue;
+      const type = item.type === 'dir' ? 'dir' : 'file';
+      entries.push({ path: item.path, type, size: item.size, sha: item.sha });
+      if (type === 'dir') queue.push(item.path);
+    }
+  }
+  return { entries, truncated, ref: ref || 'master' };
+}
+
+export async function getGiteeFileContent(
+  owner: string,
+  name: string,
+  path: string,
+  ref?: string,
+  token?: string,
+  signal?: AbortSignal,
+  maxBytes = 8 * 1024 * 1024,
+): Promise<RepoFileData> {
+  const repoPath = `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`;
+  const url = withToken(buildUrl(BASE, `${repoPath}/contents/${encPath(path)}`, { ref }), token);
+  const data = await requestJson<GiteeContentItem | GiteeContentItem[]>(url, { signal, timeoutMs: 45_000 });
+  if (Array.isArray(data)) throw new ApiError('这是一个目录，无法作为文件预览', 'bad-request');
+  let bytes: Uint8Array;
+  const content = data.content ?? '';
+  if (content && (!data.encoding || data.encoding === 'base64')) {
+    try {
+      bytes = base64ToBytes(content);
+    } catch {
+      bytes = new TextEncoder().encode(content);
+    }
+  } else if (content) {
+    bytes = new TextEncoder().encode(content);
+  } else if (data.download_url) {
+    const res = await requestBinary(data.download_url, { signal, timeoutMs: 45_000, maxBytes });
+    bytes = res.bytes;
+  } else {
+    bytes = new Uint8Array();
+  }
+  if (bytes.length > maxBytes) {
+    throw new ApiError('文件过大，暂不支持在线预览（最大 8 MB）', 'too-large', 413);
+  }
+  const binary = isBinaryContent(path, bytes);
+  return {
+    path,
+    name: data.name || path.split('/').pop() || path,
+    size: data.size ?? bytes.length,
+    mime: resolveMime(path),
+    binary,
+    ...(binary ? { base64: bytesToBase64(bytes) } : { text: new TextDecoder('utf-8').decode(bytes) }),
+  };
+}
+
+export async function getGiteeRateLimit(): Promise<RateInfo> {
+  return { remaining: null, limit: null };
+}
+
+export async function getGiteeUser(token: string): Promise<GiteeUser> {
+  const url = withToken(`${BASE}/user`, token);
+  return requestJson<GiteeUser>(url);
+}

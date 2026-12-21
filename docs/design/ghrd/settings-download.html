@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-state="default">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>下载与镜像 · GH Release Downloader</title>
+  <meta name="dsh-design" content="app 390x844">
+  <meta name="dsh-states" content="default:下载与镜像">
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="screen">
+  <c-app-statusbar></c-app-statusbar>
+
+  <div class="detail-bar">
+    <a class="icon-btn" href="settings.html" aria-label="返回设置">
+      <svg class="icon" width="24" height="24" aria-hidden="true"><use href="icons.svg#ic-tabler-chevron-left-outline"></use></svg>
+    </a>
+    <div class="detail-title">
+      <h1>下载与镜像</h1>
+      <div class="eyebrow">DOWNLOAD · MIRROR &amp; VERIFY</div>
+    </div>
+    <a class="icon-btn" href="logs.html" aria-label="查看运行日志">
+      <svg class="icon" width="24" height="24" aria-hidden="true"><use href="icons.svg#ic-tabler-terminal-outline"></use></svg>
+    </a>
+  </div>
+
+  <main class="content">
+    <section class="card form-card" aria-label="默认下载">
+      <div class="form-block">
+        <div class="form-block-head">
+          <div class="form-block-title">
+            <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-device-desktop-outline"></use></svg>
+            默认下载
+          </div>
+          <span class="section-meta">仅影响新任务</span>
+        </div>
+        <div class="field">
+          <span class="field-label">默认平台</span>
+          <div class="chips">
+            <button class="chip is-on" type="button">全部平台</button>
+            <button class="chip" type="button">Windows</button>
+            <button class="chip" type="button">macOS</button>
+            <button class="chip" type="button">Linux</button>
+            <button class="chip" type="button">Android</button>
+          </div>
+        </div>
+        <div class="field">
+          <span class="field-label">资产类型</span>
+          <div class="chips">
+            <button class="chip is-on" type="button">含预发布</button>
+            <button class="chip is-on" type="button">源码包</button>
+            <button class="chip" type="button">校验文件</button>
+          </div>
+          <p class="form-hint">开启「含预发布」后，Release 列表会展示 draft / pre-release 版本。</p>
+        </div>
+        <div class="field">
+          <span class="field-label">下载目录</span>
+          <div class="path-field">
+            <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-folder-outline"></use></svg>
+            <span>/storage/emulated/0/Download/GHReleaseDownloader/</span>
+          </div>
+          <div class="inline-field" style="margin-top: 2px;">
+            <button class="btn btn--sm" type="button" style="flex: 1;">选择目录</button>
+            <button class="btn btn--sm btn--ghost" type="button" style="flex: 1;">恢复默认</button>
+          </div>
+          <p class="form-hint">默认隔离在 Download/GHReleaseDownloader/，避免与系统下载目录混在一起。</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="card form-card" aria-label="并发与连接">
+      <div class="form-block">
+        <div class="form-block-head">
+          <div class="form-block-title">
+            <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-server-outline"></use></svg>
+            并发与连接
+          </div>
+          <span class="section-meta">断点续传已开启</span>
+        </div>
+        <div class="step-row">
+          <div>
+            <div class="step-label">同时下载任务数</div>
+            <div class="step-note">队列中最多并行 4 个任务</div>
+          </div>
+          <span class="step">
+            <button type="button" aria-label="减少并发">−</button>
+            <output>4</output>
+            <button type="button" aria-label="增加并发">+</button>
+          </span>
+        </div>
+        <div class="step-row">
+          <div>
+            <div class="step-label">单任务分段连接数</div>
+            <div class="step-note">每段独立续传 · 过高可能触发限流</div>
+          </div>
+          <span class="step">
+            <button type="button" aria-label="减少分段">−</button>
+            <output>8</output>
+            <button type="button" aria-label="增加分段">+</button>
+          </span>
+        </div>
+        <div class="switch-row">
+          <div class="switch-main">
+            <div class="switch-title">仅 Wi-Fi 下载</div>
+            <div class="switch-sub">流量环境下任务自动暂停，恢复 Wi-Fi 后继续</div>
+          </div>
+          <button class="switch is-on" type="button" role="switch" aria-checked="true" aria-label="仅 Wi-Fi 下载"></button>
+        </div>
+        <div class="switch-row">
+          <div class="switch-main">
+            <div class="switch-title">下载完成通知</div>
+            <div class="switch-sub">完成后在通知栏提示，可一键打开文件</div>
+          </div>
+          <button class="switch is-on" type="button" role="switch" aria-checked="true" aria-label="下载完成通知"></button>
+        </div>
+      </div>
+    </section>
+
+    <section class="card form-card" aria-label="线路池与镜像">
+      <div class="form-block">
+        <div class="form-block-head">
+          <div class="form-block-title">
+            <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-cloud-outline"></use></svg>
+            线路池与镜像
+          </div>
+          <button class="btn btn--sm" type="button">
+            <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-refresh-outline"></use></svg>
+            实测测速
+          </button>
+        </div>
+        <p class="form-hint">按真实 Release 资产 URL 测速；自动选路顺序为 首选 → 其余候选 → 直连，失败任务最多尝试 4 条候选线路。</p>
+        <div class="mirror-list">
+          <div class="mirror-row is-picked">
+            <span class="mirror-rank">01</span>
+            <div class="mirror-name">
+              <strong>GH-Proxy <span class="section-meta" style="color: var(--color-primary);">首选</span></strong>
+              <span>gh-proxy.com · release URL 代理</span>
+            </div>
+            <div class="mirror-lat">
+              <span class="signal-bars signal-bars--good" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+              <strong>128 ms</strong>
+            </div>
+            <button class="mirror-pick" type="button" aria-label="固定使用 GH-Proxy">
+              <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-check-outline"></use></svg>
+            </button>
+          </div>
+          <div class="mirror-row">
+            <span class="mirror-rank">02</span>
+            <div class="mirror-name">
+              <strong>ghproxy.net</strong>
+              <span>ghproxy.net · release URL 代理</span>
+            </div>
+            <div class="mirror-lat">
+              <span class="signal-bars signal-bars--mid" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+              <strong>210 ms</strong>
+            </div>
+            <button class="mirror-pick" type="button" aria-label="固定使用 ghproxy.net"></button>
+          </div>
+          <div class="mirror-row">
+            <span class="mirror-rank">03</span>
+            <div class="mirror-name">
+              <strong>GitMirror</strong>
+              <span>mirror.ghproxy.com · release URL 代理</span>
+            </div>
+            <div class="mirror-lat mirror-lat--bad">
+              <span class="signal-bars signal-bars--bad" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+              <strong>356 ms</strong>
+            </div>
+            <button class="mirror-pick" type="button" aria-label="固定使用 GitMirror"></button>
+          </div>
+          <div class="mirror-row">
+            <span class="mirror-rank">04</span>
+            <div class="mirror-name">
+              <strong>GitHub 直连</strong>
+              <span>github.com · 直连回退线路</span>
+            </div>
+            <div class="mirror-lat">
+              <span class="signal-bars signal-bars--mid" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+              <strong>480 ms</strong>
+            </div>
+            <button class="mirror-pick" type="button" aria-label="固定使用 GitHub 直连"></button>
+          </div>
+        </div>
+        <div class="field">
+          <label class="field-label" for="mirror-source">线路源地址（可选）</label>
+          <div class="inline-field">
+            <input class="input mono" id="mirror-source" type="url" placeholder="https://example.com/mirrors.json" value="https://gh-proxy.com/mirrors.json">
+            <button class="btn btn--sm" type="button">导入</button>
+          </div>
+        </div>
+        <div class="field">
+          <span class="field-label">固定线路</span>
+          <div class="chips">
+            <button class="chip is-on" type="button">自动选路</button>
+            <button class="chip" type="button">GH-Proxy</button>
+            <button class="chip" type="button">ghproxy.net</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card form-card" aria-label="校验与安装">
+      <div class="form-block">
+        <div class="form-block-head">
+          <div class="form-block-title">
+            <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-shield-check-outline"></use></svg>
+            校验与安装
+          </div>
+          <span class="section-meta">v2.4.4</span>
+        </div>
+        <div class="switch-row">
+          <div class="switch-main">
+            <div class="switch-title">下载完成后自动校验</div>
+            <div class="switch-sub">优先读取资产 digest，其次同 Release 的 .sha256 / checksum 资产</div>
+          </div>
+          <button class="switch is-on" type="button" role="switch" aria-checked="true" aria-label="自动校验"></button>
+        </div>
+        <div class="switch-row">
+          <div class="switch-main">
+            <div class="switch-title">Android APK 自动安装</div>
+            <div class="switch-sub">仅在 SHA-256 校验通过后拉起系统安装器</div>
+          </div>
+          <button class="switch" type="button" role="switch" aria-checked="false" aria-label="自动安装 APK"></button>
+        </div>
+        <div class="platform-note">
+          <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-shield-outline"></use></svg>
+          <div>
+            <strong>校验策略说明</strong>
+            <p>找不到可信摘要时标记为「无校验源」并可照常使用文件；若计算值与摘要不符，卡片标红并保留文件，不自动删除。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="inline-field">
+      <button class="btn btn--ghost" type="button" style="flex: 1;">恢复默认</button>
+      <a class="btn btn--primary" href="settings.html" style="flex: 1;">
+        <svg class="icon" aria-hidden="true"><use href="icons.svg#ic-tabler-check-outline"></use></svg>
+        保存并返回
+      </a>
+    </div>
+  </main>
+</div>
+</body>
+</html>

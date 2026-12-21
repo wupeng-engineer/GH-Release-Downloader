@@ -1,0 +1,108 @@
+/* GHRD · 运单 / 校验章 设计系统
+   材质来源：物流面单与仓库出货清单 —— 纸白面单、墨绿黑字、朱红印章、青绿校验章。 */
+:root {
+  color-scheme: light;
+  --color-bg: #e9ece6;
+  --color-surface: #fbfbf7;
+  --color-surface-2: #e1e6de;
+  --color-surface-3: #d3d9cf;
+  --color-text: #151b17;
+  --color-muted: #56615a;
+  --color-line: #c6cec3;
+  --color-line-strong: #9fab9d;
+  --color-line-subtle: oklch(32% 0.02 160 / 0.09);
+
+  --color-primary: #b93a17;
+  --color-primary-ink: #fffaf5;
+  --color-primary-soft: color-mix(in oklch, var(--color-primary) 11%, transparent);
+  --color-accent: #0c7451;
+  --color-success: #0c7451;
+  --color-success-soft: color-mix(in oklch, var(--color-success) 12%, transparent);
+  --color-warning: #8a5800;
+  --color-warning-soft: color-mix(in oklch, var(--color-warning) 14%, transparent);
+  --color-danger: #a8231b;
+  --color-danger-soft: color-mix(in oklch, var(--color-danger) 10%, transparent);
+  --color-info: #1c5d86;
+
+  --font-sans: "Inter", "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+  --font-display: var(--font-sans);
+  --font-mono: "JetBrains Mono", "Cascadia Mono", "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+
+  --text-2xs: 10.5px;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-base: 15px;
+  --text-md: 16px;
+  --text-lg: 19px;
+  --text-xl: 24px;
+  --text-2xl: 30px;
+  --text-3xl: 38px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 32px;
+  --space-8: 48px;
+
+  --radius-xs: 4px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 22px;
+  --radius-full: 999px;
+
+  /* 纸面材质：贴地窄影 + 极淡环境影，边缘 1px 实线 */
+  --shadow-sm: 0 1px 0 oklch(30% 0.02 160 / 0.05), 0 1px 3px oklch(30% 0.02 160 / 0.06);
+  --shadow-md: 0 1px 0 oklch(30% 0.02 160 / 0.05), 0 8px 20px -8px oklch(30% 0.02 160 / 0.16);
+  --shadow-lg: 0 2px 6px oklch(30% 0.02 160 / 0.08), 0 24px 48px -16px oklch(30% 0.02 160 / 0.28);
+  --shadow-primary: 0 1px 0 oklch(40% 0.12 35 / 0.35), 0 6px 16px -6px color-mix(in oklch, var(--color-primary) 55%, transparent);
+  --highlight: inset 0 1px 0 oklch(100% 0 0 / 0.6);
+
+  --dur-fast: 120ms;
+  --dur: 200ms;
+  --dur-sheet: 320ms;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+
+  --safe-top: 54px;
+  --safe-bottom: 34px;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --color-bg: #0e1310;
+  --color-surface: #161c19;
+  --color-surface-2: #1e2622;
+  --color-surface-3: #29332e;
+  --color-text: #ecf0eb;
+  --color-muted: #97a39b;
+  --color-line: #323e38;
+  --color-line-strong: #4a5a51;
+  --color-line-subtle: oklch(100% 0 0 / 0.07);
+
+  --color-primary: #f0734a;
+  --color-primary-ink: #1c0c05;
+  --color-primary-soft: color-mix(in oklch, var(--color-primary) 16%, transparent);
+  --color-accent: #4bc79a;
+  --color-success: #4bc79a;
+  --color-success-soft: color-mix(in oklch, var(--color-success) 14%, transparent);
+  --color-warning: #e0a93b;
+  --color-warning-soft: color-mix(in oklch, var(--color-warning) 14%, transparent);
+  --color-danger: #ff8173;
+  --color-danger-soft: color-mix(in oklch, var(--color-danger) 14%, transparent);
+  --color-info: #74bce4;
+
+  --shadow-sm: 0 1px 2px oklch(0% 0 0 / 0.35);
+  --shadow-md: 0 1px 2px oklch(0% 0 0 / 0.3), 0 10px 24px -10px oklch(0% 0 0 / 0.5);
+  --shadow-lg: 0 2px 6px oklch(0% 0 0 / 0.4), 0 28px 56px -16px oklch(0% 0 0 / 0.6);
+  --shadow-primary: 0 1px 0 oklch(0% 0 0 / 0.4), 0 6px 16px -6px color-mix(in oklch, var(--color-primary) 45%, transparent);
+  --highlight: inset 0 1px 0 oklch(100% 0 0 / 0.06);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-fast: 0ms; --dur: 0ms; --dur-sheet: 0ms; }
+}
