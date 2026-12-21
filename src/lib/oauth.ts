@@ -1,10 +1,10 @@
 import { getBridge } from '../platform/bridge';
 
-export const GITHUB_DEVICE_SCOPE = 'repo';
+export const GITHUB_DEVICE_SCOPE = 'public_repo';
 export const GITHUB_DEVICE_CODE_URL = 'https://github.com/login/device/code';
 export const GITHUB_ACCESS_TOKEN_URL = 'https://github.com/login/oauth/access_token';
 export const GITHUB_TOKEN_PAGE_URL =
-  'https://github.com/settings/tokens/new?scopes=repo&description=GH%20Release%20Downloader';
+  'https://github.com/settings/tokens/new?scopes=public_repo&description=GH%20Release%20Downloader';
 export const GITEE_TOKEN_PAGE_URL = 'https://gitee.com/profile/personal_access_tokens';
 
 export interface GithubDeviceSession {
@@ -57,37 +57,61 @@ export function getGithubOAuthClientId(): string {
   return '';
 }
 
-async function postFormJson(url: string, params: Record<string, string>): Promise<Record<string, unknown>> {
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      Accept: 'application/json',
-      'Content-Type': 'application/x-www-form-urlencoded',
-    },
-    body: new URLSearchParams(params),
-  });
-  const text = await response.text();
-  let data: unknown;
+async function postFormJson(
+  url: string,
+  params: Record<string, string>,
+  signal?: AbortSignal,
+): Promise<Record<string, unknown>> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 20_000);
+  const onAbort = () => controller.abort();
+  if (signal) {
+    if (signal.aborted) {
+      clearTimeout(timer);
+      throw abortError();
+    }
+    signal.addEventListener('abort', onAbort, { once: true });
+  }
   try {
-    data = JSON.parse(text);
-  } catch {
-    throw new Error(response.ok ? '授权服务返回了无法解析的响应' : `授权服务请求失败（HTTP ${response.status}）`);
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: new URLSearchParams(params),
+      signal: controller.signal,
+    });
+    const text = await response.text();
+    let data: unknown;
+    try {
+      data = JSON.parse(text);
+    } catch {
+      throw new Error(response.ok ? '授权服务返回了无法解析的响应' : `授权服务请求失败（HTTP ${response.status}）`);
+    }
+    if (!data || typeof data !== 'object') {
+      throw new Error('授权服务返回了空响应');
+    }
+    return data as Record<string, unknown>;
+  } catch (err) {
+    if (signal?.aborted) throw abortError();
+    if (err instanceof DOMException && err.name === 'AbortError') throw new Error('GitHub 授权请求超时，请检查网络后重试');
+    throw err;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', onAbort);
   }
-  if (!data || typeof data !== 'object') {
-    throw new Error('授权服务返回了空响应');
-  }
-  return data as Record<string, unknown>;
 }
 
-async function requestDeviceCode(clientId: string, scope: string): Promise<Record<string, unknown>> {
+async function requestDeviceCode(clientId: string, scope: string, signal?: AbortSignal): Promise<Record<string, unknown>> {
   const bridge = getBridge();
   if (bridge.oauthGithubDeviceCode) {
     return (await bridge.oauthGithubDeviceCode(clientId, scope)) as Record<string, unknown>;
   }
-  return postFormJson(GITHUB_DEVICE_CODE_URL, { client_id: clientId, scope });
+  return postFormJson(GITHUB_DEVICE_CODE_URL, { client_id: clientId, scope }, signal);
 }
 
-async function requestAccessToken(clientId: string, deviceCode: string): Promise<Record<string, unknown>> {
+async function requestAccessToken(clientId: string, deviceCode: string, signal?: AbortSignal): Promise<Record<string, unknown>> {
   const bridge = getBridge();
   if (bridge.oauthGithubAccessToken) {
     return (await bridge.oauthGithubAccessToken(clientId, deviceCode)) as Record<string, unknown>;
@@ -96,7 +120,7 @@ async function requestAccessToken(clientId: string, deviceCode: string): Promise
     client_id: clientId,
     device_code: deviceCode,
     grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
-  });
+  }, signal);
 }
 
 function abortError(): Error {
@@ -151,7 +175,7 @@ export async function authorizeGithubDevice(options: GithubDeviceFlowOptions): P
   const { clientId, scope = GITHUB_DEVICE_SCOPE, signal, onSession } = options;
   if (!clientId) throw new Error('未配置 GitHub OAuth Client ID');
 
-  const rawStart = (await requestDeviceCode(clientId, scope)) as DeviceCodeResponse;
+  const rawStart = (await requestDeviceCode(clientId, scope, signal)) as DeviceCodeResponse;
   if (!rawStart.device_code || !rawStart.user_code || !rawStart.verification_uri) {
     throw new Error(describeGithubError(rawStart.error || 'invalid_response', rawStart.error_description));
   }
@@ -172,7 +196,7 @@ export async function authorizeGithubDevice(options: GithubDeviceFlowOptions): P
   let intervalSec = session.intervalSec;
   while (Date.now() < deadline) {
     await wait(intervalSec * 1000, signal);
-    const raw = (await requestAccessToken(clientId, session.deviceCode)) as AccessTokenResponse;
+    const raw = (await requestAccessToken(clientId, session.deviceCode, signal)) as AccessTokenResponse;
     if (raw.access_token) return raw.access_token;
     if (raw.error === 'authorization_pending') continue;
     if (raw.error === 'slow_down') {

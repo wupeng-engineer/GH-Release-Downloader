@@ -33,7 +33,8 @@ export function renderMarkdown(markdown: string, baseUrl?: string, imageBaseUrl?
     USE_PROFILES: { html: true },
     ADD_ATTR: ['target', 'rel', 'loading', 'decoding', 'referrerpolicy', 'align'],
     FORBID_TAGS: ['style', 'script', 'iframe', 'form'],
-    FORBID_ATTR: ['onerror', 'onclick', 'onload'],
+    FORBID_ATTR: ['style', 'onerror', 'onclick', 'onload'],
+    ALLOWED_URI_REGEXP: /^(?:(?:https?|mailto):|[#/]|data:image\/(?:png|jpe?g|gif|webp|avif);base64,)/i,
   });
   if (typeof DOMParser === 'undefined') return sanitized;
   const doc = new DOMParser().parseFromString(`<div id="md-root">${sanitized}</div>`, 'text/html');

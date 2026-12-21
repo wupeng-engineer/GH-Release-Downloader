@@ -6,8 +6,13 @@ export interface ElectronDownloadOptions {
   fileName: string;
   directory: string;
   relativePath: string;
-  token?: string;
   resume?: boolean;
+}
+
+export interface StoredCredentials {
+  githubToken: string;
+  giteeToken: string;
+  webdavPassword: string;
 }
 
 export interface ElectronDownloadEvent {
@@ -40,6 +45,8 @@ export interface GhdrBridge {
   openFile?(path: string): Promise<void>;
   showItemInFolder?(path: string): Promise<void>;
   shareFile?(path: string): Promise<void>;
+  readSecrets?(): (StoredCredentials & { available?: boolean });
+  writeSecrets?(credentials: StoredCredentials): boolean;
   getVersion(): string;
 }
 

@@ -112,13 +112,16 @@ function withProtocol(url: string): string {
   return /^https?:\/\//i.test(url) ? url : `https://${url}`;
 }
 
-/** Normalize a user-supplied mirror prefix to an http(s) URL ending with `/`. */
+/** Normalize a user-supplied mirror prefix to an HTTPS URL ending with `/` (HTTP only for loopback). */
 export function normalizeMirrorPrefix(prefix: string): string {
   const raw = prefix.trim();
   if (!raw) return '';
   try {
     const u = new URL(withProtocol(raw));
     if (u.protocol !== 'https:' && u.protocol !== 'http:') return '';
+    if (u.username || u.password) return '';
+    const loopback = u.hostname === 'localhost' || u.hostname === '127.0.0.1' || u.hostname === '[::1]' || u.hostname === '::1';
+    if (u.protocol === 'http:' && !loopback) return '';
     let path = u.pathname || '/';
     if (!path.endsWith('/')) path += '/';
     return `${u.origin}${path}`;

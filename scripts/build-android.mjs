@@ -23,9 +23,9 @@ run('pnpm', ['exec', 'cap', 'sync', 'android']);
 
 const androidDir = path.join(root, 'android');
 if (isWindows) {
-  run('gradlew.bat', ['assembleDebug'], { cwd: androidDir, shell: true });
+  run('gradlew.bat', ['assembleRelease'], { cwd: androidDir, shell: true });
 } else {
-  run('bash', [path.join(androidDir, 'gradlew'), 'assembleDebug'], { cwd: androidDir });
+  run('bash', [path.join(androidDir, 'gradlew'), 'assembleRelease'], { cwd: androidDir });
 }
 
 const apkSource = path.join(
@@ -35,8 +35,8 @@ const apkSource = path.join(
   'build',
   'outputs',
   'apk',
-  'debug',
-  'app-debug.apk',
+  'release',
+  'app-release.apk',
 );
 if (!existsSync(apkSource)) {
   console.error(`[android] APK not found: ${apkSource}`);
@@ -45,6 +45,6 @@ if (!existsSync(apkSource)) {
 
 const outDir = path.join(root, 'release', 'android');
 mkdirSync(outDir, { recursive: true });
-const outFile = path.join(outDir, `GHRD-${pkg.version}-android-debug.apk`);
+const outFile = path.join(outDir, `GHRD-${pkg.version}-android-release.apk`);
 cpSync(apkSource, outFile);
 console.log(`[android] APK: ${path.relative(root, outFile)}`);

@@ -26,6 +26,8 @@ const api = {
   notify: (title, body) => ipcRenderer.invoke('app:notify', title, body),
   openFile: (target) => ipcRenderer.invoke('shell:open-file', target),
   showItemInFolder: (target) => ipcRenderer.invoke('shell:show-in-folder', target),
+  readSecrets: () => ipcRenderer.sendSync('secrets:get'),
+  writeSecrets: (credentials) => ipcRenderer.sendSync('secrets:set', credentials),
   getVersion: () => ipcRenderer.sendSync('app:get-version'),
   window: {
     minimize: () => ipcRenderer.send('window:minimize'),

@@ -54,7 +54,7 @@ export default function DiscoverScreen() {
         <section className="discover-lead">
           <div>
             <span className="eyebrow">Today&apos;s pick · 09:20 更新</span>
-            <h1>今天值得装的开源 Release</h1>
+            <h1>发现榜单</h1>
             <p>四组榜单，按下载热度与更新频率选取。点开直达仓库，挑版本下资产。</p>
           </div>
           <span className="lead-mark" aria-hidden="true"><Icon name="compass" size={24} /></span>

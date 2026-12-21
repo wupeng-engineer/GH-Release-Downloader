@@ -178,7 +178,7 @@ export function BrowserAuth({ provider, onToken }: BrowserAuthProps) {
           {provider === 'github'
             ? clientId
               ? '将打开 GitHub 设备授权页；输入一次性设备码并确认后，令牌会自动保存，无需粘贴。'
-              : '将打开 GitHub 令牌创建页；创建带 repo 权限的令牌后，复制粘贴到上方输入框。（如需一键设备授权，可配置 OAuth Client ID。）'
+              : '将打开 GitHub 令牌创建页；创建带 public_repo 权限的令牌后，复制粘贴到上方输入框（如需读取私有仓库可自行添加 repo 权限）。（如需一键设备授权，可配置 OAuth Client ID。）'
             : '将打开 Gitee 个人访问令牌页；创建令牌后复制粘贴到上方输入框。Gitee 目前不支持无密钥的设备授权。'}
         </p>
       )}

@@ -1,6 +1,7 @@
 import type { Settings } from '../lib/types';
 import { DEFAULT_MIRRORS, cloneMirrors, normalizeMirrors } from '../lib/mirror';
-import { loadStored, saveStored } from '../lib/storage';
+import { loadStored, removeStored, saveStored } from '../lib/storage';
+import { getBridge } from '../platform/bridge';
 
 export const APP_VERSION = '2.4.4';
 export const APP_VERSION_CODE = 32;
@@ -38,20 +39,50 @@ interface StoredTokens {
   webdavPassword: string;
 }
 
-export function loadCredentials(): StoredTokens {
-  return loadStored<StoredTokens>('ghrd.credentials', {
-    githubToken: '',
-    giteeToken: '',
-    webdavPassword: '',
-  });
+function cleanCredentials(value: Partial<StoredTokens> | null | undefined): StoredTokens {
+  const input = value && typeof value === 'object' ? value : {};
+  const pick = (key: keyof StoredTokens) => (typeof input[key] === 'string' ? input[key] as string : '');
+  return {
+    githubToken: pick('githubToken'),
+    giteeToken: pick('giteeToken'),
+    webdavPassword: pick('webdavPassword'),
+  };
 }
 
-export function saveCredentials(settings: Settings): void {
-  saveStored('ghrd.credentials', {
-    githubToken: settings.githubToken,
-    giteeToken: settings.giteeToken,
-    webdavPassword: settings.webdavPassword,
-  } satisfies StoredTokens);
+export function loadCredentials(): StoredTokens {
+  const legacy = cleanCredentials(loadStored<Partial<StoredTokens>>('ghrd.credentials', {}));
+  const bridge = getBridge();
+  if (bridge.isElectron && bridge.readSecrets) {
+    const secure = bridge.readSecrets();
+    if (secure && secure.available) {
+      const current = cleanCredentials(secure);
+      const merged = cleanCredentials({
+        githubToken: current.githubToken || legacy.githubToken,
+        giteeToken: current.giteeToken || legacy.giteeToken,
+        webdavPassword: current.webdavPassword || legacy.webdavPassword,
+      });
+      const hasLegacy = Boolean(legacy.githubToken || legacy.giteeToken || legacy.webdavPassword);
+      if (hasLegacy) {
+        const changed = merged.githubToken !== current.githubToken
+          || merged.giteeToken !== current.giteeToken
+          || merged.webdavPassword !== current.webdavPassword;
+        if (changed) bridge.writeSecrets?.(merged);
+        removeStored('ghrd.credentials');
+      }
+      return merged;
+    }
+  }
+  return legacy;
+}
+
+export function saveCredentials(settings: Pick<Settings, 'githubToken' | 'giteeToken' | 'webdavPassword'>): void {
+  const data: StoredTokens = cleanCredentials(settings);
+  const bridge = getBridge();
+  if (bridge.isElectron && bridge.writeSecrets && bridge.writeSecrets(data)) {
+    removeStored('ghrd.credentials');
+    return;
+  }
+  saveStored('ghrd.credentials', data);
 }
 
 export function loadSettings(): Settings {
@@ -66,6 +97,12 @@ export function loadSettings(): Settings {
   merged.githubToken = creds.githubToken || stored.githubToken || '';
   merged.giteeToken = creds.giteeToken || stored.giteeToken || '';
   merged.webdavPassword = creds.webdavPassword || stored.webdavPassword || '';
+  const hasLegacySettingsTokens = Boolean(stored.githubToken || stored.giteeToken || stored.webdavPassword);
+  if (hasLegacySettingsTokens) {
+    saveCredentials(merged);
+    const { githubToken: _g, giteeToken: _t, webdavPassword: _w, ...rest } = stored;
+    saveStored('ghrd.settings', rest);
+  }
   merged.concurrency = Math.min(8, Math.max(1, Number(merged.concurrency) || 4));
   merged.segments = Math.min(8, Math.max(1, Number(merged.segments) || 8));
   merged.subscriptionIntervalHours = Math.min(24, Math.max(1, Number(merged.subscriptionIntervalHours) || 6));

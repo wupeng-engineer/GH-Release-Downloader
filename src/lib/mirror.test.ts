@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_MIRRORS, buildRouteOrder, latencyTone, nextMirror, rewriteUrl, validateMirrorSource } from './mirror';
+import { DEFAULT_MIRRORS, buildRouteOrder, latencyTone, nextMirror, normalizeMirrorPrefix, rewriteUrl, validateMirrorSource } from './mirror';
 
 describe('mirror routing', () => {
   it('rewrites urls through proxies and keeps direct unchanged', () => {
@@ -27,5 +27,13 @@ describe('mirror routing', () => {
     expect(validateMirrorSource('https://example.com/mirrors.json')).toBe(true);
     expect(validateMirrorSource('file:///etc/passwd')).toBe(false);
     expect(DEFAULT_MIRRORS).toHaveLength(9);
+  });
+
+  it('requires HTTPS mirror prefixes except loopback hosts', () => {
+    expect(normalizeMirrorPrefix('https://ghfast.top')).toBe('https://ghfast.top/');
+    expect(normalizeMirrorPrefix('http://ghfast.top/')).toBe('');
+    expect(normalizeMirrorPrefix('https://user:pass@ghfast.top/')).toBe('');
+    expect(normalizeMirrorPrefix('http://127.0.0.1:8080')).toBe('http://127.0.0.1:8080/');
+    expect(normalizeMirrorPrefix('http://localhost:8080/mirror')).toBe('http://localhost:8080/mirror/');
   });
 });

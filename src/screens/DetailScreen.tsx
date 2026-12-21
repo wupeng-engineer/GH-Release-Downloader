@@ -193,6 +193,15 @@ export default function DetailScreen() {
   const activeTab = params.tab;
   const fav = store.isFavorite(repo.host, repo.owner, repo.name);
   const platformFilters: AccountPlatform[] = ['all', 'windows', 'macos', 'linux', 'android'];
+  const fallbackUrl = `https://${repo.host === 'gitee' ? 'gitee.com' : 'github.com'}/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.name)}`;
+  const externalUrl = (() => {
+    try {
+      const u = new URL(repo.htmlUrl);
+      return u.protocol === 'https:' || u.protocol === 'http:' ? u.href : fallbackUrl;
+    } catch {
+      return fallbackUrl;
+    }
+  })();
 
   return (
     <div className="screen">
@@ -206,7 +215,7 @@ export default function DetailScreen() {
         <button className={`icon-btn ${fav ? 'is-on' : ''}`} type="button" aria-label={fav ? '取消收藏' : '收藏此仓库'} onClick={() => store.toggleFavorite(repo)}>
           <Icon name="star" size={24} />
         </button>
-        <a className="icon-btn" href={repo.htmlUrl} target="_blank" rel="noreferrer" aria-label="在浏览器打开"><Icon name="link" size={24} /></a>
+        <a className="icon-btn" href={externalUrl} target="_blank" rel="noreferrer" aria-label="在浏览器打开"><Icon name="link" size={24} /></a>
       </div>
 
       <main className="content detail-content">
@@ -227,7 +236,7 @@ export default function DetailScreen() {
             <span><Icon name="clock" />{timeAgo(repo.updatedAt)}更新</span>
           </div>
           <div className="hero-actions">
-            <a className="btn btn--primary" href={repo.htmlUrl} target="_blank" rel="noreferrer"><Icon name="link" size={24} />在浏览器打开</a>
+            <a className="btn btn--primary" href={externalUrl} target="_blank" rel="noreferrer"><Icon name="link" size={24} />在浏览器打开</a>
             <button className="btn btn--soft" type="button" onClick={() => store.setDetailTab('releases')}><Icon name="download" size={24} />选资产下载</button>
           </div>
         </section>
@@ -267,12 +276,12 @@ export default function DetailScreen() {
             <div className="card-head">
               <div className="card-title"><Icon name="folder-open" />仓库入口</div>
             </div>
-            <a className="set-row" href={`${repo.htmlUrl}/releases`} target="_blank" rel="noreferrer">
+            <a className="set-row" href={`${externalUrl.replace(/\/$/, '')}/releases`} target="_blank" rel="noreferrer">
               <span className="set-glyph set-glyph--primary"><Icon name="package" /></span>
               <span className="set-main"><span className="set-title">Release 页面</span><span className="set-sub">{releases.length} 个版本 · 最新 {repo.latestVersion}</span></span>
               <Icon name="chevron-right" className="set-chev" />
             </a>
-            <a className="set-row" href={repo.htmlUrl} target="_blank" rel="noreferrer">
+            <a className="set-row" href={externalUrl} target="_blank" rel="noreferrer">
               <span className="set-glyph"><Icon name="code" /></span>
               <span className="set-main"><span className="set-title">源码与 Issues</span><span className="set-sub">{repo.defaultBranch} · {repo.starsText} stars</span></span>
               <Icon name="chevron-right" className="set-chev" />

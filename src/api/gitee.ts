@@ -49,11 +49,21 @@ interface GiteeUser {
   avatar_url?: string;
 }
 
-function withToken(url: string, token?: string): string {
-  if (!token?.trim()) return url;
-  const u = new URL(url);
-  u.searchParams.set('access_token', token.trim());
-  return u.toString();
+function authHeaders(token?: string): Record<string, string> | undefined {
+  const value = token?.trim();
+  return value ? { Authorization: `token ${value}` } : undefined;
+}
+
+function isAllowedGiteeDownloadUrl(raw: string): boolean {
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== 'https:' || url.username || url.password) return false;
+    const host = url.hostname.toLowerCase();
+    return host === 'gitee.com' || host.endsWith('.gitee.com')
+      || host === 'giteeusercontent.com' || host.endsWith('.giteeusercontent.com');
+  } catch {
+    return false;
+  }
 }
 
 function licenseText(license: GiteeRepoRaw['license']): string {
@@ -124,8 +134,8 @@ export function mapGiteeRelease(r: GiteeReleaseRaw): Release {
 }
 
 export async function getGiteeRepo(owner: string, name: string, token?: string, signal?: AbortSignal): Promise<Repo> {
-  const url = withToken(buildUrl(BASE, `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`), token);
-  const data = await requestJson<GiteeRepoRaw>(url, { signal });
+  const url = buildUrl(BASE, `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`);
+  const data = await requestJson<GiteeRepoRaw>(url, { signal, headers: authHeaders(token) });
   return mapGiteeRepo(data);
 }
 
@@ -136,18 +146,15 @@ export async function searchGiteeRepos(
   token?: string,
   signal?: AbortSignal,
 ): Promise<{ items: Repo[]; total: number; incomplete: boolean }> {
-  const url = withToken(buildUrl(BASE, '/search/repositories', { q, page, per_page: perPage }), token);
-  const data = await requestJson<GiteeRepoRaw[]>(url, { signal });
+  const url = buildUrl(BASE, '/search/repositories', { q, page, per_page: perPage });
+  const data = await requestJson<GiteeRepoRaw[]>(url, { signal, headers: authHeaders(token) });
   const items = (Array.isArray(data) ? data : []).map(mapGiteeRepo);
   return { items, total: items.length, incomplete: false };
 }
 
 export async function getGiteeReleases(owner: string, name: string, token?: string, signal?: AbortSignal): Promise<Release[]> {
-  const url = withToken(
-    buildUrl(BASE, `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/releases`, { page: 1, per_page: 20 }),
-    token,
-  );
-  const data = await requestJson<GiteeReleaseRaw[]>(url, { signal });
+  const url = buildUrl(BASE, `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/releases`, { page: 1, per_page: 20 });
+  const data = await requestJson<GiteeReleaseRaw[]>(url, { signal, headers: authHeaders(token) });
   return (Array.isArray(data) ? data : []).map(mapGiteeRelease);
 }
 
@@ -158,11 +165,8 @@ export async function getGiteeReleaseByTag(
   token?: string,
   signal?: AbortSignal,
 ): Promise<Release> {
-  const url = withToken(
-    buildUrl(BASE, `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/releases/tags/${encodeURIComponent(tag)}`),
-    token,
-  );
-  const data = await requestJson<GiteeReleaseRaw>(url, { signal });
+  const url = buildUrl(BASE, `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/releases/tags/${encodeURIComponent(tag)}`);
+  const data = await requestJson<GiteeReleaseRaw>(url, { signal, headers: authHeaders(token) });
   return mapGiteeRelease(data);
 }
 
@@ -181,11 +185,8 @@ export async function getGiteeReadme(
   token?: string,
   signal?: AbortSignal,
 ): Promise<ReadmeDoc> {
-  const url = withToken(
-    buildUrl(BASE, `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/readme`, { ref }),
-    token,
-  );
-  const data = await requestJson<{ content?: string; encoding?: string; name?: string; path?: string }>(url, { signal });
+  const url = buildUrl(BASE, `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/readme`, { ref });
+  const data = await requestJson<{ content?: string; encoding?: string; name?: string; path?: string }>(url, { signal, headers: authHeaders(token) });
   const content = data.content || '';
   if (!content.trim()) throw new Error('该仓库没有 README 文件');
   let text = content;
@@ -212,11 +213,8 @@ export async function getGiteeReadmeFile(
   token?: string,
   signal?: AbortSignal,
 ): Promise<ReadmeDoc> {
-  const url = withToken(
-    buildUrl(BASE, `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/contents/${path}`, { ref }),
-    token,
-  );
-  const data = await requestJson<{ content?: string; encoding?: string; name?: string; path?: string }>(url, { signal });
+  const url = buildUrl(BASE, `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/contents/${path}`, { ref });
+  const data = await requestJson<{ content?: string; encoding?: string; name?: string; path?: string }>(url, { signal, headers: authHeaders(token) });
   const content = data.content || '';
   if (!content.trim()) throw new Error(`未找到 ${path}`);
   let text = content;
@@ -274,11 +272,8 @@ export async function getGiteeTree(
 ): Promise<RepoTree> {
   const repoPath = `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`;
   try {
-    const url = withToken(
-      buildUrl(BASE, `${repoPath}/git/trees/${encodeURIComponent(ref || 'master')}`, { recursive: 1 }),
-      token,
-    );
-    const data = await requestJson<GiteeTreeResponse>(url, { signal, timeoutMs: 30_000 });
+    const url = buildUrl(BASE, `${repoPath}/git/trees/${encodeURIComponent(ref || 'master')}`, { recursive: 1 });
+    const data = await requestJson<GiteeTreeResponse>(url, { signal, timeoutMs: 30_000, headers: authHeaders(token) });
     if (Array.isArray(data.tree)) {
       return {
         entries: data.tree
@@ -320,11 +315,8 @@ async function walkGiteeContents(
     }
     const dir = queue.shift() ?? '';
     dirs += 1;
-    const url = withToken(
-      buildUrl(BASE, `${repoPath}/contents${dir ? `/${encPath(dir)}` : ''}`, { ref }),
-      token,
-    );
-    const data = await requestJson<GiteeContentItem[] | GiteeContentItem>(url, { signal, timeoutMs: 30_000 });
+    const url = buildUrl(BASE, `${repoPath}/contents${dir ? `/${encPath(dir)}` : ''}`, { ref });
+    const data = await requestJson<GiteeContentItem[] | GiteeContentItem>(url, { signal, timeoutMs: 30_000, headers: authHeaders(token) });
     const list = Array.isArray(data) ? data : [data];
     for (const item of list) {
       if (!item.path) continue;
@@ -346,8 +338,8 @@ export async function getGiteeFileContent(
   maxBytes = 8 * 1024 * 1024,
 ): Promise<RepoFileData> {
   const repoPath = `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`;
-  const url = withToken(buildUrl(BASE, `${repoPath}/contents/${encPath(path)}`, { ref }), token);
-  const data = await requestJson<GiteeContentItem | GiteeContentItem[]>(url, { signal, timeoutMs: 45_000 });
+  const url = buildUrl(BASE, `${repoPath}/contents/${encPath(path)}`, { ref });
+  const data = await requestJson<GiteeContentItem | GiteeContentItem[]>(url, { signal, timeoutMs: 45_000, headers: authHeaders(token) });
   if (Array.isArray(data)) throw new ApiError('这是一个目录，无法作为文件预览', 'bad-request');
   let bytes: Uint8Array;
   const content = data.content ?? '';
@@ -360,6 +352,9 @@ export async function getGiteeFileContent(
   } else if (content) {
     bytes = new TextEncoder().encode(content);
   } else if (data.download_url) {
+    if (!isAllowedGiteeDownloadUrl(data.download_url)) {
+      throw new ApiError('Gitee 返回了不受支持的下载地址', 'bad-request');
+    }
     const res = await requestBinary(data.download_url, { signal, timeoutMs: 45_000, maxBytes });
     bytes = res.bytes;
   } else {
@@ -384,6 +379,5 @@ export async function getGiteeRateLimit(): Promise<RateInfo> {
 }
 
 export async function getGiteeUser(token: string): Promise<GiteeUser> {
-  const url = withToken(`${BASE}/user`, token);
-  return requestJson<GiteeUser>(url);
+  return requestJson<GiteeUser>(`${BASE}/user`, { headers: authHeaders(token) });
 }

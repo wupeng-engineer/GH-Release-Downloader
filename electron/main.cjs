@@ -1,12 +1,211 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, Notification, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, Notification, Menu, session, safeStorage } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const crypto = require('node:crypto');
+const net = require('node:net');
+const { pathToFileURL } = require('node:url');
 
 /** @type {Map<string, { controller: AbortController, paused: boolean, cancelled: boolean }>} */
 const downloads = new Map();
 let mainWindow = null;
+
+const PROD_CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https:",
+  "font-src 'self' data:",
+  "connect-src 'self' https:",
+  "media-src 'self' blob: data: https:",
+  "frame-src 'self' blob:",
+  "worker-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+].join('; ');
+
+const DEV_CSP = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https:",
+  "font-src 'self' data:",
+  "connect-src 'self' https: http: ws: wss:",
+  "media-src 'self' blob: data: https:",
+  "frame-src 'self' blob:",
+  "worker-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+].join('; ');
+
+const CREDENTIAL_DEFAULTS = { githubToken: '', giteeToken: '', webdavPassword: '' };
+/** @type {Set<string> | null} */
+let approvedDirectories = null;
+
+function normalizeCredentials(value) {
+  const input = value && typeof value === 'object' ? value : {};
+  const pick = (key) => (typeof input[key] === 'string' ? input[key].slice(0, 8192) : '');
+  return {
+    githubToken: pick('githubToken'),
+    giteeToken: pick('giteeToken'),
+    webdavPassword: pick('webdavPassword'),
+  };
+}
+
+function credentialsFile() {
+  return path.join(app.getPath('userData'), 'credentials.bin');
+}
+
+function readCredentials() {
+  if (!safeStorage.isEncryptionAvailable()) return { available: false, ...CREDENTIAL_DEFAULTS };
+  try {
+    const file = credentialsFile();
+    if (!fs.existsSync(file)) return { available: true, ...CREDENTIAL_DEFAULTS };
+    const text = safeStorage.decryptString(fs.readFileSync(file));
+    return { available: true, ...normalizeCredentials(JSON.parse(text)) };
+  } catch {
+    return { available: false, ...CREDENTIAL_DEFAULTS };
+  }
+}
+
+function writeCredentials(value) {
+  if (!safeStorage.isEncryptionAvailable()) return false;
+  try {
+    const encrypted = safeStorage.encryptString(JSON.stringify(normalizeCredentials(value)));
+    const file = credentialsFile();
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const tmp = `${file}.tmp`;
+    fs.writeFileSync(tmp, encrypted, { mode: 0o600 });
+    fs.renameSync(tmp, file);
+    try { fs.chmodSync(file, 0o600); } catch { /* best effort on Windows */ }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function isPathWithin(parent, child) {
+  const rel = path.relative(path.resolve(parent), path.resolve(child));
+  return rel === '' || (rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
+}
+
+function defaultDownloadRoot() {
+  return path.join(app.getPath('downloads'), 'GHReleaseDownloader');
+}
+
+function approvedDirectoriesFile() {
+  return path.join(app.getPath('userData'), 'approved-dirs.json');
+}
+
+function loadApprovedDirectories() {
+  if (approvedDirectories) return approvedDirectories;
+  approvedDirectories = new Set();
+  try {
+    const raw = JSON.parse(fs.readFileSync(approvedDirectoriesFile(), 'utf8'));
+    if (Array.isArray(raw)) {
+      for (const item of raw) {
+        if (typeof item === 'string' && path.isAbsolute(item)) approvedDirectories.add(path.resolve(item));
+      }
+    }
+  } catch {
+    // no persisted approvals yet
+  }
+  return approvedDirectories;
+}
+
+function saveApprovedDirectories() {
+  const dirs = [...loadApprovedDirectories()];
+  try {
+    const file = approvedDirectoriesFile();
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify(dirs), 'utf8');
+  } catch {
+    // approval remains valid for this session
+  }
+}
+
+function approveDirectory(directory) {
+  const resolved = path.resolve(String(directory || ''));
+  if (!path.isAbsolute(resolved)) throw new Error('目录路径无效');
+  loadApprovedDirectories().add(resolved);
+  saveApprovedDirectories();
+  return resolved;
+}
+
+function isApprovedDirectory(directory) {
+  if (typeof directory !== 'string' || !path.isAbsolute(directory)) return false;
+  const resolved = path.resolve(directory);
+  const roots = [app.getPath('downloads'), defaultDownloadRoot(), ...loadApprovedDirectories()];
+  return roots.some((root) => isPathWithin(root, resolved));
+}
+
+function isApprovedLocalFile(target) {
+  if (typeof target !== 'string' || !target.trim()) return false;
+  const resolved = path.resolve(target);
+  const roots = [app.getPath('downloads'), defaultDownloadRoot(), ...loadApprovedDirectories()];
+  return roots.some((root) => isPathWithin(root, resolved));
+}
+
+function isPrivateHostname(hostname) {
+  const host = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
+  if (!host) return true;
+  if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal')) return true;
+  if (net.isIPv4(host)) {
+    const parts = host.split('.').map(Number);
+    const [a, b] = parts;
+    return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31)
+      || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224;
+  }
+  if (net.isIPv6(host)) {
+    if (host === '::' || host === '::1') return true;
+    if (host.startsWith('::ffff:')) return isPrivateHostname(host.slice(7));
+    return host.startsWith('fc') || host.startsWith('fd') || host.startsWith('fe8') || host.startsWith('fe9')
+      || host.startsWith('fea') || host.startsWith('feb') || host.startsWith('ff');
+  }
+  return false;
+}
+
+function isAllowedDownloadUrl(raw) {
+  try {
+    const url = new URL(String(raw));
+    return url.protocol === 'https:' && !url.username && !url.password && !isPrivateHostname(url.hostname);
+  } catch {
+    return false;
+  }
+}
+
+function isAllowedExternalUrl(raw) {
+  try {
+    const value = String(raw);
+    if (!value || value.length > 4096) return false;
+    const url = new URL(value);
+    return (url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}
+
+async function fetchWithValidatedRedirects(url, init) {
+  let current = url;
+  for (let i = 0; i < 8; i += 1) {
+    const response = await fetch(current, { ...init, redirect: 'manual' });
+    if (![301, 302, 303, 307, 308].includes(response.status)) return response;
+    const location = response.headers.get('location');
+    if (!location) throw new Error('下载重定向缺少目标地址');
+    let next;
+    try {
+      next = new URL(location, current).toString();
+    } catch {
+      throw new Error('下载重定向地址无效');
+    }
+    if (!isAllowedDownloadUrl(next)) throw new Error('下载地址被重定向到不受支持的地址');
+    try { await response.body?.cancel(); } catch { /* ignore */ }
+    current = next;
+  }
+  throw new Error('下载重定向次数过多');
+}
 
 function sendDownloadEvent(wc, payload) {
   if (wc && !wc.isDestroyed()) wc.send('download:event', payload);
@@ -43,20 +242,25 @@ async function postGithubOAuth(url, params) {
 
 function safeBaseDirectory(directory) {
   const raw = String(directory || '').trim();
-  if (!raw || raw.startsWith('/storage/') || raw.startsWith('/sdcard/')) {
-    return path.join(app.getPath('downloads'), 'GHReleaseDownloader');
+  if (!raw || raw.startsWith('/storage/') || raw.startsWith('/sdcard/') || !path.isAbsolute(raw)) {
+    return defaultDownloadRoot();
   }
-  return path.resolve(raw);
+  const resolved = path.resolve(raw);
+  if (!isApprovedDirectory(resolved)) throw new Error('下载目录未授权，请在设置中重新选择目录');
+  return resolved;
 }
 
 function safeTarget(base, relativePath, fileName) {
-  const segments = String(relativePath || '')
-    .split(/[\\/]+/)
-    .filter((part) => part && part !== '.' && part !== '..');
-  const name = path.basename(String(fileName || 'download.bin'));
+  const segments = String(relativePath || '').split(/[\\/]+/).filter(Boolean);
+  if (segments.some((part) => part === '.' || part === '..' || /[:\0]/.test(part))) {
+    throw new Error('非法的保存路径');
+  }
+  const name = path.basename(String(fileName || 'download.bin').trim());
+  if (!name || name === '.' || name === '..' || /[:\0]/.test(name)) {
+    throw new Error('非法的文件名');
+  }
   const target = path.resolve(base, ...segments, name);
-  const baseWithSep = base.endsWith(path.sep) ? base : base + path.sep;
-  if (!target.startsWith(baseWithSep)) throw new Error('非法的保存路径');
+  if (path.resolve(target) === path.resolve(base) || !isPathWithin(base, target)) throw new Error('非法的保存路径');
   return target;
 }
 
@@ -71,9 +275,9 @@ function sha256File(filePath) {
 }
 
 async function startDownload(wc, options) {
-  const { taskId, url, fileName, directory, relativePath, token, resume } = options || {};
+  const { taskId, url, fileName, directory, relativePath, resume } = options || {};
   if (!taskId || !url) throw new Error('缺少下载参数');
-  if (!/^https?:\/\//i.test(url)) throw new Error('仅支持 http/https 下载地址');
+  if (!isAllowedDownloadUrl(url)) throw new Error('仅支持 https 下载地址，且不能指向本机或内网');
 
   const base = safeBaseDirectory(directory);
   const filePath = safeTarget(base, relativePath, fileName);
@@ -94,12 +298,11 @@ async function startDownload(wc, options) {
   if (!resume && existingBytes > 0) await fsp.rm(partPath, { force: true });
 
   const headers = { 'User-Agent': `GHRD/${app.getVersion()}`, Accept: '*/*' };
-  if (token) headers.Authorization = /^Bearer\s/i.test(token) ? token : `Bearer ${token}`;
   if (startAt > 0) headers.Range = `bytes=${startAt}-`;
 
   let writeStream = null;
   try {
-    const response = await fetch(url, { redirect: 'follow', headers, signal: controller.signal });
+    const response = await fetchWithValidatedRedirects(url, { headers, signal: controller.signal });
     if (!response.ok && response.status !== 206) {
       throw Object.assign(new Error(`HTTP ${response.status}`), { statusCode: response.status });
     }
@@ -184,8 +387,39 @@ async function startDownload(wc, options) {
   }
 }
 
+function installContentSecurityPolicy() {
+  const csp = app.isPackaged ? PROD_CSP : DEV_CSP;
+  session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+    if (details.resourceType !== 'mainFrame') {
+      callback({ responseHeaders: details.responseHeaders });
+      return;
+    }
+    callback({
+      responseHeaders: {
+        ...(details.responseHeaders || {}),
+        'Content-Security-Policy': [csp],
+      },
+    });
+  });
+}
+
+function isAppNavigationAllowed(target, devUrl, prodUrl) {
+  if (app.isPackaged) {
+    return target === prodUrl || target.startsWith(`${prodUrl}#`) || target.startsWith(`${prodUrl}?`);
+  }
+  try {
+    const targetUrl = new URL(target);
+    const dev = new URL(devUrl);
+    return targetUrl.origin === dev.origin;
+  } catch {
+    return false;
+  }
+}
+
 function createWindow() {
   const isMac = process.platform === 'darwin';
+  const devUrl = process.env.VITE_DEV_SERVER_URL || 'http://127.0.0.1:5173';
+  const prodUrl = pathToFileURL(path.join(__dirname, '..', 'dist', 'index.html')).toString();
   mainWindow = new BrowserWindow({
     width: 1280,
     height: 800,
@@ -202,21 +436,31 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: true,
+      webviewTag: false,
+      allowRunningInsecureContent: false,
+      navigateOnDragDrop: false,
       spellcheck: false,
     },
   });
 
   mainWindow.once('ready-to-show', () => mainWindow.show());
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:\/\//i.test(url)) void shell.openExternal(url);
+    if (isAllowedExternalUrl(url)) void shell.openExternal(url);
     return { action: 'deny' };
   });
+  mainWindow.webContents.on('will-attach-webview', (event) => event.preventDefault());
+  const guardNavigation = (event, target) => {
+    if (isAppNavigationAllowed(target, devUrl, prodUrl)) return;
+    event.preventDefault();
+    if (isAllowedExternalUrl(target)) void shell.openExternal(target);
+  };
+  mainWindow.webContents.on('will-navigate', guardNavigation);
+  mainWindow.webContents.on('will-redirect', guardNavigation);
 
   if (app.isPackaged) {
     void mainWindow.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
   } else {
-    const devUrl = process.env.VITE_DEV_SERVER_URL || 'http://127.0.0.1:5173';
     void mainWindow.loadURL(devUrl);
   }
   mainWindow.on('closed', () => { mainWindow = null; });
@@ -235,7 +479,10 @@ if (!gotLock) {
 
   app.whenReady().then(() => {
     if (process.platform !== 'darwin') Menu.setApplicationMenu(null);
-    createWindow();
+    installContentSecurityPolicy();
+
+    ipcMain.on('secrets:get', (event) => { event.returnValue = readCredentials(); });
+    ipcMain.on('secrets:set', (event, value) => { event.returnValue = writeCredentials(value); });
 
     ipcMain.on('app:get-version', (event) => { event.returnValue = app.getVersion(); });
     ipcMain.on('window:minimize', (event) => BrowserWindow.fromWebContents(event.sender)?.minimize());
@@ -251,13 +498,13 @@ if (!gotLock) {
     });
 
     ipcMain.handle('shell:open-external', async (_event, url) => {
-      if (!/^https?:\/\//i.test(String(url || ''))) throw new Error('仅支持打开 http/https 链接');
-      await shell.openExternal(url);
+      if (!isAllowedExternalUrl(url)) throw new Error('仅支持打开 http/https 链接');
+      await shell.openExternal(String(url));
     });
 
     ipcMain.handle('oauth:github-device-code', async (_event, payload) => {
       const clientId = String((payload && payload.clientId) || '').trim();
-      const scope = String((payload && payload.scope) || 'repo').trim().slice(0, 200) || 'repo';
+      const scope = String((payload && payload.scope) || 'public_repo').trim().slice(0, 200) || 'public_repo';
       if (!clientId || clientId.length > 200) throw new Error('GitHub OAuth Client ID 无效');
       return postGithubOAuth('https://github.com/login/device/code', { client_id: clientId, scope });
     });
@@ -280,11 +527,16 @@ if (!gotLock) {
         properties: ['openDirectory', 'createDirectory'],
         title: '选择下载目录',
       };
-      const dir = safeBaseDirectory(current);
+      let dir;
+      try {
+        dir = safeBaseDirectory(current);
+      } catch {
+        dir = defaultDownloadRoot();
+      }
       if (dir && fs.existsSync(dir)) options.defaultPath = dir;
       const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
       if (result.canceled || result.filePaths.length === 0) return null;
-      return result.filePaths[0];
+      return approveDirectory(result.filePaths[0]);
     });
 
     ipcMain.handle('download:start', async (event, options) => {
@@ -317,6 +569,9 @@ if (!gotLock) {
       const { fileName, relativePath, directory, data } = payload || {};
       const base = safeBaseDirectory(directory);
       const target = safeTarget(base, relativePath, fileName);
+      if (!data || typeof data.byteLength !== 'number' || data.byteLength > 200 * 1024 * 1024) {
+        throw new Error('非法的文件数据');
+      }
       await fsp.mkdir(path.dirname(target), { recursive: true });
       await fsp.writeFile(target, Buffer.from(data));
       return { saved: true, path: target };
@@ -329,13 +584,18 @@ if (!gotLock) {
 
     ipcMain.handle('shell:open-file', async (_event, target) => {
       if (!target) throw new Error('文件路径为空');
+      if (!isApprovedLocalFile(String(target))) throw new Error('不允许打开下载目录之外的文件');
       const error = await shell.openPath(String(target));
       if (error) throw new Error(error);
     });
 
     ipcMain.handle('shell:show-in-folder', async (_event, target) => {
-      if (target) shell.showItemInFolder(String(target));
+      if (!target) throw new Error('文件路径为空');
+      if (!isApprovedLocalFile(String(target))) throw new Error('不允许显示下载目录之外的文件');
+      shell.showItemInFolder(String(target));
     });
+
+    createWindow();
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();

@@ -6,6 +6,8 @@
 一个使用同一套代码覆盖 **移动端 / 折叠屏 / 桌面端** 的 GitHub / Gitee Release 查询与下载工具。支持 Windows 桌面（Electron）与 Android（Capacitor），并保留可直接运行的 Web 开发模式。
 
 > 项目协议：GPL-3.0-only · 当前版本：v2.4.4
+>
+> 详细变更记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 功能特性
 
@@ -40,7 +42,7 @@
 | 平台 | 形态 | 状态 |
 | --- | --- | --- |
 | Windows 10/11 x64 | Electron 便携版 `.exe` + `.zip` | 支持（GitHub Actions 构建） |
-| Android 7.0+（minSdk 23） | Capacitor WebView APK | 支持（当前为 debug 签名 APK） |
+| Android 7.0+（minSdk 23） | Capacitor WebView APK | 支持（release 签名，未配置 keystore 时回退 debug） |
 | 折叠屏 / 平板 | Web 响应式双栏布局 | 支持 |
 | Web | Vite 开发 / 静态构建 | 支持（开发与调试） |
 | macOS / Linux 桌面 | Electron | 已配置 electron-builder 目标，可按需启用 |
@@ -52,10 +54,10 @@
 ## 技术栈
 
 - React 19 + TypeScript 5.8 + Vite 6
-- Electron 35 + electron-builder 26（Windows 桌面打包）
+- Electron 45 + electron-builder 26（Windows 桌面打包）
 - Capacitor 7（Android 容器，`@capacitor/filesystem`、`@capacitor/share`）
 - marked + DOMPurify（Markdown 渲染与净化）
-- Vitest 3（单元测试）
+- Vitest 5（单元测试）
 
 ## 快速开始
 
@@ -111,14 +113,27 @@ pnpm android:sync    # 仅同步 Web 资源到 Android 工程
 pnpm android:build   # 构建 dist + cap sync + Gradle 打包并复制 APK 到 release/android
 ```
 
-产物：`release/android/GHRD-<version>-android-debug.apk`。
+产物：`release/android/GHRD-<version>-android-release.apk`。
 
 Android 构建要求 `JAVA_HOME` 指向 JDK 21，并设置好 `ANDROID_HOME` / `ANDROID_SDK_ROOT`。也可直接：
 
 ```bash
 cd android
-./gradlew assembleDebug
+./gradlew assembleRelease
 ```
+
+### Android 发布签名
+
+在 `android/keystore.properties`（已被 `.gitignore` 忽略）配置：
+
+```properties
+storeFile=/absolute/path/to/release.jks
+storePassword=******
+keyAlias=release
+keyPassword=******
+```
+
+或使用环境变量 `ANDROID_KEYSTORE_PATH`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`。GitHub Actions 的标签构建会从仓库 Secrets 读取 `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`；未配置时本地或普通手动构建会回退为 debug 签名，仅用于测试。
 
 ### 版本发布
 
@@ -140,7 +155,7 @@ cd android
 | --- | --- | --- |
 | [CI](.github/workflows/ci.yml) | push 到 `master` / `main`、PR | 安装依赖、类型检查、单元测试、生产构建 |
 | [Build & Release](.github/workflows/release.yml) | push 标签 `v*`、手动触发 | 并行构建 Windows 桌面端与 Android APK；标签构建自动创建 GitHub Release |
-| 产物 | Actions artifacts | `GHRD-windows-x64`（exe + zip）、`GHRD-android`（apk） |
+| 产物 | Actions artifacts | `GHRD-windows-x64`（exe + zip）、`GHRD-android`（release apk） |
 
 ### 手动触发下载构建产物
 
@@ -179,8 +194,16 @@ cd android
 
 - GitHub 未配置令牌时使用匿名 API（60 次/小时），可能触发 `API 速率已用尽`，请在设置中配置 Token。
 - 公共镜像线路可用性会随时间变化，可在设置页测速、增删改源或恢复默认。
-- Android 发布包当前使用 debug 签名；正式分发前建议配置 release keystore 与签名。
+- Android 发布包在未配置 release keystore 时会回退为 debug 签名；正式分发前请配置上述签名信息。
 - 桌面端当前未签名；GitHub Actions 产出的 exe/zip 为便携版。
+
+## 安全说明
+
+- Electron 渲染进程启用 `sandbox`、禁用 `webviewTag`，生产包内置 CSP 内容安全策略；导航、新窗口与外部链接仅允许 `http/https`。
+- GitHub / Gitee / WebDAV 令牌在 Electron 中通过 `safeStorage` 加密保存到独立凭据文件，Web 端保存在浏览器本地存储。
+- 下载与本地文件操作限制在已授权目录内；Gitee 令牌通过请求头发送，日志与错误信息不输出令牌内容。
+- GitHub Actions 使用固定提交 SHA 的官方 Action，发布作业仅授予 `contents: write`，Android 发布构建支持 keystore 签名。
+- OAuth 设备码默认申请 `public_repo` 权限；需要访问私有仓库时请在个人令牌创建页自行添加 `repo` 权限。
 
 ## 许可
 

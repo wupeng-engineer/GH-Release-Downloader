@@ -295,7 +295,7 @@ function FilePreview({ file, repo, branch }: { file: RepoFileData; repo: Repo; b
 
       {kind === 'pdf' && (
         <div className="code-pdf-wrap">
-          {blobUrl ? <iframe className="code-pdf-frame" title={file.name} src={blobUrl} /> : <div className="code-state muted">无法加载 PDF</div>}
+          {blobUrl ? <iframe className="code-pdf-frame" title={file.name} src={blobUrl} sandbox="" referrerPolicy="no-referrer" /> : <div className="code-state muted">无法加载 PDF</div>}
           <p className="code-preview-note">如果内嵌 PDF 无法显示，可点击上方「下载」或「仓库查看」打开。</p>
         </div>
       )}

@@ -711,7 +711,6 @@ export class DownloadEngine {
           fileName,
           directory: this.settings.downloadDir,
           relativePath,
-          token: undefined,
         });
         const received = event.received ?? event.total ?? task.totalBytes;
         const total = event.total ?? task.totalBytes;

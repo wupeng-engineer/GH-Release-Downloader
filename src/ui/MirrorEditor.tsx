@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { Mirror } from '../lib/types';
+import { isValidMirrorPrefix } from '../lib/mirror';
 import { store } from '../state/store';
 import { Icon } from './Icon';
 
@@ -15,6 +16,7 @@ export function MirrorEditor({ mirror, onClose }: MirrorEditorProps) {
   const [prefix, setPrefix] = useState(mirror?.prefix ?? '');
   const [note, setNote] = useState(mirror?.note ?? '');
   const [latency, setLatency] = useState(String(mirror?.latencyMs ?? 260));
+  const [error, setError] = useState('');
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -26,12 +28,17 @@ export function MirrorEditor({ mirror, onClose }: MirrorEditorProps) {
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    if (!direct && !isValidMirrorPrefix(prefix)) {
+      setError('请输入有效的 HTTPS 镜像前缀地址（仅本机回环地址允许 HTTP）');
+      return;
+    }
     const latencyMs = Math.max(1, Math.min(99999, Math.round(Number(latency) || 260)));
     const ok = store.saveMirror(
       { name, prefix, note, latencyMs, p50Ms: Math.max(latencyMs, mirror?.p50Ms ?? latencyMs + 30) },
       mirror?.id,
     );
     if (ok) onClose();
+    else setError('保存失败，请检查线路名称和前缀是否有效');
   };
 
   return (
@@ -71,7 +78,8 @@ export function MirrorEditor({ mirror, onClose }: MirrorEditorProps) {
               placeholder="https://ghfast.top/"
               inputMode="url"
             />
-            <p className="form-hint">支持 http(s) 链接，不补全路径时自动以 / 结尾；留空前缀的直连线路不可修改。</p>
+            <p className="form-hint">仅支持 HTTPS 前缀（本机回环地址除外），不补全路径时自动以 / 结尾；直连线路不可修改。</p>
+            {error ? <p className="form-hint form-hint--error">{error}</p> : null}
           </div>
           <div className="mirror-editor-field">
             <label htmlFor="mirror-editor-note">备注</label>

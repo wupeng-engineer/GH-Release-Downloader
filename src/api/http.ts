@@ -102,12 +102,34 @@ export async function requestBinary(
       void res.body?.cancel();
       throw new ApiError('文件过大，暂不支持在线预览（最大 8 MB）', 'too-large', 413);
     }
-    const buffer = await res.arrayBuffer();
-    if (maxBytes && buffer.byteLength > maxBytes) {
-      throw new ApiError('文件过大，暂不支持在线预览（最大 8 MB）', 'too-large', 413);
+    const reader = res.body?.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    if (reader) {
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (!value) continue;
+          total += value.byteLength;
+          if (maxBytes && total > maxBytes) {
+            await reader.cancel();
+            throw new ApiError('文件过大，暂不支持在线预览（最大 8 MB）', 'too-large', 413);
+          }
+          chunks.push(value);
+        }
+      } finally {
+        reader.releaseLock?.();
+      }
+    }
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
     }
     return {
-      bytes: new Uint8Array(buffer),
+      bytes,
       contentType: res.headers.get('content-type') ?? '',
     };
   } catch (err) {

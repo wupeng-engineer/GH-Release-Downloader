@@ -20,3 +20,6 @@ ios/App/build/
 .env.*
 !.env.example
 docs/design/ghrd/node_modules/
+android/keystore.properties
+*.jks
+*.keystore
