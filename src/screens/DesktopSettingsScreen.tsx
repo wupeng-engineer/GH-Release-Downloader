@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { store, useAppState, type SettingsSection } from '../state/store';
 import type { AccountPlatform, Mirror } from '../lib/types';
-import { APP_VERSION, APP_VERSION_CODE, MIRROR_POOL_DATE } from '../state/settings';
-import { formatBytes } from '../lib/format';
+import { APP_VERSION, APP_VERSION_CODE } from '../state/settings';
+import { formatBytes, formatDateTime } from '../lib/format';
+import { latestMirrorTestAt } from '../lib/mirror';
 import { AppLogo, Icon } from '../ui/Icon';
 import { BrowserAuth } from '../ui/BrowserAuth';
 import { DskSidebar, DskStatusbar, DskTitlebar } from '../ui/DesktopShell';
@@ -84,7 +85,7 @@ function mirrorBarValue(m: Mirror): number {
 }
 
 export default function DesktopSettingsScreen() {
-  const { settings, settingsSection, logs, subscriptions, rate, update } = useAppState();
+  const { settings, settingsSection, logs, subscriptions, rate, update, mirrorTesting } = useAppState();
   const [editor, setEditor] = useState<{ mirror: Mirror | null } | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const section = SECTION_META[settingsSection] ? settingsSection : 'download';
@@ -94,6 +95,9 @@ export default function DesktopSettingsScreen() {
   const warnings = logs.filter((l) => l.level === 'w').length;
   const subUpdates = subscriptions.filter((s) => s.hasUpdate).length;
   const effectiveFixed = settings.fixedMirror === 'auto' ? mirrors[0]?.id : settings.fixedMirror;
+  const latestTest = latestMirrorTestAt(mirrors);
+  const testing = Object.keys(mirrorTesting).length > 0;
+  const mirrorStatusText = latestTest ? `${formatDateTime(latestTest)} 测速` : '尚未测速';
   const savedAt = new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false });
 
   const tokenTail = (token: string) => (token ? token.slice(-4) : '未设置');
@@ -246,26 +250,36 @@ export default function DesktopSettingsScreen() {
                           <button className="btn btn--sm" type="button" onClick={() => setEditor({ mirror: null })}>
                             <Icon name="plus" />新增线路
                           </button>
-                          <button className="btn btn--sm btn--ghost" type="button" onClick={() => store.refreshMirrors()}>
-                            <Icon name="refresh" />测速
+                          <button className="btn btn--sm btn--ghost" type="button" disabled={testing} onClick={() => void store.refreshMirrors()}>
+                            <Icon name="refresh" />{testing ? '测速中…' : '测速'}
                           </button>
                         </div>
                       </div>
                       <div className="dsk-card-body">
-                        <p className="dsk-note-line" style={{ marginTop: -2 }}>按真实 Release 资产 URL 测速；自动选路顺序为 首选 → 其余候选 → 直连。可增删改线路，失败任务会按当前线路池换源重试。</p>
+                        <p className="dsk-note-line" style={{ marginTop: -2 }}>测速会实际请求公开 Release 测试文件（直连探测 GitHub API）并更新延迟与可用状态；自动选路按延迟从低到高并保留直连回退。可增删改线路，失败任务会按当前线路池换源重试。</p>
                         <div className="dsk-mirrors">
                           {mirrors.map((m, idx) => {
                             const isFixed = effectiveFixed === m.id;
-                            const slow = m.latencyMs > 320;
+                            const isTesting = Boolean(mirrorTesting[m.id]);
+                            const slow = m.lastTestOk === true && m.latencyMs > 320;
+                            const barValue = m.lastTestOk === true ? mirrorBarValue(m) : 0;
                             return (
                               <div className={`dsk-mrow${isFixed ? ' is-fixed' : ''}`} key={m.id}>
                                 <span className="dsk-mrank">{String(idx + 1).padStart(2, '0')}</span>
                                 <div className="dsk-mname">
                                   <strong>{m.name}{m.preferred ? <span className="dsk-tagline" style={{ color: 'var(--color-primary)' }}> 首选</span> : null}</strong>
-                                  <span>{m.host} · {m.note}</span>
+                                  <span>{m.host} · {m.note}{m.lastTestOk === false && m.lastTestError ? ` · ${m.lastTestError}` : ''}</span>
                                 </div>
-                                <span className="dsk-mbar"><b style={{ width: `${mirrorBarValue(m)}%`, background: slow ? 'var(--color-warning)' : undefined }} /></span>
-                                <span className="dsk-mlat" style={slow ? { color: 'var(--color-warning)' } : undefined}>{m.latencyMs} ms<small>P50 {m.p50Ms} ms</small></span>
+                                <span className="dsk-mbar"><b style={{ width: `${barValue}%`, background: slow ? 'var(--color-warning)' : m.lastTestOk === false ? 'var(--color-danger)' : undefined }} /></span>
+                                <span className="dsk-mlat" style={slow ? { color: 'var(--color-warning)' } : m.lastTestOk === false ? { color: 'var(--color-danger)' } : undefined}>
+                                  {isTesting
+                                    ? '测速中'
+                                    : m.lastTestOk === false
+                                      ? '不可用'
+                                      : m.lastTestOk === true
+                                        ? <>{m.latencyMs} ms<small>P50 {m.p50Ms} ms</small></>
+                                        : '未测速'}
+                                </span>
                                 <span className="dsk-mactions">
                                   <button className="dsk-mact" type="button" onClick={() => toggleFixed(m)}>{fixedLabel(m)}</button>
                                   <button className="dsk-mact" type="button" onClick={() => setEditor({ mirror: m })}>编辑</button>
@@ -477,7 +491,7 @@ export default function DesktopSettingsScreen() {
                         <div className="dsk-info-strip">
                           <div><span>协议</span><strong>GPL-3.0</strong></div>
                           <div><span>数据目录</span><strong>{formatBytes(logs.length * 256)} 日志缓存</strong></div>
-                          <div><span>线路池</span><strong>{MIRROR_POOL_DATE} 实测</strong></div>
+                          <div><span>线路池</span><strong>{mirrorStatusText}</strong></div>
                         </div>
                       </div>
                     </section>
@@ -509,7 +523,7 @@ export default function DesktopSettingsScreen() {
               </div>
 
               <div className="dsk-foot-actions">
-                <span>设置即时保存 · 最近保存 {savedAt} · 线路池 {MIRROR_POOL_DATE} 实测</span>
+                <span>设置即时保存 · 最近保存 {savedAt} · 线路池 {mirrorStatusText}</span>
                 <div className="acts">
                   <button className="btn btn--ghost" type="button" onClick={() => store.resetSettings()}>恢复默认</button>
                   <a className="btn btn--primary" href="#/home" onClick={(e) => { e.preventDefault(); store.navigate('/home'); }}>

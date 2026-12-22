@@ -2,6 +2,26 @@
 
 本文件记录 GH Release Downloader 的重要功能、修复与安全改动，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [2.7.0] - 2026-12-22
+
+### 新增
+
+- 镜像线路池支持真实测速：测速会直连探测公开 Release 测试文件并更新每条线路的延迟、P50 与可用状态；结果持久化保存并展示最近测速时间，自动选路优先使用测速可用线路并按真实延迟排序，保留直连回退。
+- README 新增“应用截图”章节，加入桌面端与移动端共 10 张由真实运行构建产物连接 GitHub API、执行真实镜像测速后截取的界面图片（`docs/screenshots/`）。
+- GitHub Actions 工作流升级到 Node 24 运行时版本：`actions/checkout`、`pnpm/action-setup`、`actions/setup-node`、`actions/setup-java`、`actions/upload-artifact`、`actions/download-artifact` 与 `softprops/action-gh-release`，去掉 Node 20 弃用警告。
+
+### 变更
+
+- 镜像编辑器的“预估延迟”改名为“排序延迟”，明确其只用于测速前的排序估计；下载与镜像设置页、线路选择器和侧栏线路卡片改为展示“未测速 / 测速中 / 不可用（含错误原因）/ 真实延迟”，不再显示写死的默认测速值。
+- 桌面端下载任务校验卡片底部的版本号改为读取 `APP_VERSION`，不再写死旧版本。
+
+### 修复
+
+- 图标改由打包后的 SVG sprite 内联注入 DOM，不再运行时请求 `icons.svg`，修复 Android WebView 中图标丢失、延迟出现和切换页面闪烁。
+- Android 下载引擎改用 Capacitor 保留的原始 Web `fetch`（`CapacitorWebFetch`）进行 Range 探测与分片流式下载，绕过 `CapacitorHttp` 的整包缓冲，修复移动端全部镜像下载失败的问题。
+- Android 接入系统返回键/返回手势回调：优先关闭更新弹窗与浮层、退出详情并返回上一层路由，仅在首页根部允许系统退出应用。
+- 线路池“测速”改为真实网络探测：并发请求公开 Release 测试文件（直连探测 GitHub API），记录每条线路的可用状态、延迟、P50 与最近测速时间；移除“2026-12 内置实测”固定文案，未测速线路显示“未测速”，测速失败线路自动排到健康线路之后。
+
 ## [2.6.0] - 2026-12-21
 
 ### 修复

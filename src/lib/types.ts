@@ -25,6 +25,12 @@ export interface Mirror {
   prefix: string;
   latencyMs: number;
   p50Ms: number;
+  /** Timestamp of the last completed live probe. */
+  lastTestedAt?: number;
+  /** true = reachable in last probe, false = failed/unavailable, undefined = never tested. */
+  lastTestOk?: boolean;
+  /** Short error reason from the last failed probe. */
+  lastTestError?: string;
   preferred?: boolean;
   auto?: boolean;
   /** true for entries shipped with the app; built-ins (except direct) can still be edited/deleted */

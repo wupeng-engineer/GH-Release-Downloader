@@ -43,6 +43,24 @@ class RangeUnsupportedError extends Error {
   }
 }
 
+/**
+ * Capacitor 开启 CapacitorHttp 后会把 window.fetch 替换成原生整包缓冲请求，
+ * 无法流式读取 Range 分片（移动端下载会全部失败）。
+ * native-bridge 在打补丁前保留了原始 fetch 为 window.CapacitorWebFetch，
+ * 下载引擎优先使用它，浏览器/桌面端则直接走原生 fetch。
+ */
+type CapacitorFetchWindow = Window & {
+  CapacitorWebFetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+};
+
+export function downloadFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  if (typeof window !== 'undefined') {
+    const capFetch = (window as CapacitorFetchWindow).CapacitorWebFetch;
+    if (typeof capFetch === 'function') return capFetch.call(window, input, init);
+  }
+  return fetch(input, init);
+}
+
 export class DownloadEngine {
   private runs = new Map<string, RunState>();
   private queue: string[] = [];
@@ -389,7 +407,7 @@ export class DownloadEngine {
     if (!forceSingle) {
       try {
         const probeCtrl = new AbortController();
-        const probe = await fetch(finalUrl, {
+        const probe = await downloadFetch(finalUrl, {
           method: 'GET',
           headers: { Range: 'bytes=0-0' },
           signal: probeCtrl.signal,
@@ -449,7 +467,7 @@ export class DownloadEngine {
       const from = seg.start + seg.received;
       const headers: Record<string, string> = {};
       if (rangeSupported) headers.Range = `bytes=${from}-${seg.end}`;
-      const res = await fetch(finalUrl, { headers, signal: controller.signal });
+      const res = await downloadFetch(finalUrl, { headers, signal: controller.signal });
       if (!res.ok) {
         if (res.status === 403) throw new Error('线路返回 403（Token 无权限或线路已失效）');
         if (res.status === 404) throw new Error('资产不存在或版本已删除（404）');

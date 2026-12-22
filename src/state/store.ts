@@ -1,11 +1,12 @@
 import { useSyncExternalStore } from 'react';
-import { createEngine, type DownloadEngine } from '../downloads/engine';
+import { createEngine, downloadFetch, type DownloadEngine } from '../downloads/engine';
 import { fetchFileContent, fetchRate, fetchReleases, fetchRepo, fetchTree, searchRepos } from '../api';
 import {
   DEFAULT_MIRRORS,
   buildMirrorFromDraft,
   cloneMirrors,
   isValidMirrorPrefix,
+  probeMirror,
   normalizeMirrorPrefix,
   normalizeMirrors,
   type MirrorDraft,
@@ -148,6 +149,7 @@ export interface AppState {
   rankLoading: Record<string, boolean>;
   rankErrors: Record<string, string | null>;
   update: UpdateState;
+  mirrorTesting: Record<string, boolean>;
 }
 
 const APP_KEY = {
@@ -499,6 +501,7 @@ export class Store {
       rankLoading: {},
       rankErrors: {},
       update: { ...emptyUpdateState(), dismissedTag: dismissedTag || null },
+      mirrorTesting: {},
     };
 
     this.engine = createEngine(
@@ -1175,6 +1178,37 @@ export class Store {
   closeOverlay(): void {
     this.setState({ overlay: 'none' });
     this.applyHtmlState();
+  }
+
+  /**
+   * Android 系统返回键/返回手势前端处理。
+   * 返回 true 表示已消费（关闭弹窗/浮层或返回上一层路由），false 则允许系统退出应用。
+   */
+  handleBackGesture(): boolean {
+    if (this.state.update.modalOpen) {
+      this.dismissUpdateModal();
+      return true;
+    }
+    if (this.state.overlay !== 'none') {
+      this.closeOverlay();
+      return true;
+    }
+    const { route, params } = this.state;
+    if (
+      (route === 'home' || route === 'discover' || route === 'favorites' || route === 'subscriptions') &&
+      params.owner &&
+      params.name
+    ) {
+      this.detailKey = '';
+      this.setState({ detail: emptyDetail(params.tab || 'releases'), detailDemo: false });
+      this.navigate(route === 'discover' ? '/discover' : route === 'home' ? '/home' : `/${route}`);
+      return true;
+    }
+    if (route !== 'home') {
+      this.navigate('/home');
+      return true;
+    }
+    return false;
   }
 
   toggleBatch(): void {
@@ -1921,9 +1955,77 @@ export class Store {
     }
   }
 
-  refreshMirrors(): void {
-    this.pushToast('线路池为内置实测数据（2026-12），当前无需更新', 'info');
-    this.addLog('i', 'MirrorPool', '线路池测速完成', '使用内置 2026-12 实测数据');
+  async refreshMirrors(): Promise<void> {
+    if (Object.keys(this.state.mirrorTesting).length > 0) {
+      this.pushToast('线路池正在测速，请稍候…', 'info');
+      return;
+    }
+    const mirrors = this.getMirrors();
+    const testing: Record<string, boolean> = {};
+    for (const mirror of mirrors) testing[mirror.id] = true;
+    this.setState({ mirrorTesting: testing });
+    this.pushToast('正在实测各镜像线路延迟…', 'info');
+    this.addLog('i', 'MirrorPool', '开始线路池测速', `共 ${mirrors.length} 条线路 · 实际请求 Release 测试文件/GitHub API`);
+
+    try {
+      const testedAt = Date.now();
+      const testedPrefixes = new Map(mirrors.map((m) => [m.id, m.prefix]));
+      const results = await Promise.all(
+        mirrors.map(async (mirror) => ({
+          id: mirror.id,
+          result: await probeMirror(mirror, {
+            fetchImpl: downloadFetch,
+            githubToken: this.state.settings.githubToken || undefined,
+          }),
+        })),
+      );
+      const resultById = new Map(results.map((item) => [item.id, item.result]));
+      const next = this.getMirrors().map((mirror) => {
+        const result = resultById.get(mirror.id);
+        if (!result || testedPrefixes.get(mirror.id) !== mirror.prefix) return mirror;
+        if (!result.ok) {
+          return {
+            ...mirror,
+            lastTestedAt: testedAt,
+            lastTestOk: false,
+            lastTestError: result.error || '不可用',
+          };
+        }
+        return {
+          ...mirror,
+          latencyMs: result.latencyMs ?? mirror.latencyMs,
+          p50Ms: result.p50Ms ?? mirror.p50Ms,
+          lastTestedAt: testedAt,
+          lastTestOk: true,
+          lastTestError: undefined,
+        };
+      });
+      this.setState({ mirrorTesting: {} });
+      this.setMirrors(next);
+      const okCount = results.filter((item) => item.result.ok).length;
+      const failedCount = results.length - okCount;
+      this.pushToast(
+        `测速完成：${okCount} 条可用${failedCount > 0 ? `，${failedCount} 条不可用` : ''}`,
+        okCount > 0 ? 'ok' : 'error',
+      );
+      this.addLog(
+        okCount > 0 ? 'i' : 'w',
+        'MirrorPool',
+        '线路池测速完成',
+        results
+          .map((item) =>
+            item.result.ok
+              ? `${item.id} ${item.result.latencyMs} ms`
+              : `${item.id} 不可用(${item.result.error || '未知错误'})`,
+          )
+          .join('；'),
+      );
+    } catch (err) {
+      this.setState({ mirrorTesting: {} });
+      const message = err instanceof Error ? err.message : String(err);
+      this.pushToast(`测速失败：${message}`, 'error');
+      this.addLog('e', 'MirrorPool', '线路池测速失败', message);
+    }
   }
 
   setActiveRankKey(key: string | null): void {

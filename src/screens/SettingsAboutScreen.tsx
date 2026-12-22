@@ -1,10 +1,13 @@
 import { store, useAppState } from '../state/store';
 import { AppStatusBar } from '../ui/Shell';
 import { AppLogo, Icon } from '../ui/Icon';
-import { APP_VERSION, APP_VERSION_CODE, MIRROR_POOL_DATE } from '../state/settings';
+import { APP_VERSION, APP_VERSION_CODE } from '../state/settings';
+import { formatDateTime } from '../lib/format';
+import { latestMirrorTestAt } from '../lib/mirror';
 
 export default function SettingsAboutScreen() {
   const { settings, update } = useAppState();
+  const latestTest = latestMirrorTestAt(store.getMirrors());
 
   return (
     <div className="screen">
@@ -29,7 +32,7 @@ export default function SettingsAboutScreen() {
             <div className="dsk-info-strip">
               <div><span>协议</span><strong>GPL-3.0</strong></div>
               <div><span>技术栈</span><strong>React · Electron · Capacitor</strong></div>
-              <div><span>线路池</span><strong>{MIRROR_POOL_DATE} 实测</strong></div>
+              <div><span>线路池</span><strong>{latestTest ? `${formatDateTime(latestTest)} 测速` : '尚未测速'}</strong></div>
             </div>
           </div>
         </section>

@@ -1,6 +1,8 @@
 import type { MouseEvent } from 'react';
 import { store, useAppState } from '../state/store';
 import { APP_VERSION, APP_VERSION_CODE } from '../state/settings';
+import { formatDateTime } from '../lib/format';
+import { latestMirrorTestAt } from '../lib/mirror';
 import { AppLogo, Icon } from './Icon';
 
 type NavKey = 'home' | 'discover' | 'downloads' | 'settings' | 'favorites' | 'subscriptions';
@@ -52,8 +54,15 @@ export function DskSidebar({ active }: { active: NavKey }) {
   const queued = tasks.filter((t) => ['queued', 'running', 'paused', 'verifying'].includes(t.status)).length;
   const mirrors = store.getMirrors();
   const preferred = mirrors.find((m) => m.id === settings.fixedMirror) ?? mirrors[0];
-  const latency = preferred?.latencyMs ?? 128;
-  const activeSegments = latency < 200 ? 10 : latency < 400 ? 8 : 6;
+  const latestTest = latestMirrorTestAt(mirrors);
+  const latency = preferred?.latencyMs ?? 0;
+  const hasLatency = Boolean(preferred && preferred.lastTestOk === true);
+  const activeSegments = hasLatency ? (latency < 200 ? 10 : latency < 400 ? 8 : 6) : 0;
+  const preferredLabel = preferred?.lastTestOk === false
+    ? '不可用'
+    : hasLatency
+      ? `${latency} ms`
+      : '未测速';
   const subUpdates = subscriptions.filter((s) => s.hasUpdate && s.ignoredTag !== s.latestTag).length;
 
   const go = (path: string) => (e: MouseEvent<HTMLAnchorElement>) => {
@@ -126,16 +135,16 @@ export function DskSidebar({ active }: { active: NavKey }) {
       <div className="dsk-side-foot">
         <div className="dsk-line-card">
           <div className="dsk-line-top">
-            <span className="dsk-live"><i />线路池在线</span>
+            <span className="dsk-live"><i />{latestTest ? '线路池已测速' : '线路池未测速'}</span>
             <span className="mono">{mirrors.length} 条</span>
           </div>
-          <div className="dsk-line-name">{preferred?.name ?? 'GH-Proxy'} <span>{latency} ms</span></div>
+          <div className="dsk-line-name">{preferred?.name ?? 'GH-Proxy'} <span>{preferredLabel}</span></div>
           <div className="dsk-line-track">
             {Array.from({ length: 12 }, (_, i) => (
               <i key={i} style={i >= activeSegments ? { background: 'var(--color-line-strong)' } : undefined} />
             ))}
           </div>
-          <span className="dsk-line-sub">自动选路 · 2026-12 实测池</span>
+          <span className="dsk-line-sub">自动选路 · {latestTest ? `最近测速 ${formatDateTime(latestTest)}` : '尚未测速'}</span>
         </div>
         <div className="dsk-side-ver">
           <span>版本 v{APP_VERSION} ({APP_VERSION_CODE})</span>

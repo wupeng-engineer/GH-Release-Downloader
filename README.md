@@ -5,7 +5,7 @@
 
 一个使用同一套代码覆盖 **移动端 / 折叠屏 / 桌面端** 的 GitHub / Gitee Release 查询与下载工具。支持 Windows 桌面（Electron）与 Android（Capacitor），并保留可直接运行的 Web 开发模式。
 
-> 项目协议：GPL-3.0-only · 当前版本：v2.5.0
+> 项目协议：GPL-3.0-only · 当前版本：v2.7.0
 >
 > 详细变更记录见 [CHANGELOG.md](CHANGELOG.md)。
 
@@ -53,6 +53,28 @@
 | 折叠屏 / 平板 | Web 响应式双栏布局 | 支持 |
 | Web | Vite 开发 / 静态构建 | 支持（开发与调试） |
 | macOS / Linux 桌面 | Electron | 已配置 electron-builder 目标，可按需启用 |
+
+## 应用截图
+
+以下截图来自真实运行的应用构建，由无头 Edge 打开本地构建产物后连接 GitHub API 并执行真实镜像测速生成，页面数据为实际接口返回。
+
+### 桌面端
+
+| 首页搜索与仓库详情 | 发现榜单 |
+| --- | --- |
+| ![桌面端首页：搜索列表与仓库版本资产](docs/screenshots/desktop-home.png) | ![桌面端发现页：榜单与所选仓库详情](docs/screenshots/desktop-discover.png) |
+| **下载任务与 SHA-256 校验** | **仓库代码与 README 浏览** |
+| ![桌面端下载队列、任务详情与校验信息](docs/screenshots/desktop-downloads.png) | ![桌面端仓库代码树与 README 渲染](docs/screenshots/desktop-code.png) |
+| **线路池与真实测速** | **关于与版本更新** |
+| ![桌面端下载与镜像设置中的线路池和真实测速结果](docs/screenshots/desktop-mirrors.png) | ![桌面端关于页与版本更新设置](docs/screenshots/desktop-about.png) |
+
+### 移动端
+
+| 首页搜索 | 仓库详情与资产选择 |
+| --- | --- |
+| ![移动端首页搜索结果](docs/screenshots/mobile-home.png) | ![移动端仓库详情与 Release 资产选择](docs/screenshots/mobile-detail.png) |
+| **仓库代码与文件预览** | **线路池与真实测速** |
+| ![移动端仓库代码树与文件预览](docs/screenshots/mobile-code.png) | ![移动端线路池与真实测速结果](docs/screenshots/mobile-mirrors.png) |
 
 ## 界面设计
 
@@ -154,12 +176,12 @@ keyPassword=******
    pnpm version:sync
    ```
    - `src/lib/version.ts` 的 `APP_VERSION` 与 `APP_VERSION_CODE` 会自动更新；
-   - Android `versionName` 直接读取 `package.json`，`versionCode` 由 `android/app/build.gradle` 自动计算为 `MAJOR * 10000 + MINOR * 100 + PATCH`（例如 `2.5.0` → `20500`）；
+   - Android `versionName` 直接读取 `package.json`，`versionCode` 由 `android/app/build.gradle` 自动计算为 `MAJOR * 10000 + MINOR * 100 + PATCH`（例如 `2.7.0` → `20700`）；
    - `pnpm build` / `pnpm desktop:build` / `pnpm android:build` 也会在构建前自动执行同步。
 3. 提交版本改动后创建并推送 tag：
    ```bash
    pnpm version:tag
-   git push origin v2.5.0
+   git push origin v2.7.0
    ```
    `pnpm version:tag` 会校验工作区是否干净，并只创建与 `package.json` 一致的 `v<version>` tag。
 4. GitHub Actions 的 **Build & Release** 工作流会校验 `version.ts` 与 tag 是否匹配（tag 不是 `v<package.json version>` 时会失败），然后构建 Windows 与 Android 安装包，自动上传构建产物并创建 / 更新对应的 GitHub Release。

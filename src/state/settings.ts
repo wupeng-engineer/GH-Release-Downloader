@@ -4,7 +4,6 @@ import { loadStored, removeStored, saveStored } from '../lib/storage';
 import { getBridge } from '../platform/bridge';
 
 export { APP_VERSION, APP_VERSION_CODE } from '../lib/version';
-export const MIRROR_POOL_DATE = '2026-12';
 
 export const DEFAULT_SETTINGS: Settings = {
   githubToken: '',

@@ -96,6 +96,116 @@ export const DEFAULT_MIRRORS: Mirror[] = [
 
 export const MIRROR_IDS: MirrorId[] = DEFAULT_MIRRORS.map((m) => m.id);
 
+/**
+ * A small, public GitHub Release asset used for live mirror probes.
+ * It is only 1.8 KB, so probes are cheap even when a proxy ignores Range.
+ */
+export const MIRROR_PROBE_URL = 'https://github.com/cli/cli/releases/download/v2.63.2/gh_2.63.2_checksums.txt';
+const MIRROR_PROBE_FILE_MARKER = 'gh_2.63.2_linux_386.deb';
+const GITHUB_PROBE_API_URL = 'https://api.github.com/repos/cli/cli/releases/tags/v2.63.2';
+export const MIRROR_PROBE_TIMEOUT_MS = 5000;
+export const MIRROR_PROBE_SAMPLES = 3;
+
+export interface MirrorProbeOptions {
+  fetchImpl?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+  probeUrl?: string;
+  timeoutMs?: number;
+  samples?: number;
+  signal?: AbortSignal;
+  githubToken?: string;
+}
+
+export interface MirrorProbeResult {
+  ok: boolean;
+  latencyMs: number | null;
+  p50Ms: number | null;
+  error?: string;
+}
+
+function nowMs(): number {
+  return typeof performance !== 'undefined' ? performance.now() : Date.now();
+}
+
+function probeErrorMessage(err: unknown): string {
+  if (!(err instanceof Error)) return '请求失败';
+  if (err.name === 'AbortError') return '超时';
+  if (/failed to fetch|networkerror|load failed|network request failed/i.test(err.message)) return '网络不可达';
+  return err.message || '请求失败';
+}
+
+/** Run one real probe through a mirror and return its latency stats. */
+export async function probeMirror(mirror: Mirror, options: MirrorProbeOptions = {}): Promise<MirrorProbeResult> {
+  const fetchImpl = options.fetchImpl ?? ((input: RequestInfo | URL, init?: RequestInit) => fetch(input, init));
+  const probeUrl = options.probeUrl ?? MIRROR_PROBE_URL;
+  const isDirect = mirror.id === 'direct' || !mirror.prefix;
+  const target = isDirect ? GITHUB_PROBE_API_URL : rewriteUrl(probeUrl, mirror.id, [mirror]);
+  const timeoutMs = options.timeoutMs ?? MIRROR_PROBE_TIMEOUT_MS;
+  const sampleCount = Math.max(1, Math.round(options.samples ?? MIRROR_PROBE_SAMPLES));
+  const timings: number[] = [];
+  let lastError = '请求失败';
+
+  for (let sample = 0; sample < sampleCount; sample += 1) {
+    if (options.signal?.aborted) {
+      lastError = '已取消';
+      break;
+    }
+    const controller = new AbortController();
+    const onAbort = () => controller.abort();
+    options.signal?.addEventListener('abort', onAbort, { once: true });
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const started = nowMs();
+    try {
+      const headers: Record<string, string> = isDirect
+        ? { Accept: 'application/vnd.github+json', 'Cache-Control': 'no-cache' }
+        : { Range: 'bytes=0-2047', 'Cache-Control': 'no-cache' };
+      if (isDirect && options.githubToken) headers.Authorization = `Bearer ${options.githubToken}`;
+      const res = await fetchImpl(target, {
+        method: 'GET',
+        headers,
+        cache: 'no-store',
+        redirect: 'follow',
+        signal: controller.signal,
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const body = await res.arrayBuffer();
+      if (body.byteLength === 0) throw new Error('返回内容为空');
+      const preview = new TextDecoder().decode(body);
+      if (isDirect) {
+        let tag = '';
+        try {
+          tag = String((JSON.parse(preview) as { tag_name?: unknown }).tag_name ?? '');
+        } catch {
+          tag = '';
+        }
+        if (tag !== 'v2.63.2') throw new Error('返回内容异常');
+      } else if (!preview.includes(MIRROR_PROBE_FILE_MARKER)) {
+        throw new Error('返回内容异常');
+      }
+      timings.push(Math.max(1, Math.round(nowMs() - started)));
+    } catch (err) {
+      lastError = probeErrorMessage(err);
+    } finally {
+      clearTimeout(timer);
+      options.signal?.removeEventListener('abort', onAbort);
+    }
+  }
+
+  if (timings.length === 0) return { ok: false, latencyMs: null, p50Ms: null, error: lastError };
+  const sorted = [...timings].sort((a, b) => a - b);
+  const p50 = sorted[Math.floor((sorted.length - 1) / 2)];
+  const mean = Math.round(timings.reduce((sum, value) => sum + value, 0) / timings.length);
+  return { ok: true, latencyMs: mean, p50Ms: p50 };
+}
+
+export function latestMirrorTestAt(mirrors: Mirror[]): number | null {
+  let latest: number | null = null;
+  for (const mirror of mirrors) {
+    if (typeof mirror.lastTestedAt !== 'number' || !Number.isFinite(mirror.lastTestedAt)) continue;
+    if (latest === null || mirror.lastTestedAt > latest) latest = mirror.lastTestedAt;
+  }
+  return latest;
+}
+
 export function cloneMirrors(mirrors: Mirror[] = DEFAULT_MIRRORS): Mirror[] {
   return mirrors.map((m) => ({ ...m }));
 }
@@ -197,6 +307,15 @@ export function normalizeMirrors(raw: unknown): Mirror[] {
       prefix,
       latencyMs,
       p50Ms,
+      lastTestedAt:
+        typeof candidate.lastTestedAt === 'number' && Number.isFinite(candidate.lastTestedAt)
+          ? candidate.lastTestedAt
+          : undefined,
+      lastTestOk: typeof candidate.lastTestOk === 'boolean' ? candidate.lastTestOk : undefined,
+      lastTestError:
+        typeof candidate.lastTestError === 'string' && candidate.lastTestError.trim()
+          ? candidate.lastTestError.trim().slice(0, 120)
+          : undefined,
       preferred: Boolean(candidate.preferred),
       builtin: Boolean(candidate.builtin),
     });
@@ -232,7 +351,12 @@ export function rewriteUrl(url: string, mirrorId: MirrorId, mirrors: Mirror[] = 
  * The direct fallback is retained as the last slot whenever available.
  */
 export function buildRouteOrder(fixed: MirrorId | 'auto', mirrors: Mirror[] = DEFAULT_MIRRORS, maxAttempts = 4): Mirror[] {
-  const sorted = [...mirrors].sort((a, b) => a.latencyMs - b.latencyMs);
+  const sorted = [...mirrors].sort((a, b) => {
+    const aFailed = a.lastTestOk === false ? 1 : 0;
+    const bFailed = b.lastTestOk === false ? 1 : 0;
+    if (aFailed !== bFailed) return aFailed - bFailed;
+    return a.latencyMs - b.latencyMs;
+  });
   const direct = sorted.find((m) => m.id === 'direct');
   const proxies = sorted.filter((m) => m.id !== 'direct');
   const limit = Math.max(1, maxAttempts);
@@ -277,6 +401,7 @@ export function latencyBars(ms: number): number {
 }
 
 export function latencyNote(mirror: Mirror): string {
+  if (mirror.lastTestOk === false) return mirror.lastTestError || '不可用';
   if (mirror.id === 'direct') return '直连回退';
   if (mirror.id === 'gitmirror') return '超时较多';
   return mirror.note || '';

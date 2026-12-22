@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { store, useAppState } from '../state/store';
 import type { AccountPlatform, Asset, Repo, Scope } from '../lib/types';
 import { formatBytes, formatNumber, timeAgo } from '../lib/format';
+import { latestMirrorTestAt } from '../lib/mirror';
 import { Icon } from '../ui/Icon';
 import { DskSidebar, DskStatusbar, DskTitlebar } from '../ui/DesktopShell';
 import { EmptyHint } from '../ui/Shell';
@@ -57,6 +58,14 @@ export default function DesktopHomeScreen() {
   const [kindFilter, setKindFilter] = useState<'all' | 'checksum'>('all');
   const inputRef = useRef<HTMLInputElement>(null);
   const rankScrollRef = useRef<HTMLDivElement>(null);
+  const preferredMirror = settings.fixedMirror !== 'auto'
+    ? settings.mirrors.find((m) => m.id === settings.fixedMirror)
+    : [...settings.mirrors].sort((a, b) => a.latencyMs - b.latencyMs)[0];
+  const mirrorStatus = preferredMirror?.lastTestOk === false
+    ? `${preferredMirror.name} 不可用`
+    : preferredMirror?.lastTestOk
+      ? `${preferredMirror.name} ${preferredMirror.latencyMs} ms`
+      : latestMirrorTestAt(settings.mirrors) === null ? '未测速' : `${preferredMirror?.name ?? '线路'} 未测速`;
   const isDiscover = route === 'discover';
 
   useEffect(() => {
@@ -588,7 +597,7 @@ export default function DesktopHomeScreen() {
       </div>
 
       <DskStatusbar
-        left={`就绪 · ${hostLabel} API ${formatNumber(rateRemaining)} / ${formatNumber(rateLimit)} · 线路 GH-Proxy 128 ms`}
+        left={`就绪 · ${hostLabel} API ${formatNumber(rateRemaining)} / ${formatNumber(rateLimit)} · 线路 ${mirrorStatus}`}
         right="SHA-256 校验已开启"
       />
     </div>

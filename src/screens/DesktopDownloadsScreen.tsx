@@ -5,6 +5,7 @@ import { formatBytes, formatClock, formatSpeed, formatTime } from '../lib/format
 import { Icon } from '../ui/Icon';
 import { DskSidebar, DskStatusbar, DskTitlebar } from '../ui/DesktopShell';
 import { MirrorPicker } from '../ui/MirrorPicker';
+import { APP_VERSION } from '../state/settings';
 
 interface TaskMeta {
   label: string;
@@ -306,7 +307,7 @@ export default function DesktopDownloadsScreen() {
                       </div>
                       <div className="dsk-verify-foot">
                         <span><strong>校验失败不会自动删除文件</strong>，仅标记任务并保留供复核</span>
-                        <span className="mono">v2.4.4</span>
+                        <span className="mono">v{APP_VERSION}</span>
                       </div>
                     </section>
 

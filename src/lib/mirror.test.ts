@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_MIRRORS, buildRouteOrder, latencyTone, nextMirror, normalizeMirrorPrefix, rewriteUrl, validateMirrorSource } from './mirror';
+import {
+  DEFAULT_MIRRORS,
+  buildRouteOrder,
+  latencyTone,
+  latestMirrorTestAt,
+  nextMirror,
+  normalizeMirrorPrefix,
+  normalizeMirrors,
+  probeMirror,
+  rewriteUrl,
+  validateMirrorSource,
+} from './mirror';
 
 describe('mirror routing', () => {
   it('rewrites urls through proxies and keeps direct unchanged', () => {
@@ -35,5 +46,55 @@ describe('mirror routing', () => {
     expect(normalizeMirrorPrefix('https://user:pass@ghfast.top/')).toBe('');
     expect(normalizeMirrorPrefix('http://127.0.0.1:8080')).toBe('http://127.0.0.1:8080/');
     expect(normalizeMirrorPrefix('http://localhost:8080/mirror')).toBe('http://localhost:8080/mirror/');
+  });
+
+  it('keeps live probe fields and deprioritizes failed mirrors', () => {
+    const mirrors = normalizeMirrors([
+      { ...DEFAULT_MIRRORS[0], latencyMs: 50, lastTestedAt: 1000, lastTestOk: false, lastTestError: '超时' },
+      { ...DEFAULT_MIRRORS[1], latencyMs: 300, lastTestedAt: 2000, lastTestOk: true },
+    ]);
+    expect(mirrors[0].lastTestOk).toBe(false);
+    expect(mirrors[0].lastTestError).toBe('超时');
+    expect(latestMirrorTestAt(mirrors)).toBe(2000);
+    expect(buildRouteOrder('auto', mirrors).map((m) => m.id).slice(0, 2)).toEqual(['ghfast', 'gh-proxy']);
+  });
+
+  it('probes a proxy with a ranged request and validates content', async () => {
+    const seen: Array<{ url: string; range?: string }> = [];
+    const mirror = normalizeMirrors([{ ...DEFAULT_MIRRORS[0], prefix: 'https://example.test/' }])[0];
+    const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const headers = new Headers(init?.headers);
+      seen.push({ url: String(input), range: headers.get('range') ?? undefined });
+      return new Response('sha256  gh_2.63.2_linux_386.deb', { status: 200 });
+    }) as typeof fetch;
+    const result = await probeMirror(mirror, { fetchImpl, samples: 2, timeoutMs: 1000 });
+    expect(result.ok).toBe(true);
+    expect(result.latencyMs).toBeGreaterThan(0);
+    expect(result.p50Ms).toBeGreaterThan(0);
+    expect(seen).toHaveLength(2);
+    expect(seen[0].url).toContain('https://example.test/https://github.com/cli/cli/releases/download/');
+    expect(seen[0].range).toBe('bytes=0-2047');
+  });
+
+  it('reports failed probes and probes direct via GitHub API', async () => {
+    const failed = await probeMirror(DEFAULT_MIRRORS[0], {
+      samples: 1,
+      timeoutMs: 1000,
+      fetchImpl: (async () => { throw new Error('Failed to fetch'); }) as typeof fetch,
+    });
+    expect(failed).toMatchObject({ ok: false, error: '网络不可达' });
+
+    let calledUrl = '';
+    const direct = DEFAULT_MIRRORS.find((m) => m.id === 'direct')!;
+    const ok = await probeMirror(direct, {
+      samples: 1,
+      timeoutMs: 1000,
+      fetchImpl: (async (input: RequestInfo | URL) => {
+        calledUrl = String(input);
+        return new Response(JSON.stringify({ tag_name: 'v2.63.2' }), { status: 200 });
+      }) as typeof fetch,
+    });
+    expect(ok.ok).toBe(true);
+    expect(calledUrl).toBe('https://api.github.com/repos/cli/cli/releases/tags/v2.63.2');
   });
 });

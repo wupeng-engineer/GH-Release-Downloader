@@ -50,6 +50,11 @@ export function MirrorPicker({ title = '选择镜像线路', current, onPick, on
           </button>
           {mirrors.map((m) => {
             const on = current === m.id;
+            const latency = m.lastTestOk === false
+              ? `不可用${m.lastTestError ? `（${m.lastTestError}）` : ''}`
+              : m.lastTestOk === true
+                ? `${m.latencyMs} ms`
+                : '未测速';
             return (
               <button
                 key={m.id}
@@ -59,7 +64,7 @@ export function MirrorPicker({ title = '选择镜像线路', current, onPick, on
               >
                 <span className="mirror-picker-main">
                   <strong>{m.name}{m.id === 'direct' ? ' · 直连' : ''}</strong>
-                  <span>{m.host} · {m.latencyMs} ms{m.note ? ` · ${m.note}` : ''}</span>
+                  <span>{m.host} · {latency}{m.note ? ` · ${m.note}` : ''}</span>
                 </span>
                 {on ? <Icon name="check" size={20} /> : null}
               </button>

@@ -1,4 +1,23 @@
 import type { CSSProperties } from 'react';
+import iconSprite from '../assets/icons.svg?raw';
+
+/**
+ * 把 SVG sprite 内联进 DOM。
+ * 之前用 <use href="icons.svg#..."> 依赖运行时加载外部文件，WebView/Capacitor 下
+ * 首次解析及缓存切换时会出现图标消失、延迟很久才出现的问题。
+ */
+function mountIconSprite(): void {
+  if (typeof document === 'undefined' || !document.body) return;
+  if (document.getElementById('ghrd-icon-sprite')) return;
+  const host = document.createElement('div');
+  host.id = 'ghrd-icon-sprite';
+  host.setAttribute('aria-hidden', 'true');
+  host.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden;pointer-events:none';
+  host.innerHTML = iconSprite;
+  document.body.insertBefore(host, document.body.firstChild);
+}
+
+mountIconSprite();
 
 /**
  * 图标来源：Tabler outline（与设计稿同一套）。
@@ -48,10 +67,11 @@ export interface IconProps {
 }
 
 export function Icon({ name, size = 24, className = 'icon', style, title }: IconProps) {
+  mountIconSprite();
   return (
     <svg className={className} width={size} height={size} style={style} aria-hidden={title ? undefined : true} role={title ? 'img' : undefined}>
       {title ? <title>{title}</title> : null}
-      <use href={`icons.svg#ic-tabler-${normalizeIcon(name)}`} />
+      <use href={`#ic-tabler-${normalizeIcon(name)}`} />
     </svg>
   );
 }

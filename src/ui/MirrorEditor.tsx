@@ -92,7 +92,7 @@ export function MirrorEditor({ mirror, onClose }: MirrorEditorProps) {
             />
           </div>
           <div className="mirror-editor-field">
-            <label htmlFor="mirror-editor-latency">预估延迟（ms）</label>
+            <label htmlFor="mirror-editor-latency">排序延迟（ms）</label>
             <input
               id="mirror-editor-latency"
               className="input mono"
@@ -102,7 +102,7 @@ export function MirrorEditor({ mirror, onClose }: MirrorEditorProps) {
               value={latency}
               onChange={(e) => setLatency(e.target.value)}
             />
-            <p className="form-hint">自动选路按延迟从小到大排序，越小越优先尝试。</p>
+            <p className="form-hint">仅用于测速前的排序估计；保存后会在下次测速时更新为真实延迟。</p>
           </div>
         </div>
         <footer className="mirror-editor-foot">
