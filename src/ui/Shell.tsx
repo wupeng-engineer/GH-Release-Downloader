@@ -3,19 +3,11 @@ import type { Repo, TaskStatus } from '../lib/types';
 import { AppLogo, Icon } from './Icon';
 import { store, useAppState } from '../state/store';
 
-export const ACTIVE_TASK_STATUS: TaskStatus[] = ['queued', 'running', 'paused', 'verifying'];
+export const ACTIVE_TASK_STATUS: TaskStatus[] = ['queued', 'running', 'paused', 'verifying', 'verify-pending'];
 
 export function AppStatusBar() {
-  return (
-    <div className="statusbar" aria-hidden="true">
-      <span>9:41</span>
-      <span className="sb-right">
-        <span className="sb-signal"><i /><i /><i /><i /></span>
-        <Icon name="wifi" className="sb-wifi" size={15} />
-        <span className="sb-battery"><i /></span>
-      </span>
-    </div>
-  );
+  // 真实设备已有系统状态栏，这里只保留顶部安全区占位。
+  return <div className="statusbar" aria-hidden="true" />;
 }
 
 export interface TopBarProps {

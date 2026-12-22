@@ -59,6 +59,10 @@ interface NativeAppUpdaterPlugin {
 
 interface NativeFileSaverPlugin {
   saveText(options: { fileName: string; content: string; mimeType?: string }): Promise<{ path?: string; fileName?: string; uri?: string }>;
+  beginWrite(options: { fileName: string; relativePath: string; mimeType?: string }): Promise<{ sessionId: string }>;
+  appendWrite(options: { sessionId: string; data: string }): Promise<void>;
+  finishWrite(options: { sessionId: string }): Promise<{ path?: string; fileName?: string; uri?: string; digest?: string }>;
+  abortWrite(options: { sessionId: string }): Promise<{ aborted?: boolean }>;
 }
 
 export interface GhdrBridge {
@@ -75,6 +79,14 @@ export interface GhdrBridge {
   oauthGithubDeviceCode?(clientId: string, scope: string): Promise<Record<string, unknown>>;
   oauthGithubAccessToken?(clientId: string, deviceCode: string): Promise<Record<string, unknown>>;
   saveBlob(options: { fileName: string; relativePath: string; directory: string; blob: Blob }): Promise<{ path?: string; saved: boolean }>;
+  /** Android 原生流式保存，避免整文件 base64/ArrayBuffer 占用 WebView 内存，并返回增量 SHA-256。 */
+  saveBlobStream?(options: {
+    fileName: string;
+    relativePath: string;
+    directory: string;
+    chunks: Blob[];
+    onProgress?: (written: number) => void;
+  }): Promise<{ path?: string; uri?: string; digest?: string; saved: boolean }>;
   saveLog?(text: string, fileName: string): Promise<{ path?: string; saved: boolean }>;
   notify(title: string, body: string): Promise<void>;
   openFile?(path: string): Promise<void>;
@@ -168,6 +180,55 @@ async function capacitorSaveBlob(fileName: string, relativePath: string, blob: B
   return { path: res.uri || path, saved: true };
 }
 
+const NATIVE_STREAM_CHUNK = 512 * 1024;
+
+function guessMimeType(fileName: string): string {
+  const lower = fileName.toLowerCase();
+  if (lower.endsWith('.apk')) return 'application/vnd.android.package-archive';
+  if (lower.endsWith('.zip')) return 'application/zip';
+  if (lower.endsWith('.7z')) return 'application/x-7z-compressed';
+  if (lower.endsWith('.exe')) return 'application/vnd.microsoft.portable-executable';
+  if (lower.endsWith('.deb')) return 'application/vnd.debian.binary-package';
+  if (lower.endsWith('.dmg')) return 'application/x-apple-diskimage';
+  if (lower.endsWith('.tar.gz') || lower.endsWith('.tgz')) return 'application/gzip';
+  return 'application/octet-stream';
+}
+
+async function capacitorStreamSaveBlob(options: {
+  fileName: string;
+  relativePath: string;
+  chunks: Blob[];
+  onProgress?: (written: number) => void;
+}): Promise<{ path?: string; uri?: string; digest?: string; saved: boolean }> {
+  const plugin = registerPlugin<NativeFileSaverPlugin>('FileSaver');
+  const { sessionId } = await plugin.beginWrite({
+    fileName: options.fileName,
+    relativePath: options.relativePath,
+    mimeType: guessMimeType(options.fileName),
+  });
+  let written = 0;
+  try {
+    for (const chunk of options.chunks) {
+      for (let offset = 0; offset < chunk.size; offset += NATIVE_STREAM_CHUNK) {
+        const slice = chunk.slice(offset, Math.min(chunk.size, offset + NATIVE_STREAM_CHUNK));
+        const data = await blobToBase64(slice);
+        await plugin.appendWrite({ sessionId, data });
+        written += slice.size;
+        options.onProgress?.(written);
+      }
+    }
+    const result = await plugin.finishWrite({ sessionId });
+    return { path: result.path, uri: result.uri, digest: result.digest, saved: true };
+  } catch (error) {
+    try {
+      await plugin.abortWrite({ sessionId });
+    } catch {
+      // ignore cleanup errors
+    }
+    throw error;
+  }
+}
+
 let cachedBridge: GhdrBridge | null = null;
 
 function getNativeUpdater(): NativeAppUpdaterPlugin {
@@ -256,6 +317,9 @@ export function getBridge(): GhdrBridge {
       };
     },
   };
+  if (isCapacitor && platform === 'android') {
+    bridge.saveBlobStream = (options) => capacitorStreamSaveBlob(options);
+  }
   cachedBridge = bridge;
   return bridge;
 }

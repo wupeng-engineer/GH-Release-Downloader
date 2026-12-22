@@ -154,6 +154,7 @@ export type TaskStatus =
   | 'running'
   | 'paused'
   | 'verifying'
+  | 'verify-pending'
   | 'completed'
   | 'verify-failed'
   | 'failed'

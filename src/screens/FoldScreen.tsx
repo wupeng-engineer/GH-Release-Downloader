@@ -51,7 +51,7 @@ export default function FoldScreen() {
   const selectedBytes = selectedAssets.reduce((n, a) => n + a.size, 0);
   const selectedPlatforms = Array.from(new Set(selectedAssets.map((a) => a.platformLabel || a.platform))).join(' / ');
   const latestTag = detail.releases[0]?.tag ?? repo?.latestVersion ?? '';
-  const activeTasks = tasks.filter((t) => ['queued', 'running', 'verifying'].includes(t.status)).length;
+  const activeTasks = tasks.filter((t) => ['queued', 'running', 'verify-pending', 'verifying'].includes(t.status)).length;
   const sub = (p: AccountPlatform) => ({ all: '全部', windows: 'Windows', macos: 'macOS', linux: 'Linux', android: 'Android' }[p] ?? p);
 
   const submit = () => {

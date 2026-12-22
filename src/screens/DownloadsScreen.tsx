@@ -6,36 +6,63 @@ import { Icon } from '../ui/Icon';
 import { formatBytes, formatClock, formatSpeed } from '../lib/format';
 import { shortDigest } from '../lib/verify';
 import { MirrorPicker } from '../ui/MirrorPicker';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
 
 const TASK_STATUS: Record<TaskStatus, { label: string; cls: string; seal: string; sealCls: string; labelCls: string }> = {
   queued: { label: '排队中', cls: 'st--paused', seal: '候', sealCls: 'seal--none', labelCls: 'verify-label--none' },
   running: { label: '下载中', cls: 'st--run', seal: '待', sealCls: 'seal--none', labelCls: 'verify-label--none' },
   paused: { label: '已暂停', cls: 'st--paused', seal: '停', sealCls: 'seal--none', labelCls: 'verify-label--none' },
   verifying: { label: '校验中', cls: 'st--verify', seal: '验', sealCls: 'seal--pend', labelCls: 'verify-label--pend' },
+  'verify-pending': { label: '待校验', cls: 'st--verify', seal: '待', sealCls: 'seal--pend', labelCls: 'verify-label--pend' },
   completed: { label: '已完成', cls: 'st--done', seal: '通过', sealCls: 'seal--pass', labelCls: 'verify-label--pass' },
   'verify-failed': { label: '校验失败', cls: 'st--fail', seal: '失败', sealCls: 'seal--fail', labelCls: 'verify-label--fail' },
   failed: { label: '失败', cls: 'st--fail', seal: '失败', sealCls: 'seal--fail', labelCls: 'verify-label--fail' },
   cancelled: { label: '已取消', cls: 'st--paused', seal: '止', sealCls: 'seal--none', labelCls: 'verify-label--none' },
 };
 
-function TaskCard({ task }: { task: DownloadTask }) {
+interface ConfirmRequest {
+  title: string;
+  text: string;
+  confirmLabel: string;
+  icon?: string;
+  onConfirm: () => void;
+}
+
+function TaskCard({ task, requestConfirm }: { task: DownloadTask; requestConfirm: (req: ConfirmRequest) => void }) {
   const [pickingMirror, setPickingMirror] = useState(false);
   const st = TASK_STATUS[task.status] ?? TASK_STATUS.queued;
   const percent = Math.max(0, Math.min(100, task.percent));
-  const fillCls = task.status === 'verifying' ? 'progress-fill--verify' : task.status === 'completed' ? 'progress-fill--done' : task.status === 'paused' ? 'progress-fill--paused' : task.status === 'failed' || task.status === 'verify-failed' ? 'progress-fill--fail' : '';
+  const fillCls = task.status === 'verifying' || task.status === 'verify-pending' ? 'progress-fill--verify' : task.status === 'completed' ? 'progress-fill--done' : task.status === 'paused' ? 'progress-fill--paused' : task.status === 'failed' || task.status === 'verify-failed' ? 'progress-fill--fail' : '';
   const verifyLabel = task.status === 'completed'
     ? '校验通过 · SHA-256 一致'
     : task.status === 'verify-failed'
       ? '校验失败 · 摘要不一致'
       : task.status === 'verifying'
         ? '正在计算 SHA-256'
+        : task.status === 'verify-pending'
+          ? '下载完成，等待继续校验'
         : task.status === 'failed'
           ? '下载失败，未完成校验'
           : task.expectedDigest
             ? '待下载完成后校验'
             : '无校验源';
   const verifyIcon = task.status === 'completed' ? 'circle-check' : task.expectedDigest ? 'shield' : 'shield';
-  const showActions = task.status === 'running' || task.status === 'paused' || task.status === 'queued' || task.status === 'failed' || task.status === 'verify-failed' || task.status === 'cancelled' || task.status === 'completed';
+  const showActions = task.status === 'running' || task.status === 'paused' || task.status === 'queued' || task.status === 'failed' || task.status === 'verify-failed' || task.status === 'verify-pending' || task.status === 'cancelled' || task.status === 'completed';
+  const cancelWithConfirm = () => requestConfirm({
+    title: '取消下载？',
+    text: '取消后会清理该任务已下载的临时分片，之后需要重新下载。',
+    confirmLabel: '取消下载',
+    onConfirm: () => store.cancelTask(task.id),
+  });
+  const deleteWithConfirm = () => requestConfirm({
+    title: '删除任务？',
+    text: task.status === 'completed'
+      ? '将从列表中移除该任务记录，已下载到本地的文件不会被删除。'
+      : '将从列表中移除该任务，并清理未完成的临时分片；已下载到本地的文件不会被删除。',
+    confirmLabel: '删除',
+    icon: 'trash',
+    onConfirm: () => store.removeTask(task.id),
+  });
 
   return (
     <article className="manifest" aria-label={`下载任务 ${task.owner}/${task.repo}`}>
@@ -52,15 +79,15 @@ function TaskCard({ task }: { task: DownloadTask }) {
         {task.totalBytes > 0 && (
           <div className="progress-row">
             <div className="progress-size">{formatBytes(task.receivedBytes)} <em>/ {formatBytes(task.totalBytes)}</em></div>
-            <div className="progress-speed">{task.status === 'running' ? formatSpeed(task.speedBps) : task.status === 'paused' ? '已暂停' : task.status === 'completed' ? '已完成' : task.status === 'verifying' ? '校验中' : ''}</div>
+            <div className="progress-speed">{task.status === 'running' ? formatSpeed(task.speedBps) : task.status === 'paused' ? '已暂停' : task.status === 'completed' ? '已完成' : task.status === 'verifying' ? '校验中' : task.status === 'verify-pending' ? '待校验' : ''}</div>
           </div>
         )}
         <div className="progress-track"><div className={`progress-fill ${fillCls}`} style={{ width: `${task.status === 'completed' ? 100 : percent}%` }} /></div>
         <div className="progress-meta">
-          <span>线路 {task.mirrorHost || 'GH-Proxy'} · {task.status === 'paused' ? '断点已保留' : task.status === 'running' ? '断点续传' : `${task.segments ?? 8} 段连接`}</span>
+          <span>线路 {task.mirrorHost || 'GH-Proxy'} · {task.status === 'paused' || task.status === 'verify-pending' ? '断点已保留' : task.status === 'running' ? '断点续传' : `${task.segments ?? 8} 段连接`}</span>
           <span className="mono">{task.status === 'running' ? `剩余约 ${task.etaSeconds == null ? '--' : formatClock(task.etaSeconds)}` : task.status === 'paused' ? '恢复网络后自动继续' : ''}</span>
         </div>
-        {task.status === 'failed' && task.error && (
+        {(task.status === 'failed' || task.status === 'verify-pending') && task.error && (
           <div className="task-error">
             <Icon name="alert-triangle" size={24} />
             <div><strong>{task.error}</strong><span>{task.errorDetail || '可换源继续，断点不会丢失'}</span></div>
@@ -83,17 +110,17 @@ function TaskCard({ task }: { task: DownloadTask }) {
             {task.status === 'running' && (
               <>
                 <button className="btn btn--soft" type="button" onClick={() => store.pauseTask(task.id)}><Icon name="player-pause" size={24} />暂停</button>
-                <button className="btn btn--ghost" type="button" onClick={() => store.cancelTask(task.id)}>取消</button>
+                <button className="btn btn--ghost" type="button" onClick={cancelWithConfirm}>取消</button>
               </>
             )}
             {task.status === 'paused' && (
               <>
                 <button className="btn btn--primary" type="button" onClick={() => store.resumeTask(task.id)}><Icon name="player-play" size={24} />继续</button>
-                <button className="btn btn--ghost" type="button" onClick={() => store.cancelTask(task.id)}>取消</button>
+                <button className="btn btn--ghost" type="button" onClick={cancelWithConfirm}>取消</button>
               </>
             )}
             {task.status === 'queued' && (
-              <button className="btn btn--ghost" type="button" onClick={() => store.cancelTask(task.id)}>取消</button>
+              <button className="btn btn--ghost" type="button" onClick={cancelWithConfirm}>取消</button>
             )}
             {(task.status === 'failed' || task.status === 'verify-failed') && (
               <>
@@ -108,13 +135,21 @@ function TaskCard({ task }: { task: DownloadTask }) {
                 <button className="btn btn--soft" type="button" onClick={() => setPickingMirror(true)}><Icon name="server" size={24} />换源</button>
               </>
             )}
+            {task.status === 'verify-pending' && (
+              <>
+                <button className="btn btn--primary" type="button" onClick={() => store.verifyPendingTask(task.id)}><Icon name="shield" size={24} />继续校验</button>
+                <button className="btn btn--ghost btn--danger" type="button" onClick={deleteWithConfirm}>删除</button>
+              </>
+            )}
             {task.status === 'completed' && (
               <>
                 <button className="btn btn--primary" type="button" onClick={() => store.openTaskFile(task.id)}><Icon name="folder-open" size={24} />打开文件</button>
                 <button className="btn btn--icon" type="button" aria-label="复制下载链接" onClick={() => { void navigator.clipboard?.writeText(task.assetUrl); store.pushToast('下载链接已复制'); }}><Icon name="link" size={24} /></button>
               </>
             )}
-            <button className="btn btn--icon btn--danger" type="button" aria-label="删除任务" onClick={() => store.removeTask(task.id)}><Icon name="trash" size={24} /></button>
+            {task.status !== 'verify-pending' && (
+              <button className="btn btn--icon btn--danger" type="button" aria-label="删除任务" onClick={deleteWithConfirm}><Icon name="trash" size={24} /></button>
+            )}
           </div>
         )}
       </div>
@@ -210,13 +245,14 @@ function BatchSheet() {
 export default function DownloadsScreen() {
   const { tasks, taskFilter, overlay, subscriptions, batch } = useAppState();
   const [showAll, setShowAll] = useState(false);
-  const running = tasks.filter((t) => t.status === 'running' || t.status === 'verifying' || t.status === 'queued').length;
+  const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
+  const running = tasks.filter((t) => t.status === 'running' || t.status === 'verifying' || t.status === 'verify-pending' || t.status === 'queued').length;
   const done = tasks.filter((t) => t.status === 'completed').length;
   const failed = tasks.filter((t) => t.status === 'failed' || t.status === 'verify-failed' || t.status === 'cancelled').length;
   const paused = tasks.filter((t) => t.status === 'paused').length;
   const totalDoneBytes = tasks.filter((t) => t.status === 'completed').reduce((s, t) => s + t.totalBytes, 0);
   const filtered = tasks.filter((t) => {
-    if (taskFilter === 'running') return t.status === 'running' || t.status === 'verifying' || t.status === 'queued';
+    if (taskFilter === 'running') return t.status === 'running' || t.status === 'verifying' || t.status === 'verify-pending' || t.status === 'queued';
     if (taskFilter === 'done') return t.status === 'completed';
     if (taskFilter === 'failed') return t.status === 'failed' || t.status === 'verify-failed' || t.status === 'cancelled';
     return true;
@@ -264,7 +300,7 @@ export default function DownloadsScreen() {
           {filters.map((f) => (
             <button key={f.key} type="button" className={`chip ${taskFilter === f.key ? 'is-on' : ''}`} onClick={() => store.setTaskFilter(f.key)}>{f.label} {f.count}</button>
           ))}
-          {done > 0 && <button type="button" className="chip" onClick={() => store.clearCompletedTasks()}>清理已完成</button>}
+          {done > 0 && <button type="button" className="chip" onClick={() => setConfirm({ title: '清理已完成任务？', text: `将移除 ${done} 个已完成任务和已取消任务记录，已下载到本地的文件不会被删除。`, confirmLabel: '清理', icon: 'trash', onConfirm: () => store.clearCompletedTasks() })}>清理已完成</button>}
         </div>
 
         {filtered.length === 0 ? (
@@ -275,7 +311,7 @@ export default function DownloadsScreen() {
             action={<button className="btn btn--primary" type="button" onClick={() => store.navigate('/home')}>去搜索台</button>}
           />
         ) : (
-          filtered.slice(0, showAll ? filtered.length : 4).map((t) => <TaskCard key={t.id} task={t} />)
+          filtered.slice(0, showAll ? filtered.length : 4).map((t) => <TaskCard key={t.id} task={t} requestConfirm={setConfirm} />)
         )}
         {filtered.length > 4 && !showAll && (
           <button className="btn btn--soft" type="button" onClick={() => setShowAll(true)}>显示全部 {filtered.length} 个任务</button>
@@ -284,6 +320,20 @@ export default function DownloadsScreen() {
       </main>
       <AppNav />
       {overlay === 'batch' && <BatchSheet />}
+      <ConfirmDialog
+        open={confirm !== null}
+        title={confirm?.title || ''}
+        confirmLabel={confirm?.confirmLabel || '确认'}
+        icon={confirm?.icon || 'alert-triangle'}
+        onCancel={() => setConfirm(null)}
+        onConfirm={() => {
+          const action = confirm?.onConfirm;
+          setConfirm(null);
+          action?.();
+        }}
+      >
+        <p>{confirm?.text}</p>
+      </ConfirmDialog>
     </div>
   );
 }

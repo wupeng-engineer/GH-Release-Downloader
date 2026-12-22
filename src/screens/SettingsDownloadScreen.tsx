@@ -5,6 +5,7 @@ import { Icon } from '../ui/Icon';
 import type { AccountPlatform, Mirror, MirrorId } from '../lib/types';
 import { APP_VERSION } from '../state/settings';
 import { MirrorEditor } from '../ui/MirrorEditor';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
 
 const PLATFORM_OPTIONS: { value: AccountPlatform; label: string }[] = [
   { value: 'all', label: '全部平台' },
@@ -29,6 +30,7 @@ export default function SettingsDownloadScreen() {
   const [mirrorSource, setMirrorSource] = useState(settings.mirrorSourceUrl);
   const [editor, setEditor] = useState<{ mirror: Mirror | null } | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [resetConfirm, setResetConfirm] = useState<'dir' | 'all' | null>(null);
   const mirrors = store.getMirrors();
   const testing = Object.keys(mirrorTesting).length > 0;
   const fixedOptions: { value: MirrorId | 'auto'; label: string }[] = [
@@ -83,7 +85,7 @@ export default function SettingsDownloadScreen() {
               </div>
               <div className="inline-field" style={{ marginTop: 2 }}>
                 <button className="btn btn--sm" type="button" style={{ flex: 1 }} onClick={() => store.pickDirectory()}>选择目录</button>
-                <button className="btn btn--sm btn--ghost" type="button" style={{ flex: 1 }} onClick={() => { update({ downloadDir: DEFAULT_DIR }); store.pushToast('已恢复默认下载目录'); }}>恢复默认</button>
+                <button className="btn btn--sm btn--ghost" type="button" style={{ flex: 1 }} onClick={() => setResetConfirm('dir')}>恢复默认</button>
               </div>
               <p className="form-hint">默认隔离在 Download/GHReleaseDownloader/，避免与系统下载目录混在一起。</p>
             </div>
@@ -235,11 +237,30 @@ export default function SettingsDownloadScreen() {
         </section>
 
         <div className="inline-field">
-          <button className="btn btn--ghost" type="button" style={{ flex: 1 }} onClick={() => { store.resetSettings(); setMirrorSource(store.getState().settings.mirrorSourceUrl); store.pushToast('下载设置已恢复默认'); }}>恢复默认</button>
+          <button className="btn btn--ghost" type="button" style={{ flex: 1 }} onClick={() => setResetConfirm('all')}>恢复默认</button>
           <button className="btn btn--primary" type="button" style={{ flex: 1 }} onClick={() => { store.pushToast('设置已保存'); store.navigate('/settings'); }}><Icon name="check" size={24} />保存并返回</button>
         </div>
       </main>
       {editor && <MirrorEditor mirror={editor.mirror} onClose={() => setEditor(null)} />}
+      <ConfirmDialog
+        open={resetConfirm !== null}
+        title={resetConfirm === 'dir' ? '恢复默认下载目录？' : '恢复默认下载设置？'}
+        confirmLabel="恢复默认"
+        onCancel={() => setResetConfirm(null)}
+        onConfirm={() => {
+          if (resetConfirm === 'dir') {
+            update({ downloadDir: DEFAULT_DIR });
+            store.pushToast('已恢复默认下载目录');
+          } else {
+            store.resetSettings();
+            setMirrorSource(store.getState().settings.mirrorSourceUrl);
+            store.pushToast('下载设置已恢复默认');
+          }
+          setResetConfirm(null);
+        }}
+      >
+        <p>{resetConfirm === 'dir' ? '下载目录将恢复为默认的 Download/GHReleaseDownloader/，已下载的文件不会被移动或删除。' : '下载、并发、镜像池、校验与通知设置都将恢复默认值，自定义镜像线路也会被重置。'}</p>
+      </ConfirmDialog>
     </div>
   );
 }

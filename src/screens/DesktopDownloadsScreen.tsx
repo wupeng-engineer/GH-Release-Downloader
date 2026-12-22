@@ -6,6 +6,7 @@ import { Icon } from '../ui/Icon';
 import { DskSidebar, DskStatusbar, DskTitlebar } from '../ui/DesktopShell';
 import { MirrorPicker } from '../ui/MirrorPicker';
 import { APP_VERSION } from '../state/settings';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
 
 interface TaskMeta {
   label: string;
@@ -20,6 +21,7 @@ const META: Record<TaskStatus, TaskMeta> = {
   queued: { label: '排队中', pill: 'st--paused', seal: '候', sealCls: 'seal--none', verifyCls: 'verify-inline--none', verify: '等待校验' },
   running: { label: '下载中', pill: 'st--run', seal: '待', sealCls: 'seal--none', verifyCls: 'verify-inline--pend', verify: 'SHA-256 待下载完成' },
   verifying: { label: '校验中', pill: 'st--verify', seal: '验', sealCls: 'seal--pend', verifyCls: 'verify-inline--pend', verify: '正在计算 SHA-256' },
+  'verify-pending': { label: '待校验', pill: 'st--verify', seal: '待', sealCls: 'seal--pend', verifyCls: 'verify-inline--pend', verify: '下载完成，等待继续校验' },
   paused: { label: '已暂停', pill: 'st--paused', seal: '停', sealCls: 'seal--none', verifyCls: 'verify-inline--none', verify: '已暂停' },
   completed: { label: '已完成', pill: 'st--done', seal: '通过', sealCls: 'seal--pass', verifyCls: 'verify-inline--pass', verify: 'SHA-256 校验通过' },
   'verify-failed': { label: '校验失败', pill: 'st--fail', seal: '失败', sealCls: 'seal--fail', verifyCls: 'verify-inline--fail', verify: '校验失败' },
@@ -41,7 +43,7 @@ function glyphOf(task: DownloadTask): string {
 }
 
 function fillClass(status: TaskStatus): string {
-  if (status === 'verifying') return 'progress-fill--verify';
+  if (status === 'verifying' || status === 'verify-pending') return 'progress-fill--verify';
   if (status === 'completed') return 'progress-fill--done';
   if (status === 'paused' || status === 'queued' || status === 'cancelled') return 'progress-fill--paused';
   if (status === 'failed' || status === 'verify-failed') return 'progress-fill--fail';
@@ -49,7 +51,15 @@ function fillClass(status: TaskStatus): string {
 }
 
 function isActiveStatus(status: TaskStatus): boolean {
-  return status === 'queued' || status === 'running' || status === 'paused' || status === 'verifying';
+  return status === 'queued' || status === 'running' || status === 'paused' || status === 'verifying' || status === 'verify-pending';
+}
+
+interface ConfirmRequest {
+  title: string;
+  text: string;
+  confirmLabel: string;
+  icon?: string;
+  onConfirm: () => void;
 }
 
 function FilterTab({ value, label, count, active }: { value: 'all' | 'running' | 'done' | 'failed'; label: string; count: number; active: boolean }) {
@@ -67,14 +77,15 @@ function FilterTab({ value, label, count, active }: { value: 'all' | 'running' |
 export default function DesktopDownloadsScreen() {
   const { tasks, activeTaskId, taskFilter, overlay, settings } = useAppState();
   const [pickingMirror, setPickingMirror] = useState(false);
+  const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
   const active = tasks.find((t) => t.id === activeTaskId) ?? tasks[0] ?? null;
-  const runningCount = tasks.filter((t) => t.status === 'running' || t.status === 'verifying').length;
+  const runningCount = tasks.filter((t) => t.status === 'running' || t.status === 'verifying' || t.status === 'verify-pending').length;
   const doneCount = tasks.filter((t) => t.status === 'completed').length;
   const pausedCount = tasks.filter((t) => t.status === 'paused' || t.status === 'queued').length;
   const failCount = tasks.filter((t) => t.status === 'failed' || t.status === 'verify-failed' || t.status === 'cancelled').length;
   const activeCount = tasks.filter((t) => isActiveStatus(t.status)).length;
   const visible = tasks.filter((t) => {
-    if (taskFilter === 'running') return t.status === 'running' || t.status === 'verifying' || t.status === 'queued';
+    if (taskFilter === 'running') return t.status === 'running' || t.status === 'verifying' || t.status === 'verify-pending' || t.status === 'queued';
     if (taskFilter === 'done') return t.status === 'completed';
     if (taskFilter === 'failed') return t.status === 'failed' || t.status === 'verify-failed' || t.status === 'cancelled';
     return true;
@@ -103,6 +114,13 @@ export default function DesktopDownloadsScreen() {
       return (
         <button className="btn" type="button" onClick={() => store.resumeTask(task.id)}>
           <Icon name="player-play" size={15} />继续
+        </button>
+      );
+    }
+    if (task.status === 'verify-pending') {
+      return (
+        <button className="btn" type="button" onClick={() => store.verifyPendingTask(task.id)}>
+          <Icon name="shield-check" size={15} />继续校验
         </button>
       );
     }
@@ -164,7 +182,7 @@ export default function DesktopDownloadsScreen() {
                   const meta = META[task.status] ?? META.queued;
                   const percent = task.status === 'completed' ? 100 : Math.max(0, Math.min(100, task.percent));
                   const hasSeal = task.status === 'completed' || task.status === 'verify-failed' || task.status === 'failed';
-                  const verifyIcon = task.status === 'completed' ? 'circle-check' : task.status === 'running' || task.status === 'verifying' || task.status === 'queued' ? 'shield' : 'alert-triangle';
+                  const verifyIcon = task.status === 'completed' ? 'circle-check' : task.status === 'running' || task.status === 'verifying' || task.status === 'verify-pending' || task.status === 'queued' ? 'shield' : 'alert-triangle';
                   return (
                     <article
                       key={task.id}
@@ -188,13 +206,13 @@ export default function DesktopDownloadsScreen() {
                       <div className="progress-row">
                         <span className="progress-size">{formatBytes(task.receivedBytes)} <em>/ {formatBytes(task.totalBytes)}</em></span>
                         <span className="progress-speed" style={{ color: task.status === 'completed' ? 'var(--color-success)' : task.status === 'failed' || task.status === 'verify-failed' ? 'var(--color-danger)' : task.status === 'paused' ? 'var(--color-warning)' : undefined }}>
-                          {task.status === 'running' ? formatSpeed(task.speedBps) : task.status === 'completed' ? '完成' : task.status === 'paused' ? '仅 Wi-Fi' : task.status === 'failed' || task.status === 'verify-failed' ? '已停止' : task.status === 'verifying' ? '校验中' : ''}
+                          {task.status === 'running' ? formatSpeed(task.speedBps) : task.status === 'completed' ? '完成' : task.status === 'paused' ? '仅 Wi-Fi' : task.status === 'failed' || task.status === 'verify-failed' ? '已停止' : task.status === 'verifying' ? '校验中' : task.status === 'verify-pending' ? '待校验' : ''}
                         </span>
                       </div>
                       <div className="progress-track"><div className={`progress-fill ${fillClass(task.status)}`} style={{ width: `${percent}%` }} /></div>
                       <div className="progress-meta">
                         <span>
-                          {task.status === 'running' ? `剩余 ${task.etaSeconds == null ? '--' : formatClock(task.etaSeconds)}` : task.status === 'paused' ? '恢复网络后自动继续' : task.status === 'completed' ? `用时 ${task.startedAt && task.finishedAt ? formatClock(Math.max(0, Math.round((task.finishedAt - task.startedAt) / 1000))) : '—'}` : task.status === 'queued' ? '等待空闲连接' : ''}
+                          {task.status === 'running' ? `剩余 ${task.etaSeconds == null ? '--' : formatClock(task.etaSeconds)}` : task.status === 'paused' ? '恢复网络后自动继续' : task.status === 'completed' ? `用时 ${task.startedAt && task.finishedAt ? formatClock(Math.max(0, Math.round((task.finishedAt - task.startedAt) / 1000))) : '—'}` : task.status === 'queued' ? '等待空闲连接' : task.status === 'verify-pending' ? '分片已保留，可继续校验' : ''}
                         </span>
                         <span className="mono">{task.status === 'running' ? `${task.segments ?? 8} 段连接 · HTTP Range` : task.status === 'paused' ? '0 段连接' : task.mirrorHost || 'GH-Proxy'}</span>
                       </div>
@@ -205,7 +223,7 @@ export default function DesktopDownloadsScreen() {
                           <span className="route-node">{task.segments ?? 8} 段并行</span>
                         </div>
                       )}
-                      {(task.status === 'failed' || task.status === 'verify-failed') && task.error && (
+                      {(task.status === 'failed' || task.status === 'verify-failed' || task.status === 'verify-pending') && task.error && (
                         <div className="task-error">
                           <Icon name="alert-triangle" size={18} />
                           <span><strong>{task.error}</strong><span>{task.errorDetail || '文件已保留，可重新下载或忽略并继续使用'}</span></span>
@@ -244,7 +262,15 @@ export default function DesktopDownloadsScreen() {
                       <button className="btn btn--icon" type="button" aria-label="打开下载目录" onClick={() => store.openTaskFile(active.id)}>
                         <Icon name="folder-open" size={18} />
                       </button>
-                      <button className="btn btn--icon" type="button" aria-label="移除任务" onClick={() => store.removeTask(active.id)}>
+                      <button className="btn btn--icon" type="button" aria-label="移除任务" onClick={() => setConfirm({
+                        title: '移除任务？',
+                        text: active.status === 'completed'
+                          ? '将从列表中移除该任务记录，已下载到本地的文件不会被删除。'
+                          : '将从列表中移除该任务，并清理未完成的临时分片；已下载到本地的文件不会被删除。',
+                        confirmLabel: '移除',
+                        icon: 'trash',
+                        onConfirm: () => store.removeTask(active.id),
+                      })}>
                         <Icon name="trash" size={18} />
                       </button>
                     </div>
@@ -292,8 +318,8 @@ export default function DesktopDownloadsScreen() {
                         <div className="dsk-verify-cell">
                           <div className="lbl">计算值 · 本地</div>
                           <div className="val">
-                            {active.actualDigest || (active.status === 'completed' ? '— 未计算' : '— 等待下载完成')}
-                            {active.status !== 'completed' ? <small>下载至 100% 后自动计算</small> : null}
+                            {active.actualDigest || (active.status === 'completed' ? '— 未计算' : active.status === 'verify-pending' ? '— 等待继续校验' : '— 等待下载完成')}
+                            {active.status !== 'completed' ? <small>{active.status === 'verify-pending' ? '点击继续校验重新计算' : '下载至 100% 后自动计算'}</small> : null}
                           </div>
                         </div>
                         <div className="dsk-verify-cell">
@@ -361,6 +387,20 @@ export default function DesktopDownloadsScreen() {
           onClose={() => setPickingMirror(false)}
         />
       )}
+      <ConfirmDialog
+        open={confirm !== null}
+        title={confirm?.title || ''}
+        confirmLabel={confirm?.confirmLabel || '确认'}
+        icon={confirm?.icon || 'alert-triangle'}
+        onCancel={() => setConfirm(null)}
+        onConfirm={() => {
+          const action = confirm?.onConfirm;
+          setConfirm(null);
+          action?.();
+        }}
+      >
+        <p>{confirm?.text}</p>
+      </ConfirmDialog>
     </div>
   );
 }

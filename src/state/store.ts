@@ -1364,7 +1364,10 @@ export class Store {
 
   private restoreUnfinished(): void {
     const resumed = this.state.tasks.map((t) => {
-      if (!t.demo && ['running', 'verifying', 'queued'].includes(t.status)) {
+      if (!t.demo && t.status === 'verifying') {
+        return { ...t, status: 'verify-pending' as const, speedBps: 0 };
+      }
+      if (!t.demo && ['running', 'queued'].includes(t.status)) {
         return { ...t, status: 'queued' as const, speedBps: 0 };
       }
       return t;
@@ -1455,6 +1458,12 @@ export class Store {
       return;
     }
     this.engine.retry(taskId, mirrorId);
+  }
+
+  verifyPendingTask(taskId: string): void {
+    const task = this.state.tasks.find((t) => t.id === taskId);
+    if (!task || task.demo || task.status !== 'verify-pending') return;
+    this.engine.verifyPending(taskId);
   }
 
   cancelTask(taskId: string): void {

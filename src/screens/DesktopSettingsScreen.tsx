@@ -8,6 +8,7 @@ import { AppLogo, Icon } from '../ui/Icon';
 import { BrowserAuth } from '../ui/BrowserAuth';
 import { DskSidebar, DskStatusbar, DskTitlebar } from '../ui/DesktopShell';
 import { MirrorEditor } from '../ui/MirrorEditor';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
 
 const SECTIONS: Array<{ key: SettingsSection; label: string; icon: string }> = [
   { key: 'account', label: '账户与令牌', icon: 'key' },
@@ -88,6 +89,7 @@ export default function DesktopSettingsScreen() {
   const { settings, settingsSection, logs, subscriptions, rate, update, mirrorTesting } = useAppState();
   const [editor, setEditor] = useState<{ mirror: Mirror | null } | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
   const section = SECTION_META[settingsSection] ? settingsSection : 'download';
   const meta = SECTION_META[section];
   const mirrors = store.getMirrors();
@@ -525,7 +527,7 @@ export default function DesktopSettingsScreen() {
               <div className="dsk-foot-actions">
                 <span>设置即时保存 · 最近保存 {savedAt} · 线路池 {mirrorStatusText}</span>
                 <div className="acts">
-                  <button className="btn btn--ghost" type="button" onClick={() => store.resetSettings()}>恢复默认</button>
+                  <button className="btn btn--ghost" type="button" onClick={() => setConfirmReset(true)}>恢复默认</button>
                   <a className="btn btn--primary" href="#/home" onClick={(e) => { e.preventDefault(); store.navigate('/home'); }}>
                     <Icon name="check" />完成
                   </a>
@@ -538,6 +540,19 @@ export default function DesktopSettingsScreen() {
 
       <DskStatusbar left={`设置 / ${meta.title} · 已保存`} right={`v${APP_VERSION} (${APP_VERSION_CODE})`} />
       {editor && <MirrorEditor mirror={editor.mirror} onClose={() => setEditor(null)} />}
+      <ConfirmDialog
+        open={confirmReset}
+        title="恢复默认设置？"
+        confirmLabel="恢复默认"
+        onCancel={() => setConfirmReset(false)}
+        onConfirm={() => {
+          store.resetSettings();
+          setConfirmReset(false);
+          store.pushToast('设置已恢复默认');
+        }}
+      >
+        <p>下载、并发、镜像池、校验、通知与更新等选项将恢复默认值；下载目录、账户令牌、收藏、已下载文件与日志不会改变。</p>
+      </ConfirmDialog>
     </div>
   );
 }

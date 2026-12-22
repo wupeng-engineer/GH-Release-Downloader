@@ -71,6 +71,7 @@ export class DownloadEngine {
   private unsubElectron: (() => void) | null = null;
   private electronWaiters = new Map<string, (ev: ElectronDownloadEvent) => void>();
   private wifiListenerBound = false;
+  private pendingVerifies = new Set<string>();
 
   constructor(events: EngineEvents, settings: Settings, getTask: (id: string) => DownloadTask | undefined) {
     this.events = events;
@@ -203,6 +204,10 @@ export class DownloadEngine {
       errorDetail: undefined,
       finishedAt: undefined,
       startedAt: undefined,
+      filePath: undefined,
+      actualDigest: undefined,
+      verified: false,
+      notificationSent: false,
       requestedMirror: undefined,
       mirrorId: undefined,
       mirrorHost: undefined,
@@ -610,46 +615,90 @@ export class DownloadEngine {
 
   private async finishFetch(task: DownloadTask, run: RunState): Promise<void> {
     const ordered = [...run.segments].sort((a, b) => a.start - b.start);
-    const blob = new Blob(ordered.flatMap((s) => s.chunks), { type: 'application/octet-stream' });
-    await this.finishWithBlob(task, blob, run.total);
-    await deletePartial(task.id);
+    const chunks = ordered.flatMap((s) => s.chunks);
+    const total = run.total || chunks.reduce((sum, c) => sum + c.size, 0);
+    await this.persistRun(task.id, run);
+    const keepPartial = await this.finishWithChunks(task, chunks, total);
+    if (!keepPartial) await deletePartial(task.id);
   }
 
-  private async finishWithBlob(task: DownloadTask, blob: Blob, total: number): Promise<void> {
+  /**
+   * 安卓 WebView 在整文件 Blob/base64 校验大文件时容易内存不足闪退；
+   * 优先通过原生流式保存并边写边计算 SHA-256，其他平台仍走内存 Blob。
+   * 返回 true 表示需要保留本地分片，等待用户稍后继续校验。
+   */
+  private async finishWithChunks(task: DownloadTask, chunks: Blob[], total: number, resumed = false): Promise<boolean> {
     const current = this.getTask(task.id);
+    if (!current || current.status === 'cancelled') return false;
     const expected = current?.expectedDigest || task.expectedDigest;
     const source = current?.digestSource || task.digestSource || 'none';
-    this.events.update(task.id, { status: 'verifying', percent: 100, receivedBytes: blob.size || total, speedBps: 0 });
-    this.events.log('i', 'DownloadManager', `${task.assetName} 下载完成`, `${(formatMB(blob.size || total))} · 进入 SHA-256 校验`);
-    let actualDigest = '';
-    let pass = true;
-    let reason = '无校验源';
-    if (expected) {
-      actualDigest = await sha256OfBlob(blob);
-      const result = verifyDigest(expected, actualDigest);
-      pass = result.pass;
-      reason = result.reason;
-    }
+    const received = chunks.reduce((sum, c) => sum + c.size, 0) || total;
+    this.events.update(task.id, { status: 'verifying', percent: 100, receivedBytes: received, speedBps: 0 });
+    this.events.log('i', 'DownloadManager', `${task.assetName} ${resumed ? '重新校验' : '下载完成'}`, `${formatMB(received)} · 进入 SHA-256 校验`);
     const bridge = getBridge();
     const fileName = sanitizeFilename(task.assetName);
     const relativePath = this.relativeDir(task.host, task.owner, task.repo, task.tag);
     let savedPath: string | undefined;
+    let actualDigest = '';
+    let blob: Blob | null = null;
     try {
-      const saved = await bridge.saveBlob({
-        fileName,
-        relativePath,
-        directory: this.settings.downloadDir,
-        blob,
-      });
-      savedPath = saved.path;
+      if (bridge.saveBlobStream) {
+        const saved = await bridge.saveBlobStream({
+          fileName,
+          relativePath,
+          directory: this.settings.downloadDir,
+          chunks,
+          onProgress: (written) => {
+            const latest = this.getTask(task.id);
+            if (!latest || latest.status === 'cancelled') return;
+            this.events.update(task.id, {
+              status: 'verifying',
+              receivedBytes: written,
+              totalBytes: total || undefined,
+              speedBps: 0,
+            });
+          },
+        });
+        savedPath = saved.path;
+        actualDigest = saved.digest || '';
+      } else {
+        blob = new Blob(chunks, { type: 'application/octet-stream' });
+        const saved = await bridge.saveBlob({
+          fileName,
+          relativePath,
+          directory: this.settings.downloadDir,
+          blob,
+        });
+        savedPath = saved.path;
+      }
+      if (expected && !actualDigest) {
+        const digestBlob = blob ?? new Blob(chunks, { type: 'application/octet-stream' });
+        actualDigest = await sha256OfBlob(digestBlob);
+      }
     } catch (err) {
+      const latest = this.getTask(task.id);
+      if (!latest || latest.status === 'cancelled') return false;
       this.events.update(task.id, {
-        status: 'failed',
-        error: '下载完成但保存失败',
-        errorDetail: err instanceof Error ? err.message : String(err),
+        status: 'verify-pending',
+        percent: 100,
+        receivedBytes: received,
+        totalBytes: total || undefined,
+        speedBps: 0,
+        error: '文件已下载，但保存或校验被中断',
+        errorDetail: '本地分片已保留，可点击「继续校验」重试，或删除任务后重新下载。',
         actualDigest: actualDigest || undefined,
       });
-      return;
+      this.events.log('e', 'Verify', '校验中断，已保留待校验分片', `${task.assetName} · ${err instanceof Error ? err.message : String(err)}`);
+      return true;
+    }
+    const latest = this.getTask(task.id);
+    if (!latest || latest.status === 'cancelled') return false;
+    let pass = true;
+    let reason = '无校验源';
+    if (expected) {
+      const result = verifyDigest(expected, actualDigest);
+      pass = result.pass;
+      reason = result.reason;
     }
 
     if (passed(pass, expected)) {
@@ -698,6 +747,63 @@ export class DownloadEngine {
       if (this.settings.downloadNotifications) {
         this.events.notify('校验失败', `${task.owner}/${task.repo} · ${task.assetName}`, task.id);
       }
+    }
+    return false;
+  }
+
+  /** 从本地保存的分片继续校验（安卓待校验状态、以及校验中断后的重试入口）。 */
+  verifyPending(taskId: string): void {
+    const task = this.getTask(taskId);
+    if (!task || task.demo || task.status !== 'verify-pending' || this.pendingVerifies.has(taskId)) return;
+    void this.runVerifyPending(taskId);
+  }
+
+  private async runVerifyPending(taskId: string): Promise<void> {
+    const task = this.getTask(taskId);
+    if (!task || task.demo || task.status !== 'verify-pending') return;
+    this.pendingVerifies.add(taskId);
+    try {
+      const partial = await loadPartial(taskId);
+      const fresh = this.getTask(taskId);
+      if (!fresh || fresh.status !== 'verify-pending') return;
+      const ordered = partial
+        ? [...partial.segments].sort((a, b) => a.start - b.start).filter((s) => s.chunks && s.chunks.length > 0)
+        : [];
+      if (ordered.length === 0) {
+        this.events.update(taskId, {
+          status: 'failed',
+          speedBps: 0,
+          error: '待校验分片不存在',
+          errorDetail: '本地分片已丢失，请重新下载。',
+        });
+        this.events.log('e', 'Verify', '待校验分片不存在', `${task.assetName} · 请重新下载`);
+        return;
+      }
+      const chunks = ordered.flatMap((s) => s.chunks);
+      const received = chunks.reduce((sum, c) => sum + c.size, 0);
+      const total = partial?.totalBytes || received;
+      if (total > 0 && received < total) {
+        this.events.log('i', 'Verify', `${task.assetName} 待校验分片未完整，继续下载`, `${formatMB(received)} / ${formatMB(total)}`);
+        this.events.update(taskId, { status: 'queued', error: undefined, errorDetail: undefined, speedBps: 0 });
+        this.queue.push(taskId);
+        this.scheduleQueue();
+        return;
+      }
+      const keepPartial = await this.finishWithChunks(fresh, chunks, total, true);
+      if (!keepPartial) await deletePartial(taskId);
+    } catch (err) {
+      const latest = this.getTask(taskId);
+      if (latest && latest.status !== 'cancelled') {
+        this.events.update(taskId, {
+          status: 'verify-pending',
+          speedBps: 0,
+          error: '继续校验失败',
+          errorDetail: err instanceof Error ? err.message : String(err),
+        });
+        this.events.log('e', 'Verify', '继续校验失败', `${task.assetName} · ${err instanceof Error ? err.message : String(err)}`);
+      }
+    } finally {
+      this.pendingVerifies.delete(taskId);
     }
   }
 

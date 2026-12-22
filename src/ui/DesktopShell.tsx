@@ -51,7 +51,7 @@ export function DskTitlebar({ crumb, back }: { crumb: string; back?: { label?: s
 
 export function DskSidebar({ active }: { active: NavKey }) {
   const { host, tasks, settings, favorites, subscriptions, update } = useAppState();
-  const queued = tasks.filter((t) => ['queued', 'running', 'paused', 'verifying'].includes(t.status)).length;
+  const queued = tasks.filter((t) => ['queued', 'running', 'paused', 'verifying', 'verify-pending'].includes(t.status)).length;
   const mirrors = store.getMirrors();
   const preferred = mirrors.find((m) => m.id === settings.fixedMirror) ?? mirrors[0];
   const latestTest = latestMirrorTestAt(mirrors);
@@ -157,7 +157,7 @@ export function DskSidebar({ active }: { active: NavKey }) {
 
 export function DskStatusbar({ left, right }: { left: string; right?: string }) {
   const { tasks } = useAppState();
-  const queued = tasks.filter((t) => ['queued', 'running', 'paused', 'verifying'].includes(t.status)).length;
+  const queued = tasks.filter((t) => ['queued', 'running', 'paused', 'verifying', 'verify-pending'].includes(t.status)).length;
   return (
     <footer className="dsk-statusbar">
       <span className="dsk-st-left">{left}</span>

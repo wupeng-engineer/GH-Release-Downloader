@@ -9,6 +9,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
 import android.provider.MediaStore;
+import android.util.Base64;
 
 import androidx.core.content.ContextCompat;
 
@@ -20,13 +21,295 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.FileInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 @CapacitorPlugin(name = "FileSaver")
 public class FileSaverPlugin extends Plugin {
     private static final String DOWNLOAD_SUBDIR = "GHReleaseDownloader";
+    private static final long STALE_TEMP_MS = 24L * 60 * 60 * 1000;
+    private final Map<String, WriteSession> sessions = new ConcurrentHashMap<>();
+
+    private static final class WriteSession {
+        final File temp;
+        final FileOutputStream out;
+        final MessageDigest digest;
+        final String fileName;
+        final String relativePath;
+        final String mimeType;
+
+        WriteSession(File temp, FileOutputStream out, MessageDigest digest, String fileName, String relativePath, String mimeType) {
+            this.temp = temp;
+            this.out = out;
+            this.digest = digest;
+            this.fileName = fileName;
+            this.relativePath = relativePath;
+            this.mimeType = mimeType;
+        }
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        for (WriteSession session : sessions.values()) {
+            closeQuietly(session.out);
+            if (session.temp != null) session.temp.delete();
+        }
+        sessions.clear();
+        super.handleOnDestroy();
+    }
+
+    private File pendingDir() {
+        return new File(getContext().getCacheDir(), "pending-downloads");
+    }
+
+    private void cleanupStaleTempFiles() {
+        File dir = pendingDir();
+        File[] files = dir.listFiles();
+        if (files == null) return;
+        long now = System.currentTimeMillis();
+        for (File file : files) {
+            if (file.isFile() && now - file.lastModified() > STALE_TEMP_MS) {
+                //noinspection ResultOfMethodCallIgnored
+                file.delete();
+            }
+        }
+    }
+
+    private String safeDownloadName(String raw) {
+        String name = raw == null ? "" : raw.trim();
+        if (name.isEmpty() || name.length() > 200 || name.equals(".") || name.equals("..")
+            || name.indexOf('/') >= 0 || name.indexOf('\\') >= 0 || name.contains("..")
+            || name.indexOf('\0') >= 0 || name.matches(".*[\\x00-\\x1f].*")) {
+            throw new IllegalArgumentException("文件名无效");
+        }
+        return name;
+    }
+
+    private String safeRelativePath(String raw) {
+        String value = raw == null ? "" : raw.trim().replace('\\', '/');
+        if (value.isEmpty()) return "";
+        if (value.startsWith("/") || value.contains("..")) {
+            throw new IllegalArgumentException("保存路径无效");
+        }
+        String[] parts = value.split("/+");
+        StringBuilder normalized = new StringBuilder();
+        for (String part : parts) {
+            if (part.isEmpty()) continue;
+            if (part.equals(".") || part.equals("..") || part.indexOf('\0') >= 0
+                || part.matches(".*[\\x00-\\x1f].*")) {
+                throw new IllegalArgumentException("保存路径无效");
+            }
+            if (normalized.length() > 0) normalized.append('/');
+            normalized.append(part);
+        }
+        return normalized.toString();
+    }
+
+    private static void closeQuietly(OutputStream out) {
+        if (out == null) return;
+        try {
+            out.close();
+        } catch (Exception ignored) {
+            // best effort
+        }
+    }
+
+    @PluginMethod
+    public void beginWrite(PluginCall call) {
+        final String fileName;
+        final String relativePath;
+        try {
+            fileName = safeDownloadName(call.getString("fileName", ""));
+            relativePath = safeRelativePath(call.getString("relativePath", ""));
+        } catch (IllegalArgumentException error) {
+            call.reject(error.getMessage());
+            return;
+        }
+        String mimeType = call.getString("mimeType", "application/octet-stream");
+        if (mimeType == null || mimeType.isEmpty()) mimeType = "application/octet-stream";
+
+        try {
+            cleanupStaleTempFiles();
+            File dir = pendingDir();
+            if (!dir.exists() && !dir.mkdirs()) throw new IOException("无法创建临时目录");
+            String sessionId = UUID.randomUUID().toString();
+            File temp = new File(dir, sessionId + ".part");
+            FileOutputStream out = new FileOutputStream(temp);
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            sessions.put(sessionId, new WriteSession(temp, out, digest, fileName, relativePath, mimeType));
+            JSObject result = new JSObject();
+            result.put("sessionId", sessionId);
+            call.resolve(result);
+        } catch (Exception error) {
+            call.reject(error.getMessage() == null ? "无法开始保存文件" : error.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void appendWrite(PluginCall call) {
+        String sessionId = call.getString("sessionId", "");
+        WriteSession session = sessionId == null ? null : sessions.get(sessionId);
+        if (session == null) {
+            call.reject("写入会话不存在");
+            return;
+        }
+        String data = call.getString("data", "");
+        if (data == null) data = "";
+        final byte[] bytes;
+        try {
+            bytes = Base64.decode(data, Base64.DEFAULT);
+        } catch (Exception error) {
+            call.reject("数据块格式无效");
+            return;
+        }
+        try {
+            session.out.write(bytes);
+            session.digest.update(bytes);
+            call.resolve();
+        } catch (IOException error) {
+            call.reject(error.getMessage() == null ? "写入临时文件失败" : error.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void finishWrite(PluginCall call) {
+        String sessionId = call.getString("sessionId", "");
+        WriteSession session = sessionId == null ? null : sessions.remove(sessionId);
+        if (session == null) {
+            call.reject("写入会话不存在");
+            return;
+        }
+        try {
+            try {
+                session.out.flush();
+            } finally {
+                closeQuietly(session.out);
+            }
+            String digest = toHex(session.digest.digest());
+            JSObject result;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                result = publishWithMediaStore(session);
+            } else {
+                result = publishLegacy(session);
+            }
+            result.put("digest", digest);
+            call.resolve(result);
+        } catch (Exception error) {
+            call.reject(error.getMessage() == null ? "保存文件失败" : error.getMessage());
+        } finally {
+            //noinspection ResultOfMethodCallIgnored
+            session.temp.delete();
+        }
+    }
+
+    @PluginMethod
+    public void abortWrite(PluginCall call) {
+        String sessionId = call.getString("sessionId", "");
+        WriteSession session = sessionId == null ? null : sessions.remove(sessionId);
+        if (session != null) {
+            closeQuietly(session.out);
+            //noinspection ResultOfMethodCallIgnored
+            session.temp.delete();
+        }
+        JSObject result = new JSObject();
+        result.put("aborted", true);
+        call.resolve(result);
+    }
+
+    private static String toHex(byte[] bytes) {
+        StringBuilder out = new StringBuilder(bytes.length * 2);
+        for (byte b : bytes) {
+            out.append(String.format(Locale.ROOT, "%02x", b & 0xff));
+        }
+        return out.toString();
+    }
+
+    private void copyFile(File source, OutputStream out) throws IOException {
+        try (InputStream in = new FileInputStream(source)) {
+            byte[] buffer = new byte[64 * 1024];
+            int read;
+            while ((read = in.read(buffer)) != -1) {
+                out.write(buffer, 0, read);
+            }
+            out.flush();
+        }
+    }
+
+    private JSObject publishWithMediaStore(WriteSession session) throws IOException {
+        ContentResolver resolver = getContext().getContentResolver();
+        ContentValues values = new ContentValues();
+        values.put(MediaStore.MediaColumns.DISPLAY_NAME, session.fileName);
+        values.put(MediaStore.MediaColumns.MIME_TYPE, session.mimeType);
+        String relative = Environment.DIRECTORY_DOWNLOADS + "/" + DOWNLOAD_SUBDIR;
+        if (!session.relativePath.isEmpty()) relative += "/" + session.relativePath;
+        values.put(MediaStore.MediaColumns.RELATIVE_PATH, relative);
+        values.put(MediaStore.MediaColumns.IS_PENDING, 1);
+
+        Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+        if (uri == null) throw new IOException("无法创建下载文件");
+        try {
+            try (OutputStream out = resolver.openOutputStream(uri)) {
+                if (out == null) throw new IOException("无法写入下载文件");
+                copyFile(session.temp, out);
+            }
+            ContentValues done = new ContentValues();
+            done.put(MediaStore.MediaColumns.IS_PENDING, 0);
+            resolver.update(uri, done, null, null);
+        } catch (Exception error) {
+            try {
+                resolver.delete(uri, null, null);
+            } catch (Exception ignored) {
+                // best effort cleanup
+            }
+            if (error instanceof IOException) throw (IOException) error;
+            throw new IOException(error.getMessage() == null ? "保存文件失败" : error.getMessage());
+        }
+
+        String storedName = session.fileName;
+        try (Cursor cursor = resolver.query(uri, new String[]{MediaStore.MediaColumns.DISPLAY_NAME}, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                String actual = cursor.getString(0);
+                if (actual != null && !actual.isEmpty()) storedName = actual;
+            }
+        } catch (Exception ignored) {
+            // use requested name as fallback
+        }
+        String relativeDisplay = "下载/" + DOWNLOAD_SUBDIR;
+        if (!session.relativePath.isEmpty()) relativeDisplay += "/" + session.relativePath;
+        JSObject result = new JSObject();
+        result.put("path", relativeDisplay + "/" + storedName);
+        result.put("fileName", storedName);
+        result.put("uri", uri.toString());
+        return result;
+    }
+
+    private JSObject publishLegacy(WriteSession session) throws IOException {
+        if (ContextCompat.checkSelfPermission(getContext(), Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            != PackageManager.PERMISSION_GRANTED) {
+            throw new IOException("请在系统设置中授予存储权限后重试");
+        }
+        File base = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+        File dir = new File(base, DOWNLOAD_SUBDIR + (session.relativePath.isEmpty() ? "" : "/" + session.relativePath));
+        if (!dir.exists() && !dir.mkdirs()) throw new IOException("无法创建下载目录");
+        File target = new File(dir, session.fileName);
+        try (FileOutputStream out = new FileOutputStream(target)) {
+            copyFile(session.temp, out);
+        }
+        JSObject result = new JSObject();
+        result.put("path", "下载/" + DOWNLOAD_SUBDIR + (session.relativePath.isEmpty() ? "" : "/" + session.relativePath) + "/" + session.fileName);
+        result.put("fileName", session.fileName);
+        result.put("uri", target.getAbsolutePath());
+        return result;
+    }
 
     private String safeFileName(String raw) {
         String name = raw == null ? "" : raw.trim();
