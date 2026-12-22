@@ -1,7 +1,7 @@
 {
   "name": "gh-release-downloader",
   "private": true,
-  "version": "2.7.1",
+  "version": "2.7.2",
   "description": "GH Release Downloader — 多端统一的 GitHub / Gitee Release 查询与下载工具（Windows / Android / Web）",
   "author": "GHRD",
   "license": "GPL-3.0-only",

@@ -61,6 +61,67 @@ function credentialsFile() {
   return path.join(app.getPath('userData'), 'credentials.bin');
 }
 
+const LOG_FILE_MAX_BYTES = 512 * 1024;
+const LOG_FILE_MAX_LINES = 1000;
+
+function nativeLogFile() {
+  return path.join(app.getPath('userData'), 'logs', 'runtime.log');
+}
+
+function trimNativeLogFile(file) {
+  try {
+    if (fs.statSync(file).size <= LOG_FILE_MAX_BYTES) return;
+    const lines = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean);
+    const kept = [];
+    let bytes = 0;
+    for (let i = lines.length - 1; i >= 0 && kept.length < LOG_FILE_MAX_LINES; i -= 1) {
+      const size = Buffer.byteLength(lines[i], 'utf8') + 1;
+      if (bytes + size > LOG_FILE_MAX_BYTES && kept.length > 0) break;
+      kept.push(lines[i]);
+      bytes += size;
+    }
+    fs.writeFileSync(file, `${kept.reverse().join('\n')}\n`, 'utf8');
+  } catch {
+    // keep the existing file if trimming fails
+  }
+}
+
+function appendNativeLogLine(line) {
+  try {
+    const clean = String(line || '').replace(/[\r\n]+/g, ' ').trim();
+    if (!clean) return;
+    const file = nativeLogFile();
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.appendFileSync(file, `${clean}\n`, 'utf8');
+    trimNativeLogFile(file);
+  } catch {
+    // logging must never break the app
+  }
+}
+
+function readNativeLogs() {
+  try {
+    const file = nativeLogFile();
+    if (!fs.existsSync(file)) return '';
+    const buffer = fs.readFileSync(file);
+    if (buffer.length <= LOG_FILE_MAX_BYTES) return buffer.toString('utf8');
+    const tail = buffer.subarray(buffer.length - LOG_FILE_MAX_BYTES).toString('utf8');
+    const newline = tail.indexOf('\n');
+    return newline >= 0 ? tail.slice(newline + 1) : tail;
+  } catch {
+    return '';
+  }
+}
+
+function clearNativeLogs() {
+  try {
+    const file = nativeLogFile();
+    if (fs.existsSync(file)) fs.unlinkSync(file);
+  } catch {
+    // best effort
+  }
+}
+
 function readCredentials() {
   if (!safeStorage.isEncryptionAvailable()) return { available: false, ...CREDENTIAL_DEFAULTS };
   try {
@@ -629,6 +690,9 @@ if (!gotLock) {
 
     ipcMain.on('secrets:get', (event) => { event.returnValue = readCredentials(); });
     ipcMain.on('secrets:set', (event, value) => { event.returnValue = writeCredentials(value); });
+    ipcMain.handle('log:append', async (_event, line) => { appendNativeLogLine(line); });
+    ipcMain.handle('log:read', async () => readNativeLogs());
+    ipcMain.handle('log:clear', async () => { clearNativeLogs(); });
 
     ipcMain.on('app:get-version', (event) => { event.returnValue = app.getVersion(); });
     ipcMain.on('update:mode', (event) => { event.returnValue = desktopUpdateMode(); });

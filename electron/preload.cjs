@@ -24,6 +24,9 @@ const api = {
     return ipcRenderer.invoke('file:save-blob', { fileName, relativePath, directory, data });
   },
   notify: (title, body) => ipcRenderer.invoke('app:notify', title, body),
+  appendNativeLog: (line) => ipcRenderer.invoke('log:append', line),
+  readNativeLogs: () => ipcRenderer.invoke('log:read'),
+  clearNativeLogs: () => ipcRenderer.invoke('log:clear'),
   openFile: (target) => ipcRenderer.invoke('shell:open-file', target),
   showItemInFolder: (target) => ipcRenderer.invoke('shell:show-in-folder', target),
   readSecrets: () => ipcRenderer.sendSync('secrets:get'),

@@ -143,6 +143,8 @@ export type LogLevel = 'i' | 'w' | 'e';
 export interface LogEntry {
   id: string;
   time: string;
+  /** Unix timestamp in milliseconds; kept so persisted logs survive restarts in order. */
+  ts?: number;
   level: LogLevel;
   tag: string;
   message: string;

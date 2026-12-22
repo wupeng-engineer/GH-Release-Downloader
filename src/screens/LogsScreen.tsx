@@ -39,7 +39,7 @@ export default function LogsScreen() {
         <button className="icon-btn" type="button" aria-label="返回设置" onClick={() => store.navigate('/settings')}><Icon name="chevron-left" size={24} /></button>
         <div className="detail-title">
           <h1>日志与诊断</h1>
-          <div className="eyebrow">LOGGER · {logLimit} 条环形缓冲</div>
+          <div className="eyebrow">LOGGER · 持久保存 · {logLimit} 条</div>
         </div>
         <button className="icon-btn" type="button" aria-label="下载与镜像设置" onClick={() => store.navigate('/settings/download')}><Icon name="server" size={24} /></button>
       </div>
@@ -89,7 +89,7 @@ export default function LogsScreen() {
         </div>
 
         <p className="section-meta" style={{ textAlign: 'center', padding: '0 6px 10px' }}>
-          日志最多保留 {Math.max(100, settings.logLimit || logLimit)} 条，自动脱敏令牌与账户信息；导出为 .txt 文本，Android 保存在 下载/GHReleaseDownloader/
+          日志在本机持久保存，应用关闭或异常退出后仍可查看，最多保留 {Math.max(100, settings.logLimit || logLimit)} 条；自动脱敏令牌与账户信息，导出为 .txt 文本，Android 保存在 下载/GHReleaseDownloader/
         </p>
       </main>
 

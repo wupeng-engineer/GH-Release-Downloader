@@ -44,7 +44,7 @@ import type {
   UpdateMode,
   UpdateState,
 } from '../lib/types';
-import type { AndroidUpdateEvent, DesktopUpdateEvent, GhdrBridge } from '../platform/bridge';
+import { getBridge, type AndroidUpdateEvent, type DesktopUpdateEvent, type GhdrBridge } from '../platform/bridge';
 import { APP_RELEASE_PAGE_URL, APP_VERSION } from '../lib/version';
 import {
   fetchLatestAppRelease,
@@ -159,7 +159,56 @@ const APP_KEY = {
   recent: 'ghrd.recent.v1',
   releasePref: 'ghrd.releasePref.v1',
   updateDismissed: 'ghrd.update.dismissed.v1',
+  logs: 'ghrd.logs.v1',
 };
+
+const LOG_LIMIT_MIN = 100;
+
+function sanitizeLogEntry(raw: unknown, index = 0): LogEntry | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const value = raw as Record<string, unknown>;
+  const level: LogLevel = value.level === 'e' || value.level === 'w' ? value.level : 'i';
+  const message = typeof value.message === 'string' ? value.message.slice(0, 8000) : '';
+  const tag = typeof value.tag === 'string' && value.tag ? value.tag.slice(0, 64) : 'App';
+  if (!message) return null;
+  const ts = typeof value.ts === 'number' && Number.isFinite(value.ts) ? value.ts : undefined;
+  const time = typeof value.time === 'string' && value.time
+    ? value.time.slice(0, 32)
+    : formatTime(ts ?? Date.now());
+  const id = typeof value.id === 'string' && value.id
+    ? value.id.slice(0, 160)
+    : `log-restored-${ts ?? Date.now()}-${index}`;
+  const sub = typeof value.sub === 'string' && value.sub ? value.sub.slice(0, 16000) : undefined;
+  return { id, time, ts, level, tag, message, ...(sub ? { sub } : {}) };
+}
+
+function parseLogLines(text: string): LogEntry[] {
+  const entries: LogEntry[] = [];
+  for (const line of text.split(/\r?\n/)) {
+    const raw = line.trim();
+    if (!raw) continue;
+    try {
+      const entry = sanitizeLogEntry(JSON.parse(raw), entries.length);
+      if (entry) entries.push(entry);
+    } catch {
+      // ignore malformed/corrupted log lines
+    }
+  }
+  return entries;
+}
+
+function loadPersistedLogs(limit: number): LogEntry[] {
+  try {
+    const raw = loadStored<unknown>(APP_KEY.logs, []);
+    if (!Array.isArray(raw)) return [];
+    const entries = raw
+      .map((item, index) => sanitizeLogEntry(item, index))
+      .filter((entry): entry is LogEntry => entry !== null);
+    return entries.length > limit ? entries.slice(-limit) : entries;
+  } catch {
+    return [];
+  }
+}
 
 function clone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
@@ -433,6 +482,7 @@ export class Store {
   private toastSeq = 0;
   private persistTimer: number | null = null;
   private logSeq = 0;
+  private nativeLogQueue: Promise<void> = Promise.resolve();
   private routeBusy = false;
   private discoverSeq = 0;
   private updateSeq = 0;
@@ -450,6 +500,7 @@ export class Store {
     const tasks = this.loadList<DownloadTask>(APP_KEY.tasks, []);
     const recent = loadStored<RecentEntry[]>(APP_KEY.recent, []);
     const dismissedTag = loadStored<string>(APP_KEY.updateDismissed, '');
+    const persistedLogs = loadPersistedLogs(Math.max(LOG_LIMIT_MIN, settings.logLimit || 600));
     const route = loc.route;
     const initialEmpty = loc.route === 'home' && loc.stateParam === 'empty';
     const query = loc.query;
@@ -487,7 +538,7 @@ export class Store {
       tasks,
       activeTaskId: tasks.find((t) => t.status === 'running')?.id ?? tasks[0]?.id ?? null,
       taskFilter: 'all',
-      logs: [],
+      logs: persistedLogs,
       logFilter: 'all',
       logLimit: settings.logLimit,
       settings,
@@ -519,6 +570,7 @@ export class Store {
 
     this.restoreUnfinished();
     this.applyHtmlState();
+    void this.hydrateLogs();
     void this.bootstrapUpdate();
 
     if (typeof window !== 'undefined') {
@@ -1526,17 +1578,73 @@ export class Store {
   }
 
   addLog(level: LogLevel, tag: string, message: string, sub?: string): void {
+    const now = Date.now();
     const entry: LogEntry = {
-      id: `log-${Date.now().toString(36)}-${++this.logSeq}`,
-      time: formatTime(Date.now()),
+      id: `log-${now.toString(36)}-${++this.logSeq}`,
+      ts: now,
+      time: formatTime(now),
       level,
       tag,
       message,
       sub,
     };
     const next = [...this.state.logs, entry];
-    const limit = Math.max(100, this.state.settings.logLimit || 600);
-    this.setState({ logs: next.length > limit ? next.slice(-limit) : next });
+    const limit = Math.max(LOG_LIMIT_MIN, this.state.settings.logLimit || 600);
+    const logs = next.length > limit ? next.slice(-limit) : next;
+    this.setState({ logs });
+    saveStored(APP_KEY.logs, logs);
+    this.appendNativeLog(entry);
+  }
+
+  private enqueueNativeLog(operation: () => Promise<void> | void): void {
+    this.nativeLogQueue = this.nativeLogQueue.then(async () => {
+      try {
+        await operation();
+      } catch {
+        // native log persistence is best-effort and must never break the app
+      }
+    });
+  }
+
+  private appendNativeLog(entry: LogEntry): void {
+    const bridge = getBridge();
+    const append = bridge.appendNativeLog;
+    if (!append) return;
+    const line = JSON.stringify(entry);
+    this.enqueueNativeLog(() => append(line));
+  }
+
+  private async hydrateLogs(): Promise<void> {
+    const bridge = getBridge();
+    const read = bridge.readNativeLogs;
+    if (!read) return;
+    await this.nativeLogQueue;
+    let text = '';
+    try {
+      text = await read();
+    } catch {
+      return;
+    }
+    const nativeLogs = parseLogLines(text || '');
+    const currentLogs = this.state.logs;
+    if (nativeLogs.length === 0) {
+      for (const entry of currentLogs) this.appendNativeLog(entry);
+      return;
+    }
+    const merged = new Map<string, LogEntry>();
+    for (const entry of nativeLogs) merged.set(entry.id, entry);
+    for (const entry of currentLogs) {
+      if (!merged.has(entry.id)) merged.set(entry.id, entry);
+    }
+    const all = [...merged.values()].sort((a, b) => (a.ts ?? 0) - (b.ts ?? 0));
+    const limit = Math.max(LOG_LIMIT_MIN, this.state.settings.logLimit || 600);
+    const next = all.length > limit ? all.slice(-limit) : all;
+    saveStored(APP_KEY.logs, next);
+    const nativeIds = new Set(nativeLogs.map((entry) => entry.id));
+    for (const entry of next) {
+      if (!nativeIds.has(entry.id)) this.appendNativeLog(entry);
+    }
+    this.setState({ logs: next });
   }
 
   setLogFilter(filter: AppState['logFilter']): void {
@@ -1544,8 +1652,12 @@ export class Store {
   }
 
   clearLogs(): void {
+    saveStored(APP_KEY.logs, []);
     this.setState({ logs: [], overlay: 'none' });
     this.applyHtmlState();
+    const bridge = getBridge();
+    const clear = bridge.clearNativeLogs;
+    if (clear) this.enqueueNativeLog(() => clear());
     this.pushToast('日志已清空');
   }
 
@@ -1764,6 +1876,7 @@ export class Store {
     this.engine.setSettings(settings);
     this.setState({ settings, logLimit: settings.logLimit });
     const logs = this.state.logs.length > settings.logLimit ? this.state.logs.slice(-settings.logLimit) : this.state.logs;
+    saveStored(APP_KEY.logs, logs);
     this.setState({ logs });
     this.applyTheme(settings.theme);
   }

@@ -63,6 +63,9 @@ interface NativeFileSaverPlugin {
   appendWrite(options: { sessionId: string; data: string }): Promise<void>;
   finishWrite(options: { sessionId: string }): Promise<{ path?: string; fileName?: string; uri?: string; digest?: string }>;
   abortWrite(options: { sessionId: string }): Promise<{ aborted?: boolean }>;
+  appendLog(options: { line: string }): Promise<void>;
+  readLog(): Promise<{ text?: string }>;
+  clearLog(): Promise<void>;
 }
 
 export interface GhdrBridge {
@@ -88,6 +91,10 @@ export interface GhdrBridge {
     onProgress?: (written: number) => void;
   }): Promise<{ path?: string; uri?: string; digest?: string; saved: boolean }>;
   saveLog?(text: string, fileName: string): Promise<{ path?: string; saved: boolean }>;
+  /** Crash-safe persistent log storage provided by the native shell. */
+  appendNativeLog?(line: string): Promise<void> | void;
+  readNativeLogs?(): Promise<string>;
+  clearNativeLogs?(): Promise<void>;
   notify(title: string, body: string): Promise<void>;
   openFile?(path: string): Promise<void>;
   showItemInFolder?(path: string): Promise<void>;
@@ -250,6 +257,9 @@ export function getBridge(): GhdrBridge {
       ? 'ios'
       : 'android'
     : detectWebPlatform();
+  const nativeFileSaver = isCapacitor && platform === 'android'
+    ? registerPlugin<NativeFileSaverPlugin>('FileSaver')
+    : null;
 
   const bridge: GhdrBridge = {
     isElectron: false,
@@ -319,6 +329,11 @@ export function getBridge(): GhdrBridge {
   };
   if (isCapacitor && platform === 'android') {
     bridge.saveBlobStream = (options) => capacitorStreamSaveBlob(options);
+    if (nativeFileSaver) {
+      bridge.appendNativeLog = (line) => nativeFileSaver.appendLog({ line });
+      bridge.readNativeLogs = async () => (await nativeFileSaver.readLog()).text ?? '';
+      bridge.clearNativeLogs = () => nativeFileSaver.clearLog();
+    }
   }
   cachedBridge = bridge;
   return bridge;

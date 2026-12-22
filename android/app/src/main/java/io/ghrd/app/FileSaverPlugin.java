@@ -3,6 +3,7 @@ package io.ghrd.app;
 import android.Manifest;
 import android.content.ContentResolver;
 import android.content.ContentValues;
+import android.content.Context;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.net.Uri;
@@ -22,12 +23,17 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.FileInputStream;
+import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
@@ -37,7 +43,134 @@ import java.util.concurrent.ConcurrentHashMap;
 public class FileSaverPlugin extends Plugin {
     private static final String DOWNLOAD_SUBDIR = "GHReleaseDownloader";
     private static final long STALE_TEMP_MS = 24L * 60 * 60 * 1000;
+    private static final String LOG_DIR = "logs";
+    private static final String LOG_FILE = "runtime.log";
+    private static final long LOG_MAX_BYTES = 512L * 1024L;
+    private static final int LOG_MAX_LINES = 1000;
+    private static final int LOG_MAX_LINE_CHARS = 64 * 1024;
     private final Map<String, WriteSession> sessions = new ConcurrentHashMap<>();
+
+    private static File runtimeLogFile(Context context) {
+        File dir = new File(context.getApplicationContext().getFilesDir(), LOG_DIR);
+        if (!dir.exists()) {
+            //noinspection ResultOfMethodCallIgnored
+            dir.mkdirs();
+        }
+        return new File(dir, LOG_FILE);
+    }
+
+    private static void trimRuntimeLog(File file) {
+        try {
+            if (file.length() <= LOG_MAX_BYTES) return;
+            List<String> lines = new ArrayList<>();
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    if (!line.isEmpty()) lines.add(line);
+                }
+            }
+            List<String> kept = new ArrayList<>();
+            long bytes = 0;
+            for (int i = lines.size() - 1; i >= 0 && kept.size() < LOG_MAX_LINES; i -= 1) {
+                String line = lines.get(i);
+                long size = line.getBytes(StandardCharsets.UTF_8).length + 1L;
+                if (bytes + size > LOG_MAX_BYTES && !kept.isEmpty()) break;
+                kept.add(line);
+                bytes += size;
+            }
+            StringBuilder out = new StringBuilder();
+            for (int i = kept.size() - 1; i >= 0; i -= 1) {
+                out.append(kept.get(i)).append('\n');
+            }
+            File tmp = new File(file.getParentFile(), file.getName() + ".tmp");
+            try (FileOutputStream stream = new FileOutputStream(tmp)) {
+                stream.write(out.toString().getBytes(StandardCharsets.UTF_8));
+                stream.flush();
+            }
+            if (!tmp.renameTo(file)) {
+                try (FileOutputStream stream = new FileOutputStream(file, false)) {
+                    stream.write(out.toString().getBytes(StandardCharsets.UTF_8));
+                    stream.flush();
+                }
+                //noinspection ResultOfMethodCallIgnored
+                tmp.delete();
+            }
+        } catch (Exception ignored) {
+            // log trimming is best effort
+        }
+    }
+
+    /** Append one JSON line immediately so logs survive force-kill/crash. */
+    public static synchronized void appendLogLine(Context context, String line) {
+        if (context == null || line == null) return;
+        String clean = line.replace("\r", " ").replace("\n", " ").trim();
+        if (clean.isEmpty() || clean.length() > LOG_MAX_LINE_CHARS) return;
+        try {
+            File file = runtimeLogFile(context);
+            try (FileOutputStream out = new FileOutputStream(file, true)) {
+                out.write(clean.getBytes(StandardCharsets.UTF_8));
+                out.write('\n');
+                out.flush();
+            }
+            trimRuntimeLog(file);
+        } catch (Exception ignored) {
+            // logging must never crash the app
+        }
+    }
+
+    @PluginMethod
+    public void appendLog(PluginCall call) {
+        String line = call.getString("line", "");
+        if (line == null) line = "";
+        if (line.length() > LOG_MAX_LINE_CHARS) {
+            call.reject("日志内容过长");
+            return;
+        }
+        appendLogLine(getContext(), line);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void readLog(PluginCall call) {
+        JSObject result = new JSObject();
+        try {
+            File file = runtimeLogFile(getContext());
+            if (!file.exists() || file.length() == 0) {
+                result.put("text", "");
+                call.resolve(result);
+                return;
+            }
+            try (InputStream in = new FileInputStream(file)) {
+                ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+                byte[] chunk = new byte[8192];
+                int read;
+                long total = 0;
+                while ((read = in.read(chunk)) != -1) {
+                    total += read;
+                    if (total > LOG_MAX_BYTES + 64L * 1024L) break;
+                    buffer.write(chunk, 0, read);
+                }
+                result.put("text", new String(buffer.toByteArray(), StandardCharsets.UTF_8));
+            }
+            call.resolve(result);
+        } catch (Exception error) {
+            call.reject(error.getMessage() == null ? "读取日志失败" : error.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void clearLog(PluginCall call) {
+        try {
+            File file = runtimeLogFile(getContext());
+            if (file.exists() && !file.delete()) {
+                call.reject("清空日志失败");
+                return;
+            }
+            call.resolve();
+        } catch (Exception error) {
+            call.reject(error.getMessage() == null ? "清空日志失败" : error.getMessage());
+        }
+    }
 
     private static final class WriteSession {
         final File temp;

@@ -2,6 +2,14 @@
 
 本文件记录 GH Release Downloader 的重要功能、修复与安全改动，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [2.7.2] - 2026-12-22
+
+### 修复
+
+- 运行日志改为本机持久化保存：Web 使用 `localStorage`，Electron 写入 `userData/logs/runtime.log`，Android 写入应用私有目录 `files/logs/runtime.log`；退出或重启应用后不再清空，仍可查看之前的搜索、下载与校验记录。
+- 增加前端 `error` / `unhandledrejection` 捕获与 Android 未捕获异常处理器，闪退或异常退出前会立即追加错误详情与堆栈到持久日志，并在下次启动时合并回日志列表（最多保留 512 KB / 1000 行，并按 `logLimit` 截断）。
+- 清空日志会同时清理本地缓存与原生日志文件，避免重启后旧日志再次出现。
+
 ## [2.7.1] - 2026-12-22
 
 ### 修复
