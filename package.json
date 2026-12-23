@@ -25,6 +25,8 @@
     "version:sync": "node scripts/sync-version.mjs",
     "version:check": "node scripts/sync-version.mjs --check",
     "version:tag": "node scripts/sync-version.mjs --tag",
+    "website:sync": "node scripts/sync-website-version.mjs",
+    "website:check": "node scripts/sync-website-version.mjs --check",
     "desktop:start": "node scripts/run-electron.cjs .",
     "desktop:dev": "concurrently -k \"vite\" \"wait-on tcp:127.0.0.1:5173 && node scripts/run-electron.cjs .\"",
     "desktop:build": "pnpm build && electron-builder --win --x64 --publish never",

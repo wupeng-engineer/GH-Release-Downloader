@@ -6,6 +6,9 @@ on:
     paths:
       - "website/**"
       - ".github/workflows/pages.yml"
+  workflow_run:
+    workflows: ["Build & Release"]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -20,10 +23,21 @@ concurrency:
 jobs:
   build:
     name: Build Pages artifact
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Sync website version from package.json
+        run: node scripts/sync-website-version.mjs
 
       - name: Configure Pages
         uses: actions/configure-pages@v5
