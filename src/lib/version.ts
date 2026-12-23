@@ -1,5 +1,5 @@
-export const APP_VERSION = '2.7.2';
-export const APP_VERSION_CODE = 20702;
+export const APP_VERSION = '2.7.3';
+export const APP_VERSION_CODE = 20703;
 
 export const APP_REPO_OWNER = 'wupeng-engineer';
 export const APP_REPO_NAME = 'GH-Release-Downloader';

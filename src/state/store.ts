@@ -5,7 +5,9 @@ import {
   DEFAULT_MIRRORS,
   buildMirrorFromDraft,
   cloneMirrors,
+  exportMirrorsJson,
   isValidMirrorPrefix,
+  parseMirrorsImport,
   probeMirror,
   normalizeMirrorPrefix,
   normalizeMirrors,
@@ -53,7 +55,7 @@ import {
   type UpdatePlatform,
 } from '../lib/update';
 
-import { inferAssetKind, inferPlatform, platformMatches, platformSummary } from '../lib/platform';
+import { inferAssetKind, inferPlatform, platformSummary } from '../lib/platform';
 import { digestSourceLabel } from '../lib/verify';
 import { DEFAULT_SETTINGS, loadSettings, persistSettings } from './settings';
 
@@ -786,12 +788,6 @@ export class Store {
         .slice()
         .sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime());
       const selected = filtered[0] ?? null;
-      const defaultSelected = selected
-        ? selected.assets.filter((a) => a.kind === 'main' && (a.platform === 'windows' || a.platform === 'android')).slice(0, 2)
-        : [];
-      const selectedAssets = (defaultSelected.length ? defaultSelected : selected?.assets.filter((a) => a.kind === 'main').slice(0, 2) ?? []).map(
-        (a) => a.id,
-      );
       const detail: DetailState = {
         ...emptyDetail(tab),
         repo,
@@ -799,7 +795,7 @@ export class Store {
         selectedTag: selected?.tag ?? null,
         expandedTag: selected?.tag ?? null,
         loading: false,
-        selectedAssets,
+        selectedAssets: [],
       };
       this.detailDemo = false;
       this.setState({ detail, detailDemo: false });
@@ -1041,23 +1037,22 @@ export class Store {
   setPlatformFilter(filter: AccountPlatform): void {
     this.mutate((s) => {
       s.detail.platformFilter = filter;
+      s.detail.selectedAssets = [];
     });
   }
 
   setAssetPlatformFilter(filter: AccountPlatform): void {
     this.mutate((s) => {
       s.detail.assetPlatformFilter = filter;
+      s.detail.selectedAssets = [];
     });
   }
 
   setSelectedTag(tag: string): void {
-    const release = this.state.detail.releases.find((r) => r.tag === tag);
     this.mutate((s) => {
       s.detail.selectedTag = tag;
       s.detail.expandedTag = tag;
-      s.detail.selectedAssets = release
-        ? release.assets.filter((a) => a.kind === 'main' && platformMatches(a.platform, s.detail.platformFilter)).slice(0, 2).map((a) => a.id)
-        : [];
+      s.detail.selectedAssets = [];
     });
   }
 
@@ -1546,23 +1541,29 @@ export class Store {
     this.schedulePersist();
   }
 
-  openTaskFile(taskId: string): void {
+  async openTaskFile(taskId: string): Promise<void> {
     const task = this.state.tasks.find((t) => t.id === taskId);
     if (!task) return;
     const target = task.localHandle ?? task.filePath;
-    if (target) {
-      void this.getBridgeOpen(target);
-    } else {
+    if (!target) {
       this.pushToast('该任务尚未保存到本地文件', 'info');
+      return;
     }
-  }
-
-  private async getBridgeOpen(target: string): Promise<void> {
     const { getBridge } = await import('../platform/bridge');
+    const bridge = getBridge();
     try {
-      await getBridge().openExternal(target.startsWith('http') ? target : `file://${target}`);
-    } catch {
-      this.pushToast('无法打开本地文件', 'error');
+      if (/^https?:\/\//i.test(target)) {
+        await bridge.openExternal(target);
+        return;
+      }
+      if (bridge.openFile) {
+        await bridge.openFile(target, task.assetName);
+        return;
+      }
+      this.pushToast('当前环境无法直接打开本地文件，请到下载目录中查看', 'info');
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      this.pushToast(`无法打开文件：${message || '没有可用的文件打开方式'}`, 'error');
     }
   }
 
@@ -2024,6 +2025,49 @@ export class Store {
     this.pushToast(`已删除镜像线路：${target.name}`, 'ok');
     this.addLog('w', 'MirrorPool', '已删除镜像线路', `${target.name} · ${target.host}`);
     return true;
+  }
+
+  importMirrors(text: string): boolean {
+    try {
+      const { mirrors, count } = parseMirrorsImport(text, this.getMirrors());
+      this.setMirrors(mirrors);
+      this.pushToast(`已导入 ${count} 条镜像线路`, 'ok');
+      this.addLog('i', 'MirrorPool', '已导入镜像线路', `共 ${count} 条`);
+      return true;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : '文件内容无效';
+      this.pushToast(`导入失败：${message}`, 'error');
+      return false;
+    }
+  }
+
+  async exportMirrors(): Promise<void> {
+    const text = exportMirrorsJson(this.getMirrors());
+    const fileName = 'ghrd-mirrors.json';
+    try {
+      const { getBridge } = await import('../platform/bridge');
+      const bridge = getBridge();
+      if (bridge.isCapacitor && bridge.saveLog) {
+        const saved = await bridge.saveLog(text, fileName);
+        this.pushToast(saved.path ? `镜像列表已导出到 ${saved.path}` : '镜像列表已导出', 'ok');
+        return;
+      }
+      const blob = new Blob([text], { type: 'application/json;charset=utf-8' });
+      const result = await bridge.saveBlob({
+        fileName,
+        relativePath: fileName,
+        directory: this.state.settings.downloadDir,
+        blob,
+      });
+      if (result.saved && (bridge.isElectron || bridge.isCapacitor)) {
+        this.pushToast(`镜像列表已导出${result.path ? `：${result.path}` : ''}`, 'ok');
+      } else {
+        this.pushToast('镜像列表已开始下载，请查看浏览器下载目录', 'ok');
+      }
+      this.addLog('i', 'MirrorPool', '已导出镜像列表', `${fileName} · ${this.getMirrors().length} 条`);
+    } catch {
+      this.pushToast('导出镜像列表失败', 'error');
+    }
   }
 
   async loadDiscover(force = false): Promise<void> {

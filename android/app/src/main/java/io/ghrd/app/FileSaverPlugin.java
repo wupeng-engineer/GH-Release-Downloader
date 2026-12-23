@@ -1,9 +1,12 @@
 package io.ghrd.app;
 
 import android.Manifest;
+import android.content.ActivityNotFoundException;
 import android.content.ContentResolver;
+import android.content.ContentUris;
 import android.content.ContentValues;
 import android.content.Context;
+import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.net.Uri;
@@ -11,8 +14,10 @@ import android.os.Build;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.util.Base64;
+import android.webkit.MimeTypeMap;
 
 import androidx.core.content.ContextCompat;
+import androidx.core.content.FileProvider;
 
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -170,6 +175,143 @@ public class FileSaverPlugin extends Plugin {
         } catch (Exception error) {
             call.reject(error.getMessage() == null ? "清空日志失败" : error.getMessage());
         }
+    }
+
+    @PluginMethod
+    public void openFile(PluginCall call) {
+        String target = call.getString("target", "");
+        if (target == null) target = "";
+        target = target.trim();
+        String suppliedName = call.getString("fileName", "");
+        if (suppliedName == null) suppliedName = "";
+        if (target.isEmpty()) {
+            call.reject("文件路径为空");
+            return;
+        }
+        try {
+            Context context = getContext();
+            ContentResolver resolver = context.getContentResolver();
+            Uri uri = resolveOpenUri(context, resolver, target, suppliedName);
+            if (uri == null) {
+                call.reject("找不到要打开的文件，可能已被移动或删除");
+                return;
+            }
+            String name = queryDisplayName(resolver, uri);
+            if (name == null || name.isEmpty()) name = suppliedName.trim();
+            String mime = resolver.getType(uri);
+            if (mime == null || mime.isEmpty() || "application/octet-stream".equals(mime)) {
+                mime = mimeFromName(name);
+            }
+            if (mime == null || mime.isEmpty()) mime = "*/*";
+            Intent intent = new Intent(Intent.ACTION_VIEW);
+            intent.setDataAndType(uri, mime);
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            context.startActivity(intent);
+            call.resolve();
+        } catch (ActivityNotFoundException missing) {
+            call.reject("没有可打开此文件的应用");
+        } catch (Exception error) {
+            call.reject(error.getMessage() == null ? "无法打开文件" : error.getMessage());
+        }
+    }
+
+    private Uri resolveOpenUri(Context context, ContentResolver resolver, String target, String suppliedName) {
+        if (target.startsWith("content://")) return Uri.parse(target);
+        if (target.startsWith("file://")) {
+            String path = Uri.parse(target).getPath();
+            if (path == null) return null;
+            File file = new File(path);
+            if (!file.isFile()) return null;
+            return fileUri(context, file);
+        }
+        File direct = new File(target);
+        if (direct.isAbsolute() && direct.isFile()) {
+            return fileUri(context, direct);
+        }
+        String relative = target.replace('\\', '/');
+        String prefix = "下载/" + DOWNLOAD_SUBDIR + "/";
+        String englishPrefix = "Download/" + DOWNLOAD_SUBDIR + "/";
+        if (relative.startsWith(prefix)) relative = relative.substring(prefix.length());
+        else if (relative.startsWith(englishPrefix)) relative = relative.substring(englishPrefix.length());
+        else if (relative.startsWith(DOWNLOAD_SUBDIR + "/")) relative = relative.substring(DOWNLOAD_SUBDIR.length() + 1);
+        if (!relative.contains("..") && !relative.startsWith("/")) {
+            File base = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), DOWNLOAD_SUBDIR);
+            File legacy = new File(base, relative);
+            if (legacy.isFile()) return fileUri(context, legacy);
+        }
+        String name = suppliedName.trim();
+        if (name.isEmpty()) {
+            int slash = relative.lastIndexOf('/');
+            name = slash >= 0 ? relative.substring(slash + 1) : relative;
+        }
+        if (!name.isEmpty()) {
+            String relDir = "";
+            int slash = relative.lastIndexOf('/');
+            if (slash > 0) relDir = "Download/" + DOWNLOAD_SUBDIR + "/" + relative.substring(0, slash + 1);
+            String selection = MediaStore.MediaColumns.DISPLAY_NAME + "=?";
+            List<String> args = new ArrayList<>();
+            args.add(name);
+            if (!relDir.isEmpty()) {
+                selection += " AND " + MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ?";
+                args.add(relDir + "%");
+            }
+            try (Cursor cursor = resolver.query(
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                new String[]{MediaStore.MediaColumns._ID},
+                selection,
+                args.toArray(new String[0]),
+                MediaStore.MediaColumns.DATE_MODIFIED + " DESC"
+            )) {
+                if (cursor != null && cursor.moveToFirst()) {
+                    return ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cursor.getLong(0));
+                }
+            } catch (Exception ignored) {
+                // fall back to an error below
+            }
+        }
+        return null;
+    }
+
+    private Uri fileUri(Context context, File file) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            return FileProvider.getUriForFile(context, context.getPackageName() + ".fileprovider", file);
+        }
+        return Uri.fromFile(file);
+    }
+
+    private String queryDisplayName(ContentResolver resolver, Uri uri) {
+        try (Cursor cursor = resolver.query(uri, new String[]{MediaStore.MediaColumns.DISPLAY_NAME}, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                String name = cursor.getString(0);
+                if (name != null) return name;
+            }
+        } catch (Exception ignored) {
+            // display name is optional
+        }
+        return "";
+    }
+
+    private String mimeFromName(String name) {
+        if (name == null) return "";
+        String lower = name.toLowerCase(Locale.ROOT);
+        if (lower.endsWith(".apk")) return "application/vnd.android.package-archive";
+        if (lower.endsWith(".zip")) return "application/zip";
+        if (lower.endsWith(".tar.gz") || lower.endsWith(".tgz") || lower.endsWith(".gz")) return "application/gzip";
+        if (lower.endsWith(".7z")) return "application/x-7z-compressed";
+        if (lower.endsWith(".rar")) return "application/vnd.rar";
+        if (lower.endsWith(".pdf")) return "application/pdf";
+        if (lower.endsWith(".png")) return "image/png";
+        if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+        if (lower.endsWith(".gif")) return "image/gif";
+        if (lower.endsWith(".webp")) return "image/webp";
+        if (lower.endsWith(".txt") || lower.endsWith(".md") || lower.endsWith(".log")) return "text/plain";
+        if (lower.endsWith(".json")) return "application/json";
+        int dot = lower.lastIndexOf('.');
+        if (dot >= 0 && dot < lower.length() - 1) {
+            String mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(lower.substring(dot + 1));
+            if (mime != null) return mime;
+        }
+        return "";
     }
 
     private static final class WriteSession {

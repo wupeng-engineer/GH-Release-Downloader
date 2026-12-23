@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { store, useAppState, type SettingsSection } from '../state/store';
 import type { AccountPlatform, Mirror } from '../lib/types';
 import { APP_VERSION, APP_VERSION_CODE } from '../state/settings';
@@ -90,6 +90,7 @@ export default function DesktopSettingsScreen() {
   const [editor, setEditor] = useState<{ mirror: Mirror | null } | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
   const section = SECTION_META[settingsSection] ? settingsSection : 'download';
   const meta = SECTION_META[section];
   const mirrors = store.getMirrors();
@@ -305,6 +306,29 @@ export default function DesktopSettingsScreen() {
                               </div>
                             );
                           })}
+                        </div>
+                        <div className="dsk-mirror-transfer">
+                          <div className="mirror-transfer-actions">
+                            <button className="btn btn--sm" type="button" onClick={() => void store.exportMirrors()}>
+                              <Icon name="download" />导出 JSON
+                            </button>
+                            <button className="btn btn--sm btn--ghost" type="button" onClick={() => importInputRef.current?.click()}>
+                              <Icon name="upload" />导入 JSON
+                            </button>
+                            <input
+                              ref={importInputRef}
+                              className="sr-only"
+                              type="file"
+                              accept=".json,application/json"
+                              onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                e.target.value = '';
+                                if (!file) return;
+                                void file.text().then((text) => store.importMirrors(text));
+                              }}
+                            />
+                          </div>
+                          <span className="dsk-note-line">导出文件可直接编辑 name / prefix / note 后再导入；导入会替换当前代理线路并自动保留直连回退。</span>
                         </div>
                         <div className="dsk-row2">
                           <div className="dsk-field">

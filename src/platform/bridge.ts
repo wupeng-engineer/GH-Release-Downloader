@@ -66,6 +66,7 @@ interface NativeFileSaverPlugin {
   appendLog(options: { line: string }): Promise<void>;
   readLog(): Promise<{ text?: string }>;
   clearLog(): Promise<void>;
+  openFile(options: { target: string; fileName?: string }): Promise<void>;
 }
 
 export interface GhdrBridge {
@@ -96,7 +97,7 @@ export interface GhdrBridge {
   readNativeLogs?(): Promise<string>;
   clearNativeLogs?(): Promise<void>;
   notify(title: string, body: string): Promise<void>;
-  openFile?(path: string): Promise<void>;
+  openFile?(path: string, fileName?: string): Promise<void>;
   showItemInFolder?(path: string): Promise<void>;
   shareFile?(path: string): Promise<void>;
   readSecrets?(): (StoredCredentials & { available?: boolean });
@@ -333,6 +334,7 @@ export function getBridge(): GhdrBridge {
       bridge.appendNativeLog = (line) => nativeFileSaver.appendLog({ line });
       bridge.readNativeLogs = async () => (await nativeFileSaver.readLog()).text ?? '';
       bridge.clearNativeLogs = () => nativeFileSaver.clearLog();
+      bridge.openFile = (target, fileName) => nativeFileSaver.openFile({ target, fileName: fileName ?? '' });
     }
   }
   cachedBridge = bridge;

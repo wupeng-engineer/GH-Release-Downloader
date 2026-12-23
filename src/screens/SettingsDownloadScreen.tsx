@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { store, useAppState } from '../state/store';
 import { AppStatusBar } from '../ui/Shell';
 import { Icon } from '../ui/Icon';
@@ -31,6 +31,7 @@ export default function SettingsDownloadScreen() {
   const [editor, setEditor] = useState<{ mirror: Mirror | null } | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [resetConfirm, setResetConfirm] = useState<'dir' | 'all' | null>(null);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
   const mirrors = store.getMirrors();
   const testing = Object.keys(mirrorTesting).length > 0;
   const fixedOptions: { value: MirrorId | 'auto'; label: string }[] = [
@@ -189,10 +190,30 @@ export default function SettingsDownloadScreen() {
               })}
             </div>
             <div className="field">
+              <span className="field-label">线路列表 JSON</span>
+              <div className="mirror-transfer-actions">
+                <button className="btn btn--sm" type="button" onClick={() => void store.exportMirrors()}><Icon name="download" size={24} />导出 JSON</button>
+                <button className="btn btn--sm btn--ghost" type="button" onClick={() => importInputRef.current?.click()}><Icon name="upload" size={24} />导入 JSON</button>
+                <input
+                  ref={importInputRef}
+                  className="sr-only"
+                  type="file"
+                  accept=".json,application/json"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (!file) return;
+                    void file.text().then((text) => store.importMirrors(text));
+                  }}
+                />
+              </div>
+              <p className="form-hint">先导出 JSON 再编辑：name 是名称，prefix 是镜像前缀（需 https://，通常以 / 结尾），note 是备注；可复制条目添加线路后导入，导入会替换当前代理列表并自动保留直连回退。</p>
+            </div>
+            <div className="field">
               <label className="field-label" htmlFor="mirror-source">线路源地址（可选）</label>
               <div className="inline-field">
                 <input className="input mono" id="mirror-source" type="url" placeholder="https://example.com/mirrors.json" value={mirrorSource} onChange={(e) => setMirrorSource(e.target.value)} />
-                <button className="btn btn--sm" type="button" onClick={() => { update({ mirrorSourceUrl: mirrorSource.trim() }); store.pushToast(mirrorSource.trim() ? '线路源地址已保存' : '已清除线路源地址'); }}>导入</button>
+                <button className="btn btn--sm" type="button" onClick={() => { update({ mirrorSourceUrl: mirrorSource.trim() }); store.pushToast(mirrorSource.trim() ? '线路源地址已保存' : '已清除线路源地址'); }}>保存</button>
               </div>
             </div>
             <div className="field">

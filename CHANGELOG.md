@@ -2,6 +2,18 @@
 
 本文件记录 GH Release Downloader 的重要功能、修复与安全改动，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [2.7.3] - 2026-12-23
+
+### 修复
+
+- 修复 Windows / Android 下载完成后点击“打开”提示无法打开的问题：Electron 改用 `shell.openPath` 打开本地文件；Android 新增原生 `FileSaverPlugin.openFile`，通过 `FileProvider` / `MediaStore` 授予临时 URI 权限并用系统默认应用打开。
+- 修复订阅或筛选详情中的下载列表时仍会自动勾选多个资产的问题：进入详情默认不再勾选任何资产，切换平台筛选、资产筛选或 Release 版本时清空已选列表。
+- 修复移动端删除二次确认弹窗左上角出现 2px 白边的问题：重置遮罩按钮的默认边框与内边距。
+
+### 新增
+
+- 镜像线路池支持导出与导入 JSON：导出的 `ghrd-mirrors.json` 包含可编辑的 `name` / `prefix` / `note` 字段，修改后可在移动端与桌面端设置页导入（带格式校验，自动保留直连回退）。
+
 ## [2.7.2] - 2026-12-22
 
 ### 修复

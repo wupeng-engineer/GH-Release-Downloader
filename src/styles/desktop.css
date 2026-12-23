@@ -528,6 +528,10 @@ html[data-state="subs"] .dsk-layer { display: block; }
 .dsk-input.mono { font-family: var(--font-mono); font-size: 10.5px; }
 .dsk-input:focus { border-color: var(--color-primary); box-shadow: 0 0 0 2px var(--color-primary-soft); }
 .dsk-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.dsk-mirror-transfer { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 10px 0 12px; padding-top: 12px; border-top: 1px solid var(--color-line-subtle); }
+.dsk-mirror-transfer .mirror-transfer-actions { flex: none; }
+.dsk-mirror-transfer .mirror-transfer-actions .btn { flex: none; }
+.dsk-mirror-transfer .dsk-note-line { flex: 1; min-width: 240px; }
 .dsk-pathbox { display: flex; align-items: center; gap: 9px; padding: 8px 10px; border-radius: 7px; background: var(--color-surface-2); border: 1px solid var(--color-line-subtle); }
 .dsk-pathbox .icon { width: 16px; height: 16px; color: var(--color-primary); flex: none; }
 .dsk-pathbox code { flex: 1; font-family: var(--font-mono); font-size: 10.5px; color: var(--color-text); word-break: break-all; line-height: 1.5; }

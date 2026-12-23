@@ -328,6 +328,70 @@ export function normalizeMirrors(raw: unknown): Mirror[] {
   return result;
 }
 
+/** Human-editable mirror export format. GitHub direct is always kept automatically on import. */
+export function exportMirrorsJson(mirrors: Mirror[]): string {
+  return JSON.stringify(
+    {
+      format: 'ghrd-mirrors',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      help: 'mirrors 为代理线路列表：name 是显示名称，prefix 是镜像前缀（http/https，通常以 / 结尾），note 是备注（可选）。GitHub 直连会自动保留，无需填写。修改数组后可导入。',
+      mirrors: mirrors
+        .filter((m) => m.id !== 'direct')
+        .map((m) => ({ name: m.name, prefix: m.prefix, note: m.note })),
+    },
+    null,
+    2,
+  );
+}
+
+/** Parse a mirror JSON file exported by this app (or a compatible array) and replace the proxy list. */
+export function parseMirrorsImport(text: string, existing: Mirror[] = []): { mirrors: Mirror[]; count: number } {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    throw new Error('JSON 格式错误，请检查文件内容');
+  }
+  const record = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as { mirrors?: unknown; format?: unknown }) : null;
+  if (record && record.format !== undefined && record.format !== 'ghrd-mirrors' && !Array.isArray(record.mirrors)) {
+    throw new Error('不是本应用导出的镜像列表（format 应为 ghrd-mirrors）');
+  }
+  const list = Array.isArray(raw) ? raw : record && Array.isArray(record.mirrors) ? record.mirrors : null;
+  if (!list) {
+    throw new Error('未找到 mirrors 列表，请导入从本应用导出的 JSON 文件');
+  }
+  if (list.length === 0) {
+    throw new Error('mirrors 列表为空，至少需要一条代理线路');
+  }
+  const seenPrefixes = new Set<string>();
+  const existingByPrefix = new Map(existing.map((m) => [normalizeMirrorPrefix(m.prefix), m]));
+  const proxies: Mirror[] = [];
+  list.forEach((item, index) => {
+    const label = `第 ${index + 1} 项线路`;
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      throw new Error(`${label} 不是对象`);
+    }
+    const obj = item as Partial<Mirror>;
+    const rawPrefix = typeof obj.prefix === 'string' ? obj.prefix.trim() : '';
+    const prefix = normalizeMirrorPrefix(rawPrefix);
+    if (!rawPrefix || !isValidMirrorPrefix(prefix)) {
+      throw new Error(`${label} 的 prefix 无效：需要 https:// 地址（本机调试可用 http://127.0.0.1 或 http://localhost）`);
+    }
+    if (seenPrefixes.has(prefix)) {
+      throw new Error(`${label} 的镜像前缀重复：${prefix}`);
+    }
+    seenPrefixes.add(prefix);
+    const matched = existingByPrefix.get(prefix);
+    const name = typeof obj.name === 'string' && obj.name.trim() ? obj.name.trim() : mirrorHostFromPrefix(prefix);
+    const note = typeof obj.note === 'string' && obj.note.trim() ? obj.note.trim() : matched?.note ?? '自定义线路';
+    proxies.push(buildMirrorFromDraft({ name, prefix, note }, matched));
+  });
+  const direct = existing.find((m) => m.id === 'direct') ?? DEFAULT_MIRRORS.find((m) => m.id === 'direct');
+  const mirrors = normalizeMirrors(direct ? [...proxies, { ...direct }] : proxies);
+  return { mirrors, count: proxies.length };
+}
+
 function hostOf(prefix: string): string {
   try {
     return new URL(prefix).hostname || prefix;

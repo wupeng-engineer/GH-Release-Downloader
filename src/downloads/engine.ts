@@ -639,6 +639,7 @@ export class DownloadEngine {
     const fileName = sanitizeFilename(task.assetName);
     const relativePath = this.relativeDir(task.host, task.owner, task.repo, task.tag);
     let savedPath: string | undefined;
+    let savedUri: string | undefined;
     let actualDigest = '';
     let blob: Blob | null = null;
     try {
@@ -660,6 +661,7 @@ export class DownloadEngine {
           },
         });
         savedPath = saved.path;
+        savedUri = saved.uri;
         actualDigest = saved.digest || '';
       } else {
         blob = new Blob(chunks, { type: 'application/octet-stream' });
@@ -670,6 +672,7 @@ export class DownloadEngine {
           blob,
         });
         savedPath = saved.path;
+        savedUri = saved.path;
       }
       if (expected && !actualDigest) {
         const digestBlob = blob ?? new Blob(chunks, { type: 'application/octet-stream' });
@@ -714,6 +717,7 @@ export class DownloadEngine {
         error: undefined,
         errorDetail: undefined,
         filePath: savedPath,
+        localHandle: savedUri,
         etaSeconds: 0,
         notificationSent: true,
       });
@@ -721,10 +725,11 @@ export class DownloadEngine {
       if (this.settings.downloadNotifications) {
         this.events.notify('下载完成', `${task.owner}/${task.repo} · ${task.assetName}`, task.id);
       }
-      if (this.settings.autoInstallApk && task.platform === 'android' && /\.(apk|aab)$/i.test(task.assetName) && savedPath) {
+      const openTarget = savedUri ?? savedPath;
+      if (this.settings.autoInstallApk && task.platform === 'android' && /\.(apk|aab)$/i.test(task.assetName) && openTarget) {
         try {
-          if (bridge.shareFile) await bridge.shareFile(savedPath);
-          else await bridge.openFile?.(savedPath);
+          if (bridge.openFile) await bridge.openFile(openTarget, task.assetName);
+          else if (bridge.shareFile && savedPath) await bridge.shareFile(savedPath);
         } catch {
           // ignore install prompt errors
         }
@@ -742,6 +747,7 @@ export class DownloadEngine {
         error: '校验失败 · 摘要不一致',
         errorDetail: 'SHA-256 校验失败，文件已保留，可重新下载或忽略校验。',
         filePath: savedPath,
+        localHandle: savedUri,
       });
       this.events.log('e', 'Verify', 'SHA-256 校验失败，已保留文件', `${task.assetName} · 预期 ${short(expected)} · 实际 ${short(actualDigest)}`);
       if (this.settings.downloadNotifications) {
@@ -898,6 +904,7 @@ export class DownloadEngine {
           error,
           errorDetail,
           filePath: event.filePath,
+          localHandle: event.filePath,
           etaSeconds: 0,
           notificationSent: true,
         });

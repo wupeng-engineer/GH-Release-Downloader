@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_MIRRORS,
   buildRouteOrder,
+  exportMirrorsJson,
   latencyTone,
   latestMirrorTestAt,
   nextMirror,
   normalizeMirrorPrefix,
   normalizeMirrors,
+  parseMirrorsImport,
   probeMirror,
   rewriteUrl,
   validateMirrorSource,
@@ -96,5 +98,44 @@ describe('mirror routing', () => {
     });
     expect(ok.ok).toBe(true);
     expect(calledUrl).toBe('https://api.github.com/repos/cli/cli/releases/tags/v2.63.2');
+  });
+
+  it('exports an editable mirror JSON and imports it back with validation', () => {
+    const exported = exportMirrorsJson(DEFAULT_MIRRORS);
+    const parsed = JSON.parse(exported) as { format: string; mirrors: Array<{ name: string; prefix: string; note: string }> };
+    expect(parsed.format).toBe('ghrd-mirrors');
+    expect(parsed.mirrors).toHaveLength(8);
+    expect(parsed.mirrors.some((m) => m.prefix === 'https://ghfast.cc/')).toBe(true);
+
+    const edited = {
+      ...parsed,
+      mirrors: [...parsed.mirrors, { name: 'My Mirror', prefix: 'https://mirror.example.com', note: '自建线路' }],
+    };
+    const result = parseMirrorsImport(JSON.stringify(edited), DEFAULT_MIRRORS);
+    expect(result.count).toBe(9);
+    expect(result.mirrors).toHaveLength(10);
+    expect(result.mirrors.find((m) => m.name === 'My Mirror')).toMatchObject({
+      prefix: 'https://mirror.example.com/',
+      note: '自建线路',
+    });
+    expect(result.mirrors.some((m) => m.id === 'direct')).toBe(true);
+    expect(result.mirrors.find((m) => m.prefix === 'https://gh-proxy.com/')?.id).toBe('gh-proxy');
+  });
+
+  it('rejects malformed mirror import files with readable errors', () => {
+    expect(() => parseMirrorsImport('{bad json')).toThrow('JSON 格式错误');
+    expect(() => parseMirrorsImport('{"foo": 1}')).toThrow('未找到 mirrors 列表');
+    expect(() => parseMirrorsImport('{"mirrors": []}')).toThrow('mirrors 列表为空');
+    expect(() => parseMirrorsImport('{"mirrors": [{"name": "x", "prefix": "http://example.com"}]}')).toThrow('prefix 无效');
+    expect(() =>
+      parseMirrorsImport(
+        JSON.stringify({
+          mirrors: [
+            { name: 'a', prefix: 'https://a.example' },
+            { name: 'b', prefix: 'https://a.example' },
+          ],
+        }),
+      ),
+    ).toThrow('镜像前缀重复');
   });
 });
