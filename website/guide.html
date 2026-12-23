@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>使用指南 · GH Release Downloader</title>
+  <meta name="description" content="GH Release Downloader 使用指南：五分钟走通安装、搜索、下载与 SHA-256 校验，附 Windows 与 Android 安装步骤和常见问题。">
+  <meta name="theme-color" content="#151b17">
+  <link rel="canonical" href="https://wupeng-engineer.github.io/GH-Release-Downloader/guide.html">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="GH Release Downloader">
+  <meta property="og:locale" content="zh_CN">
+  <meta property="og:title" content="使用指南 · GH Release Downloader">
+  <meta property="og:description" content="GH Release Downloader 使用指南：五分钟走通安装、搜索、下载与 SHA-256 校验，附 Windows 与 Android 安装步骤和常见问题。">
+  <meta property="og:url" content="https://wupeng-engineer.github.io/GH-Release-Downloader/guide.html">
+  <meta property="og:image" content="https://wupeng-engineer.github.io/GH-Release-Downloader/assets/desktop-home.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="使用指南 · GH Release Downloader">
+  <meta name="twitter:description" content="GH Release Downloader 使用指南：五分钟走通安装、搜索、下载与 SHA-256 校验，附 Windows 与 Android 安装步骤和常见问题。">
+  <meta name="twitter:image" content="https://wupeng-engineer.github.io/GH-Release-Downloader/assets/desktop-home.png">
+  <link rel="apple-touch-icon" href="assets/app-icon.png">
+  <link rel="manifest" href="site.webmanifest">
+  <script src="main.js" defer></script>
+
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="site.css">
+  <link rel="stylesheet" href="pages.css">
+</head>
+<body data-page="guide">
+  <a class="skip" href="#main">跳到主要内容</a>
+
+  <div class="release-bar">
+    <div class="release-bar__inner">
+      <span class="release-bar__tag">v2.7.2 · 已发布</span>
+      <span>运行日志改为本机持久化，Android 大文件下载与校验更稳。</span>
+      <a href="https://github.com/wupeng-engineer/GH-Release-Downloader/releases" target="_blank" rel="noopener noreferrer">
+        查看更新日志
+        <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ic-arrow-up-right"></use></svg>
+      </a>
+    </div>
+  </div>
+
+  <header class="site-head">
+  <div class="site-head__inner">
+    <a class="brand" href="index.html" aria-label="GH Release Downloader 首页">
+      <img class="brand__icon" src="assets/app-icon.png" width="38" height="38" alt="">
+      <span class="brand__text">
+        <span class="brand__name">GH Release Downloader</span>
+        <span class="brand__sub">GHRD · Release Portal</span>
+      </span>
+    </a>
+
+    <nav class="site-nav" aria-label="主导航">
+      <a href="index.html">首页</a>
+      <a href="features.html">功能</a>
+      <a href="download.html">下载</a>
+      <a href="guide.html" aria-current="page">使用指南</a>
+      <a href="https://github.com/wupeng-engineer/GH-Release-Downloader" target="_blank" rel="noopener noreferrer">
+        GitHub
+        <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ic-brand-github"></use></svg>
+      </a>
+    </nav>
+
+    <div class="site-head__actions">
+      <a class="btn btn--primary btn--small" href="download.html">
+        <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ic-tabler-download-outline"></use></svg>
+        下载 v2.7.2
+      </a>
+    </div>
+
+    <details class="mobile-nav">
+      <summary aria-label="打开导航菜单">
+        <svg class="icon mobile-nav__open" aria-hidden="true"><use href="assets/icons.svg#ic-menu-2"></use></svg>
+        <svg class="icon mobile-nav__close" aria-hidden="true"><use href="assets/icons.svg#ic-x"></use></svg>
+      </summary>
+      <nav class="mobile-nav__panel" aria-label="移动端导航">
+        <a href="index.html">首页</a>
+        <a href="features.html">功能</a>
+        <a href="download.html">下载</a>
+        <a href="guide.html" aria-current="page">使用指南</a>
+        <a href="https://github.com/wupeng-engineer/GH-Release-Downloader" target="_blank" rel="noopener noreferrer">
+          GitHub 仓库
+          <svg class="icon icon--sm" aria-hidden="true"><use href="assets/icons.svg#ic-arrow-up-right"></use></svg>
+        </a>
+        <a class="btn btn--primary" href="download.html">
+          <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ic-tabler-download-outline"></use></svg>
+          下载 v2.7.2
+        </a>
+      </nav>
+    </details>
+  </div>
+</header>
+
+  <main id="main">
+    <!-- 首屏：速览 -->
+    <section class="subhero" aria-labelledby="guide-title">
+      <div class="wrap guide-hero">
+        <div class="subhero__copy">
+          <div class="hero__eyebrow">
+            <span class="tag tag--quiet">使用指南</span>
+            <span class="tag tag--quiet">约 5 分钟</span>
+          </div>
+          <h1 class="subhero__title" id="guide-title">第一次使用？<br><span>跟着这份指南走。</span></h1>
+          <p class="subhero__lead">从安装到校验，四步把 GHRD 用起来。不需要先读完所有设置，先走完一遍完整流程就好。</p>
+          <nav class="subhero__toc" aria-label="指南目录">
+            <a href="#install"><span>01</span>安装</a>
+            <a href="#find-repo"><span>02</span>搜索</a>
+            <a href="#download"><span>03</span>下载</a>
+            <a href="#verify"><span>04</span>校验</a>
+            <a href="#faq"><span>05</span>常见问题</a>
+          </nav>
+        </div>
+
+        <aside class="quick-facts" aria-label="上手速览">
+          <div class="quick-facts__top">
+            <span class="eyebrow">Quick facts · 速览</span>
+            <span class="tag tag--quiet">四步上手</span>
+          </div>
+          <dl class="quick-facts__list">
+            <div>
+              <dt>适用平台</dt>
+              <dd>Windows 10 / 11 x64 · Android 7.0+</dd>
+            </div>
+            <div>
+              <dt>需要准备</dt>
+              <dd>仓库名、owner/repo 或 GitHub 链接</dd>
+            </div>
+            <div>
+              <dt>预计用时</dt>
+              <dd>约 5 分钟（不含安装包下载）</dd>
+            </div>
+            <div>
+              <dt>下载方式</dt>
+              <dd>直连、镜像或自定义线路都可以</dd>
+            </div>
+          </dl>
+          <p class="quick-facts__note">网络线路与镜像会随时间变化，选路请以应用内实时测速为准。</p>
+        </aside>
+      </div>
+    </section>
+
+    <!-- 01 安装 -->
+    <section class="section section--paper" id="install" aria-labelledby="install-title">
+      <div class="wrap guide-layout">
+        <div class="guide-rail" aria-hidden="true">
+          <span class="guide-rail__no">01</span>
+          <span class="guide-rail__label">安装</span>
+        </div>
+        <div class="guide-content">
+          <span class="eyebrow">Step 01 · 安装</span>
+          <h2 class="h2" id="install-title">按平台安装，一次到位。</h2>
+          <p class="guide-lead">Windows 推荐 NSIS 安装版，Android 直接安装 APK。两者的核心流程一致，只是系统权限与更新方式不同。</p>
+
+          <div class="install-grid">
+            <article class="install-card" id="windows-install" aria-labelledby="windows-install-title">
+              <div class="install-card__head">
+                <span class="install-card__icon" aria-hidden="true">
+                  <svg class="icon"><use href="assets/icons.svg#ic-tabler-device-desktop-outline"></use></svg>
+                </span>
+                <div>
+                  <h3 id="windows-install-title">Windows</h3>
+                  <span>10 / 11 · x64</span>
+                </div>
+              </div>
+              <ol class="install-steps">
+                <li>
+                  <span>1</span>
+                  <div>
+                    <strong>运行 Setup 安装版</strong>
+                    <p>下载 <code>GHRD-2.7.2-windows-x64-setup.exe</code>，按向导完成安装。</p>
+                  </div>
+                </li>
+                <li>
+                  <span>2</span>
+                  <div>
+                    <strong>通过 SmartScreen 提示</strong>
+                    <p>当前安装包没有代码签名。确认文件来自 GitHub Releases 并核对 SHA-256 后，再选择「更多信息 → 仍要运行」。</p>
+                  </div>
+                </li>
+                <li>
+                  <span>3</span>
+                  <div>
+                    <strong>打开应用，确认版本</strong>
+                    <p>启动后应显示 v2.7.2，之后可在应用内检查更新并走增量更新。</p>
+                  </div>
+                </li>
+              </ol>
+              <p class="guide-callout">
+                <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ic-tabler-alert-triangle-outline"></use></svg>
+                <span>便携版与 ZIP 不走增量更新；它们更新时会下载完整安装包并启动安装程序。</span>
+              </p>
+            </article>
+
+            <article class="install-card" id="android-install" aria-labelledby="android-install-title">
+              <div class="install-card__head">
+                <span class="install-card__icon" aria-hidden="true">
+                  <svg class="icon"><use href="assets/icons.svg#ic-tabler-device-mobile-outline"></use></svg>
+                </span>
+                <div>
+                  <h3 id="android-install-title">Android</h3>
+                  <span>7.0 及以上</span>
+                </div>
+              </div>
+              <ol class="install-steps">
+                <li>
+                  <span>1</span>
+                  <div>
+                    <strong>允许安装未知应用</strong>
+                    <p>在系统设置中，为当前浏览器或文件管理器开启「安装未知应用」。</p>
+                  </div>
+                </li>
+                <li>
+                  <span>2</span>
+                  <div>
+                    <strong>打开 APK 完成安装</strong>
+                    <p>下载 <code>GHRD-2.7.2-android-release.apk</code> 并点击安装。不同机型的提示文案可能不同。</p>
+                  </div>
+                </li>
+                <li>
+                  <span>3</span>
+                  <div>
+                    <strong>给下载目录留出空间</strong>
+                    <p>大文件下载与校验需要可用存储空间，建议在 Wi-Fi 下进行。</p>
+                  </div>
+                </li>
+              </ol>
+              <p class="guide-callout">
+                <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ic-tabler-alert-triangle-outline"></use></svg>
+                <span>若出现签名不一致无法覆盖安装，请确认来源后卸载旧版本再试；卸载可能清除本地设置与令牌，请先记录需要保留的配置。</span>
+              </p>
+            </article>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 02 搜索 -->
+    <section class="section" id="find-repo" aria-labelledby="find-title">
+      <div class="wrap guide-layout">
+        <div class="guide-rail" aria-hidden="true">
+          <span class="guide-rail__no">02</span>
+          <span class="guide-rail__label">搜索</span>
+        </div>
+        <div class="guide-content">
+          <span class="eyebrow">Step 02 · 搜索</span>
+          <h2 class="h2" id="find-title">找到仓库，选对版本。</h2>
+          <p class="guide-lead">把仓库名、完整链接或 <code>owner/repo</code> 贴进搜索台。剩下的交给版本列表与资产筛选。</p>
+
+          <div class="guide-cards">
+            <article class="guide-card">
+              <span class="guide-card__num">01</span>
+              <h3>搜索仓库</h3>
+              <p>可搜仓库名、用户或内容，也可以直接粘贴 GitHub 链接或 <code>owner/repo</code>。</p>
+            </article>
+            <article class="guide-card">
+              <span class="guide-card__num">02</span>
+              <h3>选版本和资产</h3>
+              <p>按最新或指定 Release 查看；用搜索、平台与校验类型筛选，支持全选或按需勾选。</p>
+            </article>
+            <article class="guide-card">
+              <span class="guide-card__num">03</span>
+              <h3>确认来源</h3>
+              <p>看一眼摘要来源与资产大小。仓库信息来自 GitHub / Gitee API，GHRD 不托管任何仓库或文件。</p>
+            </article>
+          </div>
+
+          <p class="guide-callout">
+            <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ic-tabler-key-outline"></use></svg>
+            <span>GitHub 匿名 API 每小时只有 60 次额度，高频查询可能限流。配置个人令牌可获得更高额度；令牌仅保存在本机，不会随日志输出。</span>
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 03 下载 -->
+    <section class="section section--paper" id="download" aria-labelledby="download-step-title">
+      <div class="wrap guide-layout">
+        <div class="guide-rail" aria-hidden="true">
+          <span class="guide-rail__no">03</span>
+          <span class="guide-rail__label">下载</span>
+        </div>
+        <div class="guide-content">
+          <span class="eyebrow">Step 03 · 下载</span>
+          <h2 class="h2" id="download-step-title">把资产放进队列。</h2>
+          <p class="guide-lead">勾选需要的文件，加入下载队列。大文件、多线路和断点续传都在这一层处理。</p>
+
+          <div class="guide-cards">
+            <article class="guide-card">
+              <span class="guide-card__num">01</span>
+              <h3>选好再开始</h3>
+              <p>确认资产类型、版本与大小，避免把校验文件或无关平台文件一起选中。</p>
+            </article>
+            <article class="guide-card">
+              <span class="guide-card__num">02</span>
+              <h3>让应用选路</h3>
+              <p>默认自动选路会优先可用线路，异常时回退直连；需要时也可以手动换源。</p>
+            </article>
+            <article class="guide-card">
+              <span class="guide-card__num">03</span>
+              <h3>可以暂停再继续</h3>
+              <p>断点续传会保留已完成分片；失败重试与临时换源都不必从头再来。</p>
+            </article>
+          </div>
+
+          <p class="guide-callout">
+            <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ic-tabler-wifi-outline"></use></svg>
+            <span>线路池延迟与镜像可用性会随网络变化，请以应用内实时测速为准；镜像不可用时，自动选路会回退到其他可用线路或直连。</span>
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 04 校验 -->
+    <section class="section" id="verify" aria-labelledby="verify-step-title">
+      <div class="wrap guide-layout">
+        <div class="guide-rail" aria-hidden="true">
+          <span class="guide-rail__no">04</span>
+          <span class="guide-rail__label">校验</span>
+        </div>
+        <div class="guide-content">
+          <span class="eyebrow">Step 04 · 校验</span>
+          <h2 class="h2" id="verify-step-title">看两张摘要，再放心。</h2>
+          <p class="guide-lead">下载完成后，GHRD 会读取预期摘要并计算本地 SHA-256。两张摘要并排显示，结果一眼可见。</p>
+
+          <div class="guide-cards">
+            <article class="guide-card">
+              <span class="guide-card__num">01</span>
+              <h3>优先读 Release digest</h3>
+              <p>有资产摘要时以它为准；没有时回退到同版本的 <code>.sha256</code> 文件。</p>
+            </article>
+            <article class="guide-card">
+              <span class="guide-card__num">02</span>
+              <h3>本地计算 SHA-256</h3>
+              <p>桌面端下载完成后自动计算；Android 端在大文件场景下采用分块读取与校验恢复。</p>
+            </article>
+            <article class="guide-card">
+              <span class="guide-card__num">03</span>
+              <h3>失败保留现场</h3>
+              <p>校验失败只标记任务，不会自动删除文件，方便你复查或重新下载。</p>
+            </article>
+          </div>
+
+          <p class="guide-lead">
+            <a class="text-link" href="download.html#verify">
+              查看手动校验命令
+              <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ic-arrow-right"></use></svg>
+            </a>
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 05 常见问题 -->
+    <section class="section section--paper faq" id="faq" aria-labelledby="faq-title">
+      <div class="wrap faq__grid">
+        <div class="faq__aside">
+          <span class="eyebrow">FAQ · 使用相关</span>
+          <h2 class="h2" id="faq-title">用起来，<br>你可能想问。</h2>
+          <p class="lead">没找到答案？到 GitHub Issues 留句话，或回下载页看看安装包说明。</p>
+          <a class="text-link" href="https://github.com/wupeng-engineer/GH-Release-Downloader/issues" target="_blank" rel="noopener noreferrer">
+            前往 Issues
+            <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ic-arrow-up-right"></use></svg>
+          </a>
+        </div>
+
+        <div class="faq__list">
+          <details class="faq-item" open>
+            <summary>
+              下载很慢或失败怎么办？
+              <span class="faq-item__icon"><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ic-tabler-plus-outline"></use></svg></span>
+            </summary>
+            <p class="faq-item__body">打开线路池测速，让应用自动选择延迟更低的可用线路；也可以手动换源、暂停后继续、失败重试。已下载的分片会保留，不必每次从头再来。</p>
+          </details>
+
+          <details class="faq-item">
+            <summary>
+              为什么需要配置 GitHub 令牌？
+              <span class="faq-item__icon"><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ic-tabler-plus-outline"></use></svg></span>
+            </summary>
+            <p class="faq-item__body">GitHub 匿名 API 每小时只有 60 次额度，高频查询时容易触发限流。配置个人令牌后可用额度更高；GitHub / Gitee 令牌只保存在本机，不随日志输出。</p>
+          </details>
+
+          <details class="faq-item">
+            <summary>
+              收藏、订阅和下载记录保存在哪里？
+              <span class="faq-item__icon"><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ic-tabler-plus-outline"></use></svg></span>
+            </summary>
+            <p class="faq-item__body">收藏与部分列表保存在本机；订阅会跟踪仓库最新的 Release 与资产元数据，有更新时可检查并选择忽略此版本。令牌属于本机凭据，不要写进截图或 Issue。</p>
+          </details>
+
+          <details class="faq-item">
+            <summary>
+              应用内更新支持哪些平台？
+              <span class="faq-item__icon"><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ic-tabler-plus-outline"></use></svg></span>
+            </summary>
+            <p class="faq-item__body">NSIS 安装版优先使用 electron-updater 增量更新；便携版与 ZIP 版会下载完整安装包并启动安装程序。Android 下载 APK 后交给系统安装器；Web 端会跳转到 GitHub Releases 手动下载。</p>
+          </details>
+
+          <details class="faq-item">
+            <summary>
+              macOS / Linux 可以用吗？
+              <span class="faq-item__icon"><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ic-tabler-plus-outline"></use></svg></span>
+            </summary>
+            <p class="faq-item__body">macOS / Linux 的 Electron 构建目标已经配置，但目前没有正式安装包。源码和构建脚本都在 GitHub 仓库里，可以自行构建。</p>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- 下一步 -->
+    <section class="cta-band" aria-labelledby="cta-title">
+      <div class="wrap cta-band__inner">
+        <div>
+          <span class="eyebrow">下一步</span>
+          <h2 id="cta-title">准备开始使用了？</h2>
+          <p>下载对应平台的安装包，然后照着上面的四步走一遍。</p>
+        </div>
+        <div class="cta-band__actions">
+          <a class="btn btn--primary btn--large" href="download.html">
+            <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ic-tabler-download-outline"></use></svg>
+            下载 GHRD
+          </a>
+          <a class="btn btn--ghost btn--large" href="features.html">
+            查看功能全览
+            <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ic-arrow-right"></use></svg>
+          </a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-foot">
+  <div class="wrap">
+    <div class="foot__top">
+      <div class="foot__brand">
+        <a class="brand" href="index.html" aria-label="GH Release Downloader 首页">
+          <img class="brand__icon" src="assets/app-icon.png" width="38" height="38" alt="">
+          <span class="brand__text">
+            <span class="brand__name">GH Release Downloader</span>
+            <span class="brand__sub">GHRD · Release Portal</span>
+          </span>
+        </a>
+        <p class="foot__blurb">把 GitHub / Gitee 的 Release 查询、下载与校验，放进一个清爽的应用。Windows 与 Android 同源，开源可查。</p>
+        <div class="foot__badges">
+          <span class="tag">v2.7.2</span>
+          <span class="tag">GPL-3.0-only</span>
+          <span class="tag">Windows · Android</span>
+        </div>
+      </div>
+
+      <div class="foot__col">
+        <h3>产品</h3>
+        <ul>
+          <li><a href="features.html">功能一览</a></li>
+          <li><a href="download.html">下载安装</a></li>
+          <li><a href="guide.html">使用指南</a></li>
+          <li><a href="guide.html#faq">常见问题</a></li>
+        </ul>
+      </div>
+
+      <div class="foot__col">
+        <h3>资源</h3>
+        <ul>
+          <li>
+            <a href="https://github.com/wupeng-engineer/GH-Release-Downloader" target="_blank" rel="noopener noreferrer">
+              GitHub 仓库
+              <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ic-arrow-up-right"></use></svg>
+            </a>
+          </li>
+          <li>
+            <a href="https://github.com/wupeng-engineer/GH-Release-Downloader/releases" target="_blank" rel="noopener noreferrer">
+              所有版本
+              <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ic-arrow-up-right"></use></svg>
+            </a>
+          </li>
+          <li>
+            <a href="https://github.com/wupeng-engineer/GH-Release-Downloader/blob/master/CHANGELOG.md" target="_blank" rel="noopener noreferrer">
+              更新日志
+              <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ic-arrow-up-right"></use></svg>
+            </a>
+          </li>
+          <li>
+            <a href="https://github.com/wupeng-engineer/GH-Release-Downloader/blob/master/docs/ARCHITECTURE.md" target="_blank" rel="noopener noreferrer">
+              架构说明
+              <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ic-arrow-up-right"></use></svg>
+            </a>
+          </li>
+        </ul>
+      </div>
+
+      <div class="foot__col">
+        <h3>参与</h3>
+        <ul>
+          <li>
+            <a href="https://github.com/wupeng-engineer/GH-Release-Downloader/issues" target="_blank" rel="noopener noreferrer">
+              问题反馈
+              <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ic-arrow-up-right"></use></svg>
+            </a>
+          </li>
+          <li>
+            <a href="https://github.com/wupeng-engineer/GH-Release-Downloader/issues/new" target="_blank" rel="noopener noreferrer">
+              提交 Issue
+              <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ic-arrow-up-right"></use></svg>
+            </a>
+          </li>
+          <li>
+            <a href="https://www.gnu.org/licenses/gpl-3.0.html" target="_blank" rel="noopener noreferrer">
+              GPL-3.0 许可
+              <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ic-arrow-up-right"></use></svg>
+            </a>
+          </li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="foot__bottom">
+      <span>© 2026 GHRD · GH Release Downloader · 基于 GPL-3.0-only 发布</span>
+      <span>与 GitHub, Inc. 无关联；GitHub 与 Gitee 为其各自所有者的商标。</span>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

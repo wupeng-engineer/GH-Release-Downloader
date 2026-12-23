@@ -1,0 +1,20 @@
+{
+  "name": "GH Release Downloader",
+  "short_name": "GHRD",
+  "description": "统一查询 GitHub / Gitee Release，多线下载、断点续传与 SHA-256 校验。",
+  "lang": "zh-CN",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#eceee7",
+  "theme_color": "#151b17",
+  "icons": [
+    {
+      "src": "assets/app-icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

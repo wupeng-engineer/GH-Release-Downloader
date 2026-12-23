@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>页面未找到 · GH Release Downloader</title>
+  <meta name="description" content="页面未找到。返回 GH Release Downloader 首页，或继续查看下载与使用指南。">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#151b17">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23171c17'/%3E%3Cpath d='M32 14l16 9v18l-16 9-16-9V23z' fill='none' stroke='%23e2532c' stroke-width='4'/%3E%3C/svg%3E">
+  <style>
+    :root {
+      --bg: #eceee7;
+      --paper: #fbfaf4;
+      --paper-2: #f3f4ed;
+      --ink: #151b17;
+      --ink-2: #2b352e;
+      --muted: #5c6a61;
+      --line: #cfd6cc;
+      --line-strong: #a3afa1;
+      --primary: #b93a17;
+      --primary-hover: #9f3113;
+      --primary-ink: #fffaf5;
+      --shadow: 0 1px 0 rgb(21 27 23 / 0.05), 0 20px 44px -26px rgb(21 27 23 / 0.32);
+      --font-sans: "Inter", "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+      --font-mono: "JetBrains Mono", "Cascadia Mono", "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0;
+      min-width: 320px;
+      font-family: var(--font-sans);
+      font-size: 16px;
+      line-height: 1.7;
+      color: var(--ink);
+      background-color: var(--bg);
+      background-image: radial-gradient(circle at 1px 1px, rgb(21 27 23 / 0.08) 1px, transparent 0);
+      background-size: 22px 22px;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: inherit; text-decoration: none; }
+    svg { display: block; }
+    .wrap {
+      width: min(calc(100% - 48px), 1200px);
+      margin-inline: auto;
+    }
+    .skip {
+      position: absolute;
+      left: 16px;
+      top: -64px;
+      z-index: 100;
+      padding: 10px 16px;
+      border-radius: 6px;
+      background: var(--ink);
+      color: var(--paper);
+    }
+    .skip:focus { top: 12px; }
+    :focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; border-radius: 3px; }
+
+    .head {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      background: rgb(251 250 244 / 0.9);
+      border-bottom: 1px solid var(--line);
+      backdrop-filter: blur(14px);
+    }
+    .head__inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      min-height: 72px;
+    }
+    .brand { display: inline-flex; align-items: center; gap: 11px; }
+    .brand__icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 9px;
+      box-shadow: 0 2px 5px rgb(0 0 0 / 0.2);
+    }
+    .brand__text { display: flex; flex-direction: column; gap: 2px; line-height: 1.1; }
+    .brand__name { font-size: 15px; font-weight: 700; letter-spacing: -0.015em; white-space: nowrap; }
+    .brand__sub {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .nav { display: flex; align-items: center; gap: 4px; }
+    .nav a:not(.btn) {
+      display: inline-flex;
+      align-items: center;
+      min-height: 42px;
+      padding: 0 12px;
+      border-radius: 5px;
+      font-size: 14.5px;
+      font-weight: 500;
+      color: var(--muted);
+    }
+    .nav a:not(.btn):hover { color: var(--ink); background: var(--paper-2); }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 46px;
+      padding: 0 20px;
+      border: 1px solid transparent;
+      border-radius: 5px;
+      background: var(--primary);
+      color: var(--primary-ink);
+      font-size: 14.5px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .btn:hover { background: var(--primary-hover); }
+    .btn--ghost {
+      border-color: var(--line-strong);
+      background: transparent;
+      color: var(--ink);
+    }
+    .btn--ghost:hover { border-color: var(--ink); background: var(--paper); }
+
+    .page {
+      padding: clamp(56px, 8vw, 104px) 0 clamp(64px, 9vw, 120px);
+      background:
+        linear-gradient(180deg, rgb(251 250 244 / 0.58), rgb(236 238 231 / 0.2) 60%),
+        radial-gradient(circle at 1px 1px, rgb(21 27 23 / 0.085) 1px, transparent 0);
+      background-size: auto, 22px 22px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+      gap: clamp(36px, 6vw, 88px);
+      align-items: center;
+    }
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.15em;
+      line-height: 1.4;
+      text-transform: uppercase;
+      color: var(--primary);
+    }
+    .eyebrow::before { content: ""; width: 24px; height: 1px; background: currentColor; }
+    h1 {
+      margin: 20px 0 0;
+      font-size: clamp(40px, 5.6vw, 76px);
+      font-weight: 700;
+      line-height: 1.06;
+      letter-spacing: -0.045em;
+      text-wrap: balance;
+    }
+    h1 span { color: var(--primary); }
+    .lead {
+      margin: 22px 0 0;
+      max-width: 34em;
+      font-size: clamp(15.5px, 1.3vw, 18px);
+      line-height: 1.85;
+      color: var(--muted);
+    }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 30px; }
+    .actions .btn { min-height: 50px; padding: 0 24px; }
+    .actions .icon { width: 18px; height: 18px; }
+
+    .card {
+      position: relative;
+      min-width: 0;
+      padding: 24px 26px 22px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--paper);
+      box-shadow: var(--shadow);
+      transform: rotate(-1deg);
+      font-family: var(--font-mono);
+    }
+    .card::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 26px;
+      right: 26px;
+      height: 3px;
+      background: repeating-linear-gradient(90deg, var(--line-strong) 0 6px, transparent 6px 11px);
+      opacity: 0.6;
+    }
+    .card__top, .card__hint {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 12px;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+    }
+    .card__top { padding-bottom: 14px; border-bottom: 1px dashed var(--line); }
+    .code {
+      display: block;
+      margin: 22px 0 0;
+      font-family: var(--font-sans);
+      font-size: clamp(84px, 12vw, 152px);
+      font-weight: 700;
+      line-height: 1.04;
+      letter-spacing: -0.07em;
+      color: var(--primary);
+    }
+    .card__message { margin: 18px 0 0; font-size: 15px; font-weight: 600; color: var(--ink); }
+    .card__hint { margin-top: 22px; padding-top: 14px; border-top: 1px dashed var(--line); }
+
+    .foot {
+      padding: 24px 0;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 12.5px;
+      line-height: 1.7;
+    }
+    .foot__inner { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; }
+
+    @media (max-width: 860px) {
+      .grid { grid-template-columns: minmax(0, 1fr); }
+      .card { max-width: 480px; transform: none; }
+    }
+    @media (max-width: 720px) {
+      .wrap { width: min(calc(100% - 32px), 1200px); }
+      .nav a:not(.btn) { display: none; }
+      .brand__sub { display: none; }
+      .nav .btn { min-height: 40px; padding: 0 14px; font-size: 13px; }
+      .head__inner { min-height: 64px; gap: 12px; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">跳到主要内容</a>
+
+  <header class="head">
+    <div class="wrap head__inner">
+      <a class="brand" href="index.html" data-root="" aria-label="GH Release Downloader 首页">
+        <svg class="brand__icon" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="#171c17"/><path d="M32 14l16 9v18l-16 9-16-9V23z" fill="none" stroke="#e2532c" stroke-width="4"/></svg>
+        <span class="brand__text">
+          <span class="brand__name">GH Release Downloader</span>
+          <span class="brand__sub">GHRD · Release Portal</span>
+        </span>
+      </a>
+      <nav class="nav" aria-label="主导航">
+        <a href="index.html" data-root="">首页</a>
+        <a href="features.html" data-root="features.html">功能</a>
+        <a href="guide.html" data-root="guide.html">使用指南</a>
+        <a class="btn" href="download.html" data-root="download.html">下载 v2.7.2</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="page">
+    <div class="wrap grid">
+      <div>
+        <span class="eyebrow">Error 404 · 页面未找到</span>
+        <h1>这个页面<br><span>不在当前版本里。</span></h1>
+        <p class="lead">地址可能已经变更，或者这个页面从未发布。回到首页，或继续查看下载与使用指南。</p>
+        <div class="actions">
+          <a class="btn" href="index.html" data-root="">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5l9-7l9 7"/><path d="M5 9.5V19a1 1 0 0 0 1 1h4v-5h4v5h4a1 1 0 0 0 1-1V9.5"/></svg>
+            返回首页
+          </a>
+          <a class="btn btn--ghost" href="download.html" data-root="download.html">
+            前往下载
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M13 6l6 6l-6 6"/></svg>
+          </a>
+        </div>
+      </div>
+      <aside class="card" aria-hidden="true">
+        <div class="card__top"><span>GHRD / RELEASE PORTAL</span><span>404</span></div>
+        <strong class="code">404</strong>
+        <p class="card__message">未找到对应页面</p>
+        <div class="card__hint"><span>检查链接</span><span>或返回首页</span></div>
+      </aside>
+    </div>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap foot__inner">
+      <span>© 2026 GHRD · GH Release Downloader · 基于 GPL-3.0-only 发布</span>
+      <span>与 GitHub, Inc. 无关联；GitHub 与 Gitee 为其各自所有者的商标。</span>
+    </div>
+  </footer>
+  <script>
+    (function () {
+      var isLocal = location.protocol === "file:" || /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+      if (isLocal) return;
+      var base = "/GH-Release-Downloader/";
+      document.querySelectorAll("a[data-root]").forEach(function (link) {
+        link.setAttribute("href", base + link.getAttribute("data-root"));
+      });
+    })();
+  </script>
+</body>
+</html>

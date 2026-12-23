@@ -1,0 +1,99 @@
+/* GHRD 官网设计系统 · 发布信息卡 / 校验标记
+   材质：纸白信息卡、墨绿黑字、朱红状态标记、青绿校验标记、虚线分隔与条码。 */
+:root {
+  color-scheme: light;
+
+  /* 纸面与墨色 */
+  --color-bg: #eceee7;
+  --color-paper: #fbfaf4;
+  --color-paper-2: #f3f4ed;
+  --color-paper-3: #e4e7dc;
+  --color-ink: #151b17;
+  --color-ink-2: #2b352e;
+  --color-muted: #4f5a53;
+  --color-faint: #626e64;
+  --color-line: #cbd1c6;
+  --color-line-strong: #a3afa1;
+  --color-rule: rgb(21 27 23 / 0.13);
+  --color-rule-soft: rgb(21 27 23 / 0.07);
+
+  /* 动作与状态 */
+  --color-primary: #b93a17;
+  --color-primary-hover: #9a2e10;
+  --color-primary-ink: #fffaf5;
+  --color-primary-soft: #f5e2d8;
+  --color-accent: #0c7451;
+  --color-accent-bright: #22a478;
+  --color-accent-soft: #dfeee7;
+  --color-warning: #8a5800;
+  --color-warning-soft: #f5ead4;
+  --color-info: #1c5d86;
+
+  /* 深色段落 */
+  --color-dark: #121813;
+  --color-dark-2: #1a221c;
+  --color-dark-3: #232e26;
+  --color-dark-text: #eef1e8;
+  --color-dark-muted: #a4b0a6;
+  --color-dark-line: rgb(238 241 232 / 0.14);
+  --color-dark-primary: #f0734a;
+  --color-dark-accent: #57c79c;
+
+  /* 字族 */
+  --font-sans: "Inter", "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+  --font-display: var(--font-sans);
+  --font-mono: "JetBrains Mono", "Cascadia Mono", "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+
+  /* 字阶 */
+  --text-xs: 12px;
+  --text-sm: 13.5px;
+  --text-md: 15px;
+  --text-lg: 18px;
+  --text-xl: 22px;
+  --text-2xl: 28px;
+  --text-3xl: 36px;
+  --text-4xl: 48px;
+  --text-hero: clamp(44px, 5.9vw, 84px);
+  --text-h2: clamp(32px, 4vw, 54px);
+  --text-h3: clamp(22px, 2.2vw, 28px);
+
+  /* 间距 */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+  --space-9: 96px;
+  --wrap: 1220px;
+  --pad-inline: clamp(20px, 4vw, 48px);
+
+  /* 形状 */
+  --radius-xs: 4px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --radius-full: 999px;
+
+  /* 纸面阴影：细边 + 贴地轻影 */
+  --shadow-paper: 0 1px 0 rgb(21 27 23 / 0.05), 0 20px 44px -26px rgb(21 27 23 / 0.32);
+  --shadow-lift: 0 2px 0 rgb(21 27 23 / 0.08), 0 26px 60px -28px rgb(21 27 23 / 0.45);
+  --highlight: inset 0 1px 0 rgb(255 255 255 / 0.55);
+
+  --dur-fast: 120ms;
+  --dur: 200ms;
+  --dur-sheet: 320ms;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 0ms;
+    --dur: 0ms;
+    --dur-sheet: 0ms;
+  }
+}
