@@ -1,6 +1,6 @@
 [package]
 name = "ghrd"
-version = "3.0.2"
+version = "3.0.3"
 description = "GH Release Downloader desktop shell"
 authors = ["GHRD"]
 edition = "2021"
