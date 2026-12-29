@@ -5,7 +5,7 @@
 
 一个使用同一套代码覆盖 **移动端 / 折叠屏 / 桌面端** 的 GitHub / Gitee Release 查询与下载工具。支持 Windows 桌面（Tauri，Rust 后端）与 Android（Capacitor），并保留可直接运行的 Web 开发模式。
 
-> 项目协议：GPL-3.0-only · 当前版本：v3.0.0
+> 项目协议：GPL-3.0-only · 当前版本：v3.0.1
 >
 > 详细变更记录见 [CHANGELOG.md](CHANGELOG.md)。
 
