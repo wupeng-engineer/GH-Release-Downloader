@@ -479,6 +479,9 @@ export default function DesktopHomeScreen() {
                             <span className="dsk-release-name">{release.tag}{release.name && release.name !== release.tag ? ` · ${release.name}` : ''}</span>
                             <span className="dsk-release-date">{timeAgo(release.publishedAt)} · {repo.owner}/{repo.name}</span>
                           </div>
+                          {detail.prereleaseFallback && (
+                            <div className="dsk-note-line" style={{ padding: '0 16px 8px' }}>该仓库仅有预发布版本，已自动展示 pre-release 版本。</div>
+                          )}
                           <div className="dsk-filter">
                             <span className="dsk-filter-label">筛选</span>
                             <button type="button" className={`chip${kindFilter === 'all' && detail.assetPlatformFilter === 'all' ? ' is-on' : ''}`} onClick={() => { setKindFilter('all'); store.setAssetPlatformFilter('all'); }}>全部 {assets.length}</button>

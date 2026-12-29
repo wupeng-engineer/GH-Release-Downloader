@@ -19,6 +19,7 @@ import {
 } from '../lib/format';
 import { parseRepoInput, planSearch, repoKey } from '../lib/parse';
 import { backupFileName, exportBackupJson } from '../lib/backup';
+import { resolveVisibleReleases } from '../lib/releases';
 import { loadStored, saveStored } from '../lib/storage';
 import type {
   AccountPlatform,
@@ -226,6 +227,7 @@ function emptyDetail(tab: DetailTab = 'releases'): DetailState {
     expandedTag: null,
     loading: false,
     error: null,
+    prereleaseFallback: false,
     tree: [],
     treeRef: '',
     treeLoaded: false,
@@ -785,15 +787,16 @@ export class Store {
 
     const applyBundle = (repo: Repo, releases: Release[]) => {
       if (seq !== this.detailSeq) return;
-      const filtered = releases
-        .filter((r) => !r.draft && (this.state.settings.includePrerelease || !r.prerelease))
-        .slice()
-        .sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime());
+      const { releases: filtered, prereleaseFallback } = resolveVisibleReleases(
+        releases,
+        this.state.settings.includePrerelease,
+      );
       const selected = filtered[0] ?? null;
       const detail: DetailState = {
         ...emptyDetail(tab),
         repo,
         releases: filtered,
+        prereleaseFallback,
         selectedTag: selected?.tag ?? null,
         expandedTag: selected?.tag ?? null,
         loading: false,
@@ -1298,8 +1301,7 @@ export class Store {
             fetchRepo(parsed.host, parsed.owner, parsed.name, { token }),
             fetchReleases(parsed.host, parsed.owner, parsed.name, { token, includeSource: this.state.settings.includeSource }),
           ]);
-          const sorted = releases.slice().sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime());
-          const latest = sorted.find((r) => !r.draft && (this.state.settings.includePrerelease || !r.prerelease)) ?? sorted[0];
+          const latest = resolveVisibleReleases(releases, this.state.settings.includePrerelease).releases[0];
           if (!latest) {
             notFound.push(line);
           } else {
@@ -1786,7 +1788,7 @@ export class Store {
       try {
         const token = sub.host === 'github' ? this.state.settings.githubToken : this.state.settings.giteeToken;
         const rel = await fetchReleases(sub.host, sub.owner, sub.name, { token, includeSource: false });
-        const latest = rel.find((r) => !r.draft && (this.state.settings.includePrerelease || !r.prerelease));
+        const latest = resolveVisibleReleases(rel, this.state.settings.includePrerelease).releases[0];
         if (latest) {
           latestTag = latest.tag;
           const assets = latest.assets.filter((a) => a.kind !== 'checksum' && a.kind !== 'source');
@@ -1874,7 +1876,12 @@ export class Store {
   }
 
   updateSettings(patch: Partial<Settings>): void {
-    const settings: Settings = { ...this.state.settings, ...patch };
+    const previous = this.state.settings;
+    const settings: Settings = { ...previous, ...patch };
+    const refreshReleases =
+      Boolean(this.state.detail.repo)
+      && ((patch.includePrerelease !== undefined && patch.includePrerelease !== previous.includePrerelease)
+        || (patch.includeSource !== undefined && patch.includeSource !== previous.includeSource));
     persistSettings(settings);
     this.engine.setSettings(settings);
     this.setState({ settings, logLimit: settings.logLimit });
@@ -1882,6 +1889,10 @@ export class Store {
     saveStored(APP_KEY.logs, logs);
     this.setState({ logs });
     this.applyTheme(settings.theme);
+    if (refreshReleases) {
+      const repo = this.state.detail.repo;
+      if (repo) void this.loadDetail(repo.host, repo.owner, repo.name, this.state.params.tab);
+    }
   }
 
   /** Tauri 的原生密钥存储是异步的：首屏渲染前用最新值覆盖启动快照里的旧令牌。 */

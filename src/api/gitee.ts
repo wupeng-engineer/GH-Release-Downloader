@@ -153,9 +153,31 @@ export async function searchGiteeRepos(
 }
 
 export async function getGiteeReleases(owner: string, name: string, token?: string, signal?: AbortSignal): Promise<Release[]> {
-  const url = buildUrl(BASE, `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/releases`, { page: 1, per_page: 20 });
-  const data = await requestJson<GiteeReleaseRaw[]>(url, { signal, headers: authHeaders(token) });
-  return (Array.isArray(data) ? data : []).map(mapGiteeRelease);
+  const releases: Release[] = [];
+  const seen = new Set<string>();
+  for (let page = 1; page <= 5; page += 1) {
+    const url = buildUrl(
+      BASE,
+      `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/releases`,
+      { page, per_page: 20 },
+    );
+    let data: GiteeReleaseRaw[];
+    try {
+      data = await requestJson<GiteeReleaseRaw[]>(url, { signal, headers: authHeaders(token) });
+    } catch (error) {
+      if (page === 1) throw error;
+      break;
+    }
+    const list = Array.isArray(data) ? data : [];
+    for (const item of list) {
+      const mapped = mapGiteeRelease(item);
+      if (seen.has(mapped.id)) continue;
+      seen.add(mapped.id);
+      releases.push(mapped);
+    }
+    if (list.length < 20) break;
+  }
+  return releases;
 }
 
 export async function getGiteeReleaseByTag(

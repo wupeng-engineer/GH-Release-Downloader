@@ -323,8 +323,17 @@ export default function DetailScreen() {
               </button>
             ))}
           </div>
+          {detail.prereleaseFallback && (
+            <div className="platform-note">
+              <Icon name="alert-triangle" />
+              <div>
+                <strong>该仓库仅有预发布版本</strong>
+                <p>已自动展示 pre-release 版本；可在设置 → 下载与镜像中开启「含预发布」，让所有预发布版本一并显示。</p>
+              </div>
+            </div>
+          )}
           {loading && releases.length === 0 && <EmptyHint icon="clock" title="正在加载 Release…" />}
-          {!loading && releases.length === 0 && <EmptyHint icon="package" title="暂无可展示的 Release" text={error ?? '该仓库还没有发布版本。'} />}
+          {!loading && releases.length === 0 && <EmptyHint icon="package" title="暂无可展示的 Release" text={error ?? '该仓库还没有已发布的 Release（草稿版本不展示）。'} />}
           {releases.map((r, i) => (
             <ReleaseCard key={r.id} release={r} active={rel ? r.tag === rel.tag : i === 0} />
           ))}

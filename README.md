@@ -13,6 +13,7 @@
 
 ### 仓库与 Release 查询
 - 支持 GitHub / Gitee 仓库名、用户搜索、关键词搜索，以及直接粘贴仓库链接 / `owner/repo`。
+- Release 列表分页读取；仓库只有预发布版本时会自动展示 pre-release 版本，避免误显示为没有 Release。
 - 平台筛选（Windows / macOS / Linux / Android 等）与结果排序、分页加载。
 - 仓库详情展示 Star、语言、协议、简介、版本列表与资产列表。
 - 发现页提供热门项目、Android 工具、KMP & Compose、中文项目等实时榜单，支持“查看更多”。

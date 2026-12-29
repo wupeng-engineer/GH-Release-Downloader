@@ -196,7 +196,7 @@ export default function DesktopSettingsScreen() {
                             <CheckPill on={settings.includeSource} label="源码包" onChange={(v) => store.updateSettings({ includeSource: v })} />
                             <CheckPill on={settings.includeChecksum} label="校验文件" onChange={(v) => store.updateSettings({ includeChecksum: v })} />
                           </div>
-                          <p className="dsk-note-line">开启「含预发布」后，Release 列表会展示 pre-release 版本；校验文件默认随主资产自动读取。</p>
+                          <p className="dsk-note-line">开启「含预发布」后，Release 列表会展示 pre-release 版本；若仓库只有预发布版本会自动显示。校验文件默认随主资产自动读取。</p>
                         </div>
                         <div className="dsk-field">
                           <span className="dsk-field-label">下载目录</span>

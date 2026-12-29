@@ -296,6 +296,7 @@ export interface DetailState {
   expandedTag: string | null;
   loading: boolean;
   error: string | null;
+  prereleaseFallback: boolean;
   tree: RepoTreeEntry[];
   treeRef: string;
   treeLoaded: boolean;

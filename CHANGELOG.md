@@ -2,6 +2,14 @@
 
 本文件记录 GH Release Downloader 的重要功能、修复与安全改动，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased]
+
+### 修复
+
+- Release 列表改为分页读取：GitHub 每页 100 条最多 5 页、Gitee 每页 20 条最多 5 页；后续页请求失败时保留已加载的版本，不再只显示第一页。
+- 仓库只有预发布版本时自动展示 pre-release 版本并在详情页提示，不再显示为「没有 Release」；开启「含预发布」「源码包」后当前仓库详情会立即刷新，订阅检查和批量扫描在没有正式版时也会回退到预发布版本。
+- 修正「含预发布」设置说明：草稿 Release 始终不展示（GitHub 仅对有写权限的账号返回草稿，其资源也未公开发布）。
+
 ## [3.0.1] - 2026-12-29
 
 ### 新增

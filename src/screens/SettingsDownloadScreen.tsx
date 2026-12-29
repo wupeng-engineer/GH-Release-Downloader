@@ -76,7 +76,7 @@ export default function SettingsDownloadScreen() {
                 <button className={`chip ${settings.includeSource ? 'is-on' : ''}`} type="button" onClick={() => update({ includeSource: !settings.includeSource })}>源码包</button>
                 <button className={`chip ${settings.includeChecksum ? 'is-on' : ''}`} type="button" onClick={() => update({ includeChecksum: !settings.includeChecksum })}>校验文件</button>
               </div>
-              <p className="form-hint">开启「含预发布」后，Release 列表会展示 draft / pre-release 版本。</p>
+              <p className="form-hint">开启「含预发布」后，Release 列表会同时展示 pre-release 版本；若仓库只有预发布版本则始终显示。</p>
             </div>
             <div className="field">
               <span className="field-label">下载目录</span>

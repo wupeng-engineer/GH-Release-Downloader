@@ -49,6 +49,7 @@ hash 路由集中在 `src/state/store.ts` 的 `parseLocation()`：
 - Tauri 启动时由 Rust 通过初始化脚本注入 `window.__GHRD_BOOT__`（版本号、更新模式、密钥快照）；首屏渲染前 `store.hydrateDesktopCredentials()` 再异步调用 `secrets_get` 刷新最新令牌。`writeSecrets` 在 Tauri 下是异步的，本地副本会在写入成功后移除，失败时保留作为回退。
 - 下载任务在内存中维护，任务状态通过引擎事件回调写入 store；取消的任务保留记录，可重新下载 / 换源 / 删除。
 - 仓库代码浏览状态位于 `detail`：`tree`、`treeLoading`、`treeError`、`codePath`、`codeFile`、`codeLoading`、`codeError`，通过 `store.loadTree()` 与 `store.openFile()` 按需加载。
+- Release 读取由 `src/lib/releases.ts` 的 `resolveVisibleReleases` 统一过滤草稿与预发布：仓库没有正式版时回退展示预发布版本并标记 `prereleaseFallback`；GitHub / Gitee 的 Release 接口均按页读取，后续页失败时保留已加载结果。
 
 ## 镜像与下载
 

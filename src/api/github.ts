@@ -180,9 +180,32 @@ export async function getGithubReleases(
   signal?: AbortSignal,
   includeSource = true,
 ): Promise<Release[]> {
-  const url = buildUrl(BASE, `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/releases`, { per_page: 20 });
-  const data = await requestJson<GhRelease[]>(url, { headers: headers(token), signal });
-  return (data || []).map((r) => mapGithubRelease(r, includeSource));
+  const releases: Release[] = [];
+  const seen = new Set<string>();
+  for (let page = 1; page <= 5; page += 1) {
+    const url = buildUrl(
+      BASE,
+      `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/releases`,
+      { per_page: 100, page },
+    );
+    let data: GhRelease[];
+    try {
+      data = await requestJson<GhRelease[]>(url, { headers: headers(token), signal });
+    } catch (error) {
+      // Keep the pages already loaded when a later page fails (rate limit, timeout...).
+      if (page === 1) throw error;
+      break;
+    }
+    const list = Array.isArray(data) ? data : [];
+    for (const item of list) {
+      const mapped = mapGithubRelease(item, includeSource);
+      if (seen.has(mapped.id)) continue;
+      seen.add(mapped.id);
+      releases.push(mapped);
+    }
+    if (list.length < 100) break;
+  }
+  return releases;
 }
 
 export async function getGithubReleaseByTag(
