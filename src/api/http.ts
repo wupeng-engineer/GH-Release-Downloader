@@ -64,6 +64,54 @@ export async function requestText(url: string, options: RequestOptions = {}): Pr
   }
 }
 
+/**
+ * Send a request whose response has no useful JSON body (204 / empty).
+ * `okStatuses` lets callers treat expected non-2xx answers as data, e.g. a
+ * 404 from "is this repository starred?" means "not starred".
+ */
+export async function requestEmpty(
+  url: string,
+  options: RequestOptions & {
+    method?: 'GET' | 'PUT' | 'DELETE';
+    okStatuses?: number[];
+  } = {},
+): Promise<number> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(new DOMException('timeout', 'TimeoutError')), options.timeoutMs ?? DEFAULT_TIMEOUT);
+  const onAbort = () => controller.abort(options.signal?.reason);
+  if (options.signal) {
+    if (options.signal.aborted) {
+      clearTimeout(timer);
+      throw new ApiError('请求已取消', 'cancelled');
+    }
+    options.signal.addEventListener('abort', onAbort, { once: true });
+  }
+  try {
+    const res = await fetch(url, {
+      method: options.method ?? 'GET',
+      headers: options.headers,
+      signal: controller.signal,
+    });
+    const accepted = (options.okStatuses ?? []).includes(res.status);
+    if (!res.ok && !accepted) throw await toApiError(res);
+    void res.body?.cancel();
+    return res.status;
+  } catch (err) {
+    if (err instanceof ApiError) throw err;
+    if (options.signal?.aborted) throw new ApiError('请求已取消', 'cancelled');
+    if (err instanceof DOMException && err.name === 'TimeoutError') {
+      throw new ApiError('请求超时，请检查网络或更换线路', 'timeout');
+    }
+    if (err instanceof TypeError) {
+      throw new ApiError('无法连接服务器，请检查网络或线路', 'network');
+    }
+    throw new ApiError(err instanceof Error ? err.message : '请求失败', 'network');
+  } finally {
+    clearTimeout(timer);
+    options.signal?.removeEventListener('abort', onAbort);
+  }
+}
+
 export async function requestJson<T>(url: string, options: RequestOptions = {}): Promise<T> {
   const text = await requestText(url, options);
   try {

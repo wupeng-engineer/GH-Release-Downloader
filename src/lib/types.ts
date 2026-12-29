@@ -308,6 +308,9 @@ export interface DetailState {
   platformFilter: AccountPlatform;
   assetPlatformFilter: AccountPlatform;
   selectedAssets: string[];
+  /** Whether the signed-in account has starred the repository; null when unknown. */
+  starred: boolean | null;
+  starLoading: boolean;
 }
 
 export interface BatchScanItem {

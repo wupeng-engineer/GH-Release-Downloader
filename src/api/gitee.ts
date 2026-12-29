@@ -1,5 +1,5 @@
 import type { Asset, ReadmeDoc, Release, Repo, RepoFileData, RepoTree, RepoTreeEntry, RateInfo } from '../lib/types';
-import { ApiError, buildUrl, requestBinary, requestJson } from './http';
+import { ApiError, buildUrl, requestBinary, requestEmpty, requestJson } from './http';
 import { compactNumber } from '../lib/format';
 import { assetPlatformLabel, iconForRepo, inferAssetKind, inferPlatform, initials } from '../lib/platform';
 import { base64ToBytes, bytesToBase64, isBinaryContent, resolveMime } from '../lib/filePreview';
@@ -402,4 +402,41 @@ export async function getGiteeRateLimit(): Promise<RateInfo> {
 
 export async function getGiteeUser(token: string): Promise<GiteeUser> {
   return requestJson<GiteeUser>(`${BASE}/user`, { headers: authHeaders(token) });
+}
+
+/** Whether the authenticated user has starred this repository. */
+export async function getGiteeStarred(
+  owner: string,
+  name: string,
+  token: string,
+  signal?: AbortSignal,
+): Promise<boolean> {
+  const url = buildUrl(BASE, `/user/starred/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`, {
+    access_token: token.trim(),
+  });
+  const status = await requestEmpty(url, {
+    headers: authHeaders(token),
+    signal,
+    okStatuses: [404],
+  });
+  return status === 204;
+}
+
+/** Star (PUT) or unstar (DELETE) a repository for the authenticated user. */
+export async function setGiteeStarred(
+  owner: string,
+  name: string,
+  starred: boolean,
+  token: string,
+  signal?: AbortSignal,
+): Promise<void> {
+  const url = buildUrl(BASE, `/user/starred/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`, {
+    access_token: token.trim(),
+  });
+  await requestEmpty(url, {
+    method: starred ? 'PUT' : 'DELETE',
+    headers: authHeaders(token),
+    signal,
+    okStatuses: [304],
+  });
 }

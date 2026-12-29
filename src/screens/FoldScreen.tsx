@@ -139,6 +139,16 @@ export default function FoldScreen() {
                   <div className="hero-fullname">{repo.owner}/{repo.name} · {repo.license || '未声明许可'} · {repo.language || '多语言'}</div>
                 </div>
                 <div className="fold-detail-actions">
+                  <button
+                    className={`btn btn--sm ${detail.starred ? 'btn--soft' : 'btn--ghost'}`}
+                    type="button"
+                    disabled={detail.starLoading}
+                    aria-label={detail.starred ? '取消 Star 仓库' : 'Star 仓库'}
+                    title={detail.starred ? '取消 Star' : 'Star 仓库'}
+                    onClick={() => void store.toggleStar()}
+                  >
+                    <Icon name="star" size={15} />{detail.starLoading ? '同步中…' : detail.starred ? '已 Star' : 'Star'}
+                  </button>
                   <button className="icon-btn" type="button" aria-label="查看仓库代码" onClick={() => { store.setDetailTab('code'); store.navigate(`/repo/${repo.host}/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.name)}?tab=code`); }}><Icon name="code" size={24} /></button>
                   <button className="icon-btn" type="button" aria-label={store.isFavorite(repo.host, repo.owner, repo.name) ? '取消收藏' : '添加到收藏'} onClick={() => store.toggleFavorite(repo)}><Icon name="star" size={24} /></button>
                 </div>

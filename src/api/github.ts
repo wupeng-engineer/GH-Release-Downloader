@@ -1,5 +1,5 @@
 import type { Asset, Host, ReadmeDoc, Release, Repo, RepoFileData, RepoTree, RepoTreeEntry, RateInfo, SearchResult } from '../lib/types';
-import { ApiError, buildUrl, requestBinary, requestJson, requestText } from './http';
+import { ApiError, buildUrl, requestBinary, requestEmpty, requestJson, requestText } from './http';
 import { compactNumber } from '../lib/format';
 import { assetPlatformLabel, iconForRepo, inferAssetKind, inferPlatform, initials, PLATFORM_LABELS } from '../lib/platform';
 import { normalizeDigest } from '../lib/verify';
@@ -349,6 +349,35 @@ export interface GithubUser {
 
 export async function getGithubUser(token: string): Promise<GithubUser> {
   return requestJson<GithubUser>(`${BASE}/user`, { headers: headers(token) });
+}
+
+/** Whether the authenticated user has starred this repository. */
+export async function getGithubStarred(
+  owner: string,
+  name: string,
+  token: string,
+  signal?: AbortSignal,
+): Promise<boolean> {
+  const url = buildUrl(BASE, `/user/starred/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`);
+  const status = await requestEmpty(url, { headers: headers(token), signal, okStatuses: [404] });
+  return status === 204;
+}
+
+/** Star (PUT) or unstar (DELETE) a repository for the authenticated user. */
+export async function setGithubStarred(
+  owner: string,
+  name: string,
+  starred: boolean,
+  token: string,
+  signal?: AbortSignal,
+): Promise<void> {
+  const url = buildUrl(BASE, `/user/starred/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`);
+  await requestEmpty(url, {
+    method: starred ? 'PUT' : 'DELETE',
+    headers: headers(token),
+    signal,
+    okStatuses: [304],
+  });
 }
 
 export function repoAssetsSummary(release: Release | undefined): string {

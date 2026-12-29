@@ -138,7 +138,7 @@ function ReleaseCard({ release, active }: { release: Release; active: boolean })
 
 export default function DetailScreen() {
   const { detail, params, settings, viewport } = useAppState();
-  const { repo, loading, error, releases, platformFilter, selectedAssets, assetPlatformFilter } = detail;
+  const { repo, loading, error, releases, platformFilter, selectedAssets, assetPlatformFilter, starred, starLoading } = detail;
 
   const selected = selectedAssets;
   const selectedInfos = useMemo(() => {
@@ -192,6 +192,18 @@ export default function DetailScreen() {
   const rel = releases.find((r) => r.tag === detail.selectedTag) ?? releases[0] ?? null;
   const activeTab = params.tab;
   const fav = store.isFavorite(repo.host, repo.owner, repo.name);
+  const subscribed = store.isSubscribed(repo.host, repo.owner, repo.name);
+  const hostLabel = repo.host === 'github' ? 'GitHub' : 'Gitee';
+  const starToken = repo.host === 'github' ? settings.githubToken : settings.giteeToken;
+  const latestRelease = releases[0] ?? null;
+  const subAsset = latestRelease?.assets.find((a) => a.kind === 'main') ?? latestRelease?.assets[0];
+  const toggleSub = () => {
+    store.toggleSubscription(repo, latestRelease?.tag ?? repo.latestVersion, {
+      platform: subAsset?.platformLabel,
+      assetName: subAsset?.name,
+      assetSize: subAsset?.size,
+    });
+  };
   const platformFilters: AccountPlatform[] = ['all', 'windows', 'macos', 'linux', 'android'];
   const fallbackUrl = `https://${repo.host === 'gitee' ? 'gitee.com' : 'github.com'}/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.name)}`;
   const externalUrl = (() => {
@@ -212,6 +224,15 @@ export default function DetailScreen() {
           <h1>{repo.owner} / {repo.name}</h1>
           <div className="eyebrow">{repo.host === 'gitee' ? 'GITEE' : 'GITHUB'} · RELEASE DETAIL</div>
         </div>
+        <button
+          className={`icon-btn ${subscribed ? 'is-on' : ''}`}
+          type="button"
+          aria-label={subscribed ? '取消订阅此仓库' : '订阅此仓库'}
+          title={subscribed ? '取消订阅' : '订阅 Release 更新'}
+          onClick={toggleSub}
+        >
+          <Icon name="bell" size={24} />
+        </button>
         <button className={`icon-btn ${fav ? 'is-on' : ''}`} type="button" aria-label={fav ? '取消收藏' : '收藏此仓库'} onClick={() => store.toggleFavorite(repo)}>
           <Icon name="star" size={24} />
         </button>
@@ -276,6 +297,30 @@ export default function DetailScreen() {
             <div className="card-head">
               <div className="card-title"><Icon name="folder-open" />仓库入口</div>
             </div>
+            <button
+              className="set-row"
+              type="button"
+              disabled={starLoading}
+              onClick={() => void store.toggleStar()}
+              aria-label={starred ? '取消 Star 仓库' : 'Star 仓库'}
+            >
+              <span className={`set-glyph ${starred ? 'set-glyph--warn' : ''}`}><Icon name="star" /></span>
+              <span className="set-main">
+                <span className="set-title">
+                  {starLoading ? '正在同步 Star 状态…' : starred ? '已 Star' : 'Star 仓库'}
+                </span>
+                <span className="set-sub">
+                  {starLoading
+                    ? `正在读取 ${hostLabel} 账号的 Star 状态`
+                    : starred
+                      ? `点击取消 Star · ${repo.owner}/${repo.name}`
+                      : starToken
+                        ? `同步到 ${hostLabel} 账号 · 非本地收藏`
+                        : `需先在设置 → 账户与令牌配置 ${hostLabel} 令牌`}
+                </span>
+              </span>
+              <Icon name="chevron-right" className="set-chev" />
+            </button>
             <a className="set-row" href={`${externalUrl.replace(/\/$/, '')}/releases`} target="_blank" rel="noreferrer">
               <span className="set-glyph set-glyph--primary"><Icon name="package" /></span>
               <span className="set-main"><span className="set-title">Release 页面</span><span className="set-sub">{releases.length} 个版本 · 最新 {repo.latestVersion}</span></span>
@@ -286,18 +331,6 @@ export default function DetailScreen() {
               <span className="set-main"><span className="set-title">源码与 Issues</span><span className="set-sub">{repo.defaultBranch} · {repo.starsText} stars</span></span>
               <Icon name="chevron-right" className="set-chev" />
             </a>
-            <button className="set-row" type="button" style={{ width: '100%', background: 'none', border: 0, cursor: 'pointer', textAlign: 'left' }} onClick={() => {
-              const latestRelease = releases[0];
-              store.toggleSubscription(repo, latestRelease?.tag ?? repo.latestVersion, {
-                platform: repo.platformText,
-                assetName: latestRelease?.assets[0]?.name,
-                assetSize: latestRelease?.assets[0]?.size,
-              });
-            }}>
-              <span className="set-glyph set-glyph--green"><Icon name="bell" /></span>
-              <span className="set-main"><span className="set-title">{store.isSubscribed(repo.host, repo.owner, repo.name) ? '已订阅' : '订阅'}</span><span className="set-sub">{store.isSubscribed(repo.host, repo.owner, repo.name) ? `跟踪最新 ${releases[0]?.tag ?? repo.latestVersion}` : '订阅到订阅列表，有新 Release 时提醒'}</span></span>
-              <Icon name="chevron-right" className="set-chev" />
-            </button>
             <button className="set-row" type="button" style={{ width: '100%', background: 'none', border: 0, cursor: 'pointer', textAlign: 'left' }} onClick={() => store.setDetailTab('code')}>
               <span className="set-glyph"><Icon name="code" /></span>
               <span className="set-main"><span className="set-title">仓库代码与文件</span><span className="set-sub">浏览任意文件 · 图片 / 表格 / PDF 在线预览</span></span>

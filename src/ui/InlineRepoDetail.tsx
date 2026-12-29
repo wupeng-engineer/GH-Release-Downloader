@@ -112,6 +112,14 @@ export function InlineRepoDetail({ host, owner, name, onClose }: InlineRepoDetai
         </div>
         <div className="mine-repo-actions">
           <button
+            className={`btn btn--sm ${detail.starred ? 'btn--soft' : 'btn--ghost'}`}
+            type="button"
+            disabled={detail.starLoading}
+            onClick={() => void store.toggleStar()}
+          >
+            <Icon name="star" size={15} />{detail.starLoading ? '同步中…' : detail.starred ? '已 Star' : 'Star'}
+          </button>
+          <button
             className={`btn btn--sm ${favored ? 'btn--soft' : 'btn--ghost'}`}
             type="button"
             onClick={() => store.toggleFavorite(repo)}

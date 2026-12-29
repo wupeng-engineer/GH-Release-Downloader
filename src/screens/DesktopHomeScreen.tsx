@@ -417,6 +417,16 @@ export default function DesktopHomeScreen() {
                     </div>
                     <div className="dsk-detail-actions">
                       <button
+                        className={`btn btn--sm ${detail.starred ? 'btn--soft' : 'btn--ghost'}`}
+                        type="button"
+                        disabled={detail.starLoading}
+                        aria-label={detail.starred ? '取消 Star 仓库' : 'Star 仓库'}
+                        title={detail.starred ? '取消 Star' : '同步 Star 到仓库平台账号'}
+                        onClick={() => void store.toggleStar()}
+                      >
+                        <Icon name="star" size={14} />{detail.starLoading ? '同步中…' : detail.starred ? '已 Star' : 'Star'}
+                      </button>
+                      <button
                         className="icon-btn"
                         type="button"
                         aria-label={favorites.some((f) => f.host === repo.host && f.owner === repo.owner && f.name === repo.name) ? '取消收藏仓库' : '收藏仓库'}

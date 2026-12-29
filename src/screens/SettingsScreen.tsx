@@ -3,6 +3,7 @@ import { store, useAppState } from '../state/store';
 import { AppNav, AppStatusBar, AppTopBar } from '../ui/Shell';
 import { AppLogo, Icon } from '../ui/Icon';
 import { BrowserAuth } from '../ui/BrowserAuth';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { APP_VERSION } from '../state/settings';
 
 function tokenTail(token: string): string {
@@ -15,6 +16,7 @@ export default function SettingsScreen() {
   const [editing, setEditing] = useState<'github' | 'gitee' | null>(null);
   const [tokenInput, setTokenInput] = useState('');
   const [showWebdav, setShowWebdav] = useState(false);
+  const [confirmExport, setConfirmExport] = useState(false);
   const [webdavDraft, setWebdavDraft] = useState({ url: settings.webdavUrl, user: settings.webdavUser, password: settings.webdavPassword });
 
   const subUpdates = subscriptions.filter((s) => s.hasUpdate).length;
@@ -159,7 +161,7 @@ export default function SettingsScreen() {
             <span className="set-value">{settings.webdavUrl ? '已配置' : '未配置'}</span>
             <Icon name="chevron-right" size={24} className="icon set-chev" />
           </button>
-          <button className="set-row" type="button" onClick={() => void store.exportBackup()}>
+          <button className="set-row" type="button" onClick={() => setConfirmExport(true)}>
             <span className="set-glyph"><Icon name="download" size={24} /></span>
             <span className="set-main"><span className="set-title">导出本地 JSON</span><span className="set-sub">配置 · 收藏 {favorites.length} · 订阅 {subscriptions.length} · 不含令牌与密码</span></span>
             <span className="set-value">导出</span>
@@ -227,6 +229,20 @@ export default function SettingsScreen() {
           </section>
         </div>
       )}
+      <ConfirmDialog
+        open={confirmExport}
+        title="导出本地配置？"
+        confirmLabel="导出 JSON"
+        icon="download"
+        danger={false}
+        onCancel={() => setConfirmExport(false)}
+        onConfirm={() => {
+          setConfirmExport(false);
+          void store.exportBackup();
+        }}
+      >
+        <p>将导出应用配置、{favorites.length} 个收藏和 {subscriptions.length} 条订阅。文件不包含 GitHub / Gitee 令牌与 WebDAV 密码。</p>
+      </ConfirmDialog>
     </div>
   );
 }

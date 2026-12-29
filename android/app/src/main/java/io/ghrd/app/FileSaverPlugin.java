@@ -617,8 +617,8 @@ public class FileSaverPlugin extends Plugin {
 
     private String safeFileName(String raw) {
         String name = raw == null ? "" : raw.trim();
-        if (!name.matches("^[A-Za-z0-9._-]+\\.txt$")) {
-            throw new IllegalArgumentException("日志文件名无效");
+        if (!name.matches("(?i)^[A-Za-z0-9][A-Za-z0-9._-]{0,120}\\.(txt|json)$")) {
+            throw new IllegalArgumentException("文件名无效，仅支持 txt / json");
         }
         return name;
     }

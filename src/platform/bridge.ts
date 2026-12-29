@@ -404,7 +404,7 @@ export function getBridge(): GhdrBridge {
         const res = await registerPlugin<NativeFileSaverPlugin>('FileSaver').saveText({
           fileName,
           content: text,
-          mimeType: 'text/plain',
+          mimeType: fileName.toLowerCase().endsWith('.json') ? 'application/json' : 'text/plain',
         });
         return { saved: true, path: res.path };
       }

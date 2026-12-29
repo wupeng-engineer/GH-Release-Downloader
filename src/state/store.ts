@@ -1,6 +1,15 @@
 import { useSyncExternalStore } from 'react';
 import { createEngine, downloadFetch, type DownloadEngine } from '../downloads/engine';
-import { fetchFileContent, fetchRate, fetchReleases, fetchRepo, fetchTree, searchRepos } from '../api';
+import {
+  fetchFileContent,
+  fetchRate,
+  fetchReleases,
+  fetchRepo,
+  fetchRepoStarred,
+  fetchTree,
+  searchRepos,
+  setRepoStarred,
+} from '../api';
 import {
   DEFAULT_MIRRORS,
   buildMirrorFromDraft,
@@ -14,6 +23,7 @@ import {
   type MirrorDraft,
 } from '../lib/mirror';
 import {
+  compactNumber,
   formatDate,
   formatTime,
 } from '../lib/format';
@@ -241,6 +251,8 @@ function emptyDetail(tab: DetailTab = 'releases'): DetailState {
     platformFilter: 'all',
     assetPlatformFilter: 'all',
     selectedAssets: [],
+    starred: null,
+    starLoading: false,
   };
 }
 
@@ -481,6 +493,7 @@ export class Store {
   private detailKey = '';
   private detailDemo = false;
   private detailSeq = 0;
+  private starSeq = 0;
   private codeTreeSeq = 0;
   private codeFileSeq = 0;
   private searchAbort: AbortController | null = null;
@@ -774,6 +787,7 @@ export class Store {
 
   closeRepoDesktop(): void {
     this.detailKey = '';
+    ++this.starSeq;
     this.setState({ detail: emptyDetail('releases'), detailDemo: false });
   }
 
@@ -783,6 +797,7 @@ export class Store {
     const seq = ++this.detailSeq;
     ++this.codeTreeSeq;
     ++this.codeFileSeq;
+    ++this.starSeq;
     const token = host === 'github' ? this.state.settings.githubToken : this.state.settings.giteeToken;
     this.detailKey = key;
     this.detailDemo = false;
@@ -817,6 +832,7 @@ export class Store {
       this.detailDemo = false;
       this.setState({ detail, detailDemo: false });
       this.applyHtmlState();
+      void this.refreshStarStatus();
       if (selected) {
         const favorite = this.state.favorites.find(
           (item) => item.host === repo.host && item.owner === repo.owner && item.name === repo.name,
@@ -1759,6 +1775,82 @@ export class Store {
     this.setState({ favorites });
   }
 
+  /** Read the signed-in account's Star state without failing the repository page. */
+  private async refreshStarStatus(): Promise<void> {
+    const repo = this.state.detail.repo;
+    if (!repo) return;
+    const key = repoKey(repo.host, repo.owner, repo.name);
+    const seq = ++this.starSeq;
+    const token = repo.host === 'github' ? this.state.settings.githubToken : this.state.settings.giteeToken;
+    if (!token.trim()) {
+      if (this.state.detail.starred !== null || this.state.detail.starLoading) {
+        this.setState({ detail: { ...this.state.detail, starred: null, starLoading: false } });
+      }
+      return;
+    }
+    this.setState({ detail: { ...this.state.detail, starLoading: true } });
+    try {
+      const starred = await fetchRepoStarred(repo.host, repo.owner, repo.name, token);
+      if (seq !== this.starSeq) return;
+      const current = this.state.detail.repo;
+      if (!current || repoKey(current.host, current.owner, current.name) !== key) return;
+      this.setState({ detail: { ...this.state.detail, starred, starLoading: false } });
+    } catch {
+      if (seq !== this.starSeq) return;
+      const current = this.state.detail.repo;
+      if (!current || repoKey(current.host, current.owner, current.name) !== key) return;
+      this.setState({ detail: { ...this.state.detail, starred: null, starLoading: false } });
+    }
+  }
+
+  /** Star or unstar the currently opened repository on GitHub / Gitee. */
+  async toggleStar(): Promise<void> {
+    const repo = this.state.detail.repo;
+    if (!repo) return;
+    const hostLabel = repo.host === 'github' ? 'GitHub' : 'Gitee';
+    const token = repo.host === 'github' ? this.state.settings.githubToken : this.state.settings.giteeToken;
+    if (!token.trim()) {
+      this.pushToast(`请先在「设置 → 账户与令牌」配置 ${hostLabel} 令牌`, 'warn');
+      this.addLog('w', 'Star', '缺少访问令牌', `${repo.owner}/${repo.name} · ${hostLabel}`);
+      return;
+    }
+    if (this.state.detail.starLoading) return;
+    const key = repoKey(repo.host, repo.owner, repo.name);
+    const seq = ++this.starSeq;
+    this.setState({ detail: { ...this.state.detail, starLoading: true } });
+    try {
+      let starred = this.state.detail.starred;
+      if (starred === null) {
+        starred = await fetchRepoStarred(repo.host, repo.owner, repo.name, token);
+        if (seq !== this.starSeq) return;
+      }
+      const next = !starred;
+      await setRepoStarred(repo.host, repo.owner, repo.name, next, token);
+      if (seq !== this.starSeq) return;
+      const current = this.state.detail.repo;
+      if (!current || repoKey(current.host, current.owner, current.name) !== key) return;
+      const stars = Math.max(0, current.stars + (next ? 1 : -1));
+      this.setState({
+        detail: {
+          ...this.state.detail,
+          repo: { ...current, stars, starsText: compactNumber(stars) },
+          starred: next,
+          starLoading: false,
+        },
+      });
+      this.pushToast(next ? `已 Star ${repo.owner}/${repo.name}` : `已取消 Star ${repo.owner}/${repo.name}`, 'ok');
+      this.addLog('i', 'Star', next ? 'Star 仓库' : '取消 Star 仓库', `${repo.owner}/${repo.name} · ${hostLabel}`);
+    } catch (error) {
+      if (seq !== this.starSeq) return;
+      const current = this.state.detail.repo;
+      if (!current || repoKey(current.host, current.owner, current.name) !== key) return;
+      this.setState({ detail: { ...this.state.detail, starLoading: false } });
+      const message = error instanceof Error ? error.message : '操作失败';
+      this.pushToast(`Star 操作失败：${message}`, 'error');
+      this.addLog('e', 'Star', 'Star 操作失败', `${repo.owner}/${repo.name} · ${message}`);
+    }
+  }
+
   removeFavorite(id: string): void {
     const favorites = this.state.favorites.filter((f) => f.id !== id);
     saveStored(APP_KEY.favorites, favorites);
@@ -1900,6 +1992,9 @@ export class Store {
   updateSettings(patch: Partial<Settings>): void {
     const previous = this.state.settings;
     const settings: Settings = { ...previous, ...patch };
+    const tokenChanged =
+      settings.githubToken !== previous.githubToken
+      || settings.giteeToken !== previous.giteeToken;
     const refreshReleases =
       Boolean(this.state.detail.repo)
       && ((patch.includePrerelease !== undefined && patch.includePrerelease !== previous.includePrerelease)
@@ -1915,6 +2010,7 @@ export class Store {
       const repo = this.state.detail.repo;
       if (repo) void this.loadDetail(repo.host, repo.owner, repo.name, this.state.params.tab);
     }
+    if (tokenChanged && this.state.detail.repo) void this.refreshStarStatus();
   }
 
   /** Tauri 的原生密钥存储是异步的：首屏渲染前从系统凭据库载入令牌。 */
@@ -1938,6 +2034,7 @@ export class Store {
         // Keep hydrated credentials in memory; they already live in the keyring.
         // Writing settings here would unnecessarily persist plaintext fallback copies.
         this.setState({ settings: { ...current, ...merged } });
+        if (this.state.detail.repo) void this.refreshStarStatus();
       }
       const covered = (value: string, secureValue: string | undefined) =>
         !value || Boolean(secureValue);
@@ -2151,8 +2248,10 @@ export class Store {
         this.pushToast('镜像列表已开始下载，请查看浏览器下载目录', 'ok');
       }
       this.addLog('i', 'MirrorPool', '已导出镜像列表', `${fileName} · ${this.getMirrors().length} 条`);
-    } catch {
-      this.pushToast('导出镜像列表失败', 'error');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '未知错误';
+      this.pushToast(`导出镜像列表失败：${message}`, 'error');
+      this.addLog('e', 'MirrorPool', '导出镜像列表失败', `${fileName} · ${message}`);
     }
   }
 
@@ -2187,8 +2286,10 @@ export class Store {
         this.pushToast('本地备份已开始下载，请查看浏览器下载目录', 'ok');
       }
       this.addLog('i', 'Backup', '已导出本地备份', summary);
-    } catch {
-      this.pushToast('导出本地备份失败', 'error');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '未知错误';
+      this.pushToast(`导出本地备份失败：${message}`, 'error');
+      this.addLog('e', 'Backup', '导出本地备份失败', `${summary} · ${message}`);
     }
   }
 

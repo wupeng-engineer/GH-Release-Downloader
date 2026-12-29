@@ -91,6 +91,7 @@ export default function DesktopSettingsScreen() {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirmResetMirrors, setConfirmResetMirrors] = useState(false);
+  const [confirmExport, setConfirmExport] = useState(false);
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const section = SECTION_META[settingsSection] ? settingsSection : 'download';
   const meta = SECTION_META[section];
@@ -490,7 +491,7 @@ export default function DesktopSettingsScreen() {
                           <div className="dsk-label">导出本地 JSON</div>
                           <div className="dsk-note-line">{favorites.length} 个收藏 · {subscriptions.length} 条订阅 · 不含 GitHub / Gitee 令牌与 WebDAV 密码</div>
                         </div>
-                        <button className="btn btn--sm btn--primary" type="button" onClick={() => void store.exportBackup()}><Icon name="download" />导出 JSON</button>
+                        <button className="btn btn--sm btn--primary" type="button" onClick={() => setConfirmExport(true)}><Icon name="download" />导出 JSON</button>
                       </div>
                     </div>
                   </section>
@@ -574,6 +575,20 @@ export default function DesktopSettingsScreen() {
 
       <DskStatusbar left={`设置 / ${meta.title} · 已保存`} right={`v${APP_VERSION} (${APP_VERSION_CODE})`} />
       {editor && <MirrorEditor mirror={editor.mirror} onClose={() => setEditor(null)} />}
+      <ConfirmDialog
+        open={confirmExport}
+        title="导出本地配置？"
+        confirmLabel="导出 JSON"
+        icon="download"
+        danger={false}
+        onCancel={() => setConfirmExport(false)}
+        onConfirm={() => {
+          setConfirmExport(false);
+          void store.exportBackup();
+        }}
+      >
+        <p>将导出应用配置、{favorites.length} 个收藏和 {subscriptions.length} 条订阅。文件不包含 GitHub / Gitee 令牌与 WebDAV 密码。</p>
+      </ConfirmDialog>
       <ConfirmDialog
         open={confirmReset}
         title="恢复默认设置？"

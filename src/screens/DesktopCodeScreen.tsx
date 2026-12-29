@@ -38,6 +38,17 @@ export default function DesktopCodeScreen() {
               <div className="dsk-code-head-actions">
                 {detail.repo && (
                   <button
+                    className={`btn btn--ghost btn--sm${detail.starred ? ' is-on' : ''}`}
+                    type="button"
+                    disabled={detail.starLoading}
+                    aria-label={detail.starred ? '取消 Star 仓库' : 'Star 仓库'}
+                    onClick={() => void store.toggleStar()}
+                  >
+                    <Icon name="star" size={14} />{detail.starLoading ? '同步中…' : detail.starred ? '已 Star' : 'Star'}
+                  </button>
+                )}
+                {detail.repo && (
+                  <button
                     className={`btn btn--ghost btn--sm${store.isFavorite(detail.repo.host, detail.repo.owner, detail.repo.name) ? ' is-on' : ''}`}
                     type="button"
                     onClick={() => store.toggleFavorite(detail.repo!)}

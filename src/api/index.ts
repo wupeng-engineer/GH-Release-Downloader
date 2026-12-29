@@ -106,3 +106,29 @@ export async function verifyToken(host: Host, token: string): Promise<{ login: s
   const u = await gh.getGithubUser(token);
   return { login: u.login, name: u.name };
 }
+
+export async function fetchRepoStarred(
+  host: Host,
+  owner: string,
+  name: string,
+  token?: string,
+  signal?: AbortSignal,
+): Promise<boolean> {
+  if (!token?.trim()) throw new Error('需要访问令牌');
+  return host === 'gitee'
+    ? gt.getGiteeStarred(owner, name, token, signal)
+    : gh.getGithubStarred(owner, name, token, signal);
+}
+
+export async function setRepoStarred(
+  host: Host,
+  owner: string,
+  name: string,
+  starred: boolean,
+  token?: string,
+  signal?: AbortSignal,
+): Promise<void> {
+  if (!token?.trim()) throw new Error('需要访问令牌');
+  if (host === 'gitee') return gt.setGiteeStarred(owner, name, starred, token, signal);
+  return gh.setGithubStarred(owner, name, starred, token, signal);
+}

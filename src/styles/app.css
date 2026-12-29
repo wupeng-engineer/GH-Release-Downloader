@@ -88,6 +88,7 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 }
 .icon-btn:hover { background: var(--color-surface-2); color: var(--color-text); }
 .icon-btn:active { transform: scale(.93); }
+.icon-btn.is-on { color: var(--color-primary); background: var(--color-primary-soft); }
 .icon-btn:focus-visible, .btn:focus-visible, .chip:focus-visible, .repo-row:focus-visible, a:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 .icon-btn .dot { position: absolute; top: 10px; right: 10px; width: 7px; height: 7px; border-radius: 50%; background: var(--color-primary); box-shadow: 0 0 0 2px var(--color-bg); }
 
@@ -667,6 +668,7 @@ html[data-state="releases"] .tabs a[data-tab="releases"] { background: var(--col
 .set-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; min-height: 64px; border: 0; background: transparent; text-align: left; cursor: pointer; border-bottom: 1px solid var(--color-line-subtle); transition: background-color var(--dur-fast) var(--ease); }
 .set-row:last-child { border-bottom: 0; }
 a.set-row:hover, button.set-row:hover { background: var(--color-surface-2); }
+.set-row:disabled { opacity: .65; cursor: default; }
 .set-glyph { width: 38px; height: 38px; flex: none; border-radius: 11px; display: grid; place-items: center; background: var(--color-surface-2); color: var(--color-muted); border: 1px solid var(--color-line-subtle); }
 .set-glyph .icon { width: 18px; height: 18px; }
 .set-glyph--primary { background: var(--color-primary-soft); color: var(--color-primary); }

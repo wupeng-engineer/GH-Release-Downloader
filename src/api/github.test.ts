@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getGithubReleases } from './github';
+import { getGithubReleases, getGithubStarred, setGithubStarred } from './github';
 
 function rawRelease(id: number) {
   return {
@@ -55,5 +55,49 @@ describe('github releases pagination', () => {
 
     const releases = await getGithubReleases('owner', 'repo', undefined, undefined, false);
     expect(releases).toHaveLength(100);
+  });
+});
+
+describe('github repository star', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('reads the current account star state from the check endpoint', async () => {
+    const urls: string[] = [];
+    const auth: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      urls.push(String(input));
+      auth.push(new Headers(init?.headers).get('Authorization') ?? '');
+      const starred = urls.length === 1;
+      return new Response(null, { status: starred ? 204 : 404 });
+    }));
+
+    await expect(getGithubStarred('owner', 'repo', 'token-1')).resolves.toBe(true);
+    await expect(getGithubStarred('owner', 'repo', 'token-1')).resolves.toBe(false);
+    expect(urls[0]).toBe('https://api.github.com/user/starred/owner/repo');
+    expect(auth).toEqual(['Bearer token-1', 'Bearer token-1']);
+  });
+
+  it('stars and unstars with PUT / DELETE and accepts 304 as already in sync', async () => {
+    const methods: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      methods.push(init?.method ?? 'GET');
+      return new Response(null, { status: methods.length === 1 ? 204 : 304 });
+    }));
+
+    await setGithubStarred('owner', 'repo', true, 'token-1');
+    await setGithubStarred('owner', 'repo', false, 'token-1');
+    expect(methods).toEqual(['PUT', 'DELETE']);
+  });
+
+  it('reports auth failures instead of silently flipping the UI', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(
+      JSON.stringify({ message: 'Resource not accessible by integration' }),
+      { status: 403, headers: { 'content-type': 'application/json' } },
+    )));
+
+    await expect(setGithubStarred('owner', 'repo', true, 'token-1'))
+      .rejects.toThrow('Resource not accessible by integration');
   });
 });
