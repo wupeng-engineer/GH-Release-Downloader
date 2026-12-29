@@ -2,6 +2,22 @@
 
 本文件记录 GH Release Downloader 的重要功能、修复与安全改动，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [3.0.9] - 2026-12-29
+
+### 新增
+
+- 发现页新增 GitHub / Gitee 来源切换；Gitee 提供基础软件、AI、Java、云原生与中间件四组精选榜单。
+- 搜索页和发现页在切换页面或来源时保留各自的关键词、搜索维度、结果、榜单和当前分类。
+
+### 修复
+
+- 修复 Gitee 搜索页把 API 配额显示为 `0 / 0` 的问题；Gitee 不通过 CORS 暴露配额响应头时显示「未提供配额」。Gitee 全部仓库搜索需要个人访问令牌，未配置时会给出明确引导；「用户」维度可匿名查看公开仓库，并修正 Gitee 搜索总数分页。
+- 修复 Windows 安装升级时运行旧版卸载器导致 WebView2 中的收藏、订阅和设置被删除的问题，升级改为直接覆盖安装。
+
+### 变更
+
+- 补充 Tauri NSIS 安装器模板的第三方许可声明；官网补充 Gitee 搜索令牌与发现页来源切换说明。
+
 ## [3.0.8] - 2026-12-29
 
 ### 新增
