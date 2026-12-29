@@ -2,6 +2,14 @@
 
 本文件记录 GH Release Downloader 的重要功能、修复与安全改动，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [3.0.7] - 2026-12-29
+
+### 变更
+
+- 补齐许可证材料：仓库根目录新增 GPL-3.0-only `LICENSE`；`Cargo.toml` 与 Tauri bundle 声明 GPL-3.0-only，Windows 安装包显示许可页。
+- 新增 `THIRD_PARTY_NOTICES.md`，为仓库内 Tabler Icons（MIT）补齐版权与许可声明，并在四份图标 SVG 顶部标注来源。
+- Web / Android 构建产物、桌面 ZIP 与 GitHub Release 资产同步包含 `LICENSE` 与 `THIRD_PARTY_NOTICES.md`；`release:status` 从 v3.0.7 起校验这两个资产。
+
 ## [3.0.6] - 2026-12-29
 
 ### 修复
