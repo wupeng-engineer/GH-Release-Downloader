@@ -63,7 +63,7 @@ function AssetRow({ asset }: { asset: Asset }) {
       </span>
       <span className="asset-icon" aria-hidden="true"><Icon name={assetIconName(asset)} size={24} /></span>
       <span className="asset-main">
-        <span className="asset-name">{asset.name}</span>
+        <span className="asset-name" title={asset.name}>{asset.name}</span>
         <span className="asset-sub">
           <span className="asset-kind">{asset.platformLabel || asset.platform}</span>
           <span className={`asset-digest ${asset.digest ? '' : 'asset-digest--none'}`}>

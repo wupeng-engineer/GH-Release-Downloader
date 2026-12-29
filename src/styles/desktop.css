@@ -250,7 +250,7 @@ html[data-state="discover"] .dsk-left-discover { display: flex; }
 [data-theme="dark"] .dsk-avatar { background: #1b241f; border: 1px solid var(--color-line); }
 .dsk-detail-title { flex: 1; min-width: 0; }
 .dsk-detail-title h1 { font-size: 18px; font-weight: 700; letter-spacing: -.025em; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dsk-detail-title .full { font-family: var(--font-mono); font-size: 9.5px; color: var(--color-muted); margin-top: 2px; }
+.dsk-detail-title .full { font-family: var(--font-mono); font-size: 9.5px; color: var(--color-muted); margin-top: 2px; overflow-wrap: anywhere; }
 .dsk-detail-desc { font-size: 11.5px; color: var(--color-muted); margin-top: 4px; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
 .dsk-detail-stats { display: flex; align-items: center; gap: 10px; margin-top: 5px; font-family: var(--font-mono); font-size: 9.5px; color: var(--color-muted); flex-wrap: wrap; }
 .dsk-detail-stats span { display: inline-flex; align-items: center; gap: 3px; }
@@ -273,7 +273,7 @@ html[data-state="discover"] .dsk-left-discover { display: flex; }
 .dsk-release-meta { display: flex; align-items: center; gap: 8px; padding: 0 14px 10px; flex-wrap: wrap; }
 .dsk-tag { display: inline-flex; align-items: center; gap: 4px; font-family: var(--font-mono); font-size: 10px; font-weight: 650; padding: 2px 6px; border-radius: 5px; background: var(--color-primary-soft); color: var(--color-primary); }
 .dsk-tag .icon { width: 11px; height: 11px; }
-.dsk-release-name { font-size: 13px; font-weight: 650; }
+.dsk-release-name { min-width: 0; font-size: 13px; font-weight: 650; overflow-wrap: anywhere; }
 .dsk-release-date { font-family: var(--font-mono); font-size: 9.5px; color: var(--color-muted); margin-left: auto; }
 .dsk-filter { display: flex; align-items: center; gap: 5px; padding: 0 14px 10px; flex-wrap: wrap; }
 .dsk-filter-label { font-size: 10px; color: var(--color-muted); margin-right: 2px; }
@@ -357,7 +357,7 @@ html[data-state="discover"] .dsk-left-discover { display: flex; }
 
 .dsk-task-detail { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .dsk-td-head { flex: none; display: flex; align-items: flex-start; gap: 12px; padding: 16px 20px 12px; }
-.dsk-td-head h1 { font-size: 18px; font-weight: 700; letter-spacing: -.025em; line-height: 1.25; }
+.dsk-td-head h1 { font-size: 18px; font-weight: 700; letter-spacing: -.025em; line-height: 1.25; overflow-wrap: anywhere; }
 .dsk-td-sub { font-family: var(--font-mono); font-size: 10px; color: var(--color-muted); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dsk-td-actions { margin-left: auto; display: flex; align-items: center; gap: 6px; flex: none; }
 .dsk-td-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 0 20px 16px; display: flex; flex-direction: column; gap: 12px; scrollbar-width: thin; }
@@ -752,7 +752,7 @@ html[data-platform="macos"] .dsk-titlebar .winctl { display: none; }
 .dsk-code-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .dsk-code-head-main { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .dsk-code-title { min-width: 0; }
-.dsk-code-title h1 { font-size: 18px; font-weight: 700; letter-spacing: -.02em; }
+.dsk-code-title h1 { font-size: 18px; font-weight: 700; letter-spacing: -.02em; overflow-wrap: anywhere; }
 .dsk-code-title p { margin-top: 2px; font-family: var(--font-mono); font-size: 11px; color: var(--color-muted); overflow-wrap: anywhere; }
 .dsk-code-head-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .dsk-code-head-actions .btn.is-on { color: var(--color-primary); border-color: var(--color-primary); background: var(--color-primary-soft); }

@@ -518,7 +518,7 @@ export default function DesktopHomeScreen() {
                                   </span>
                                   <span className="asset-icon" aria-hidden="true"><Icon name={assetIcon(a)} size={16} /></span>
                                   <span className="asset-main">
-                                    <span className="asset-name">{a.name}</span>
+                                    <span className="asset-name" title={a.name}>{a.name}</span>
                                     <span className="asset-sub">
                                       <span className="asset-kind">{a.platformLabel || a.kind}</span>
                                       {a.digest ? (

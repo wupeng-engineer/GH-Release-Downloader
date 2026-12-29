@@ -177,7 +177,7 @@ export function InlineRepoDetail({ host, owner, name, onClose }: InlineRepoDetai
                     <span className="check-box" aria-hidden="true" />
                   </span>
                   <span className="asset-main">
-                    <span className="asset-name">{asset.name}</span>
+                    <span className="asset-name" title={asset.name}>{asset.name}</span>
                     <span className="asset-sub">
                       <span className="asset-kind">{asset.platformLabel || asset.platform}</span>
                       <span className="asset-digest">{asset.kind === 'checksum' ? '校验文件' : asset.kind === 'source' ? '源码包' : asset.digest ? 'SHA-256 摘要' : '无校验源'}</span>
