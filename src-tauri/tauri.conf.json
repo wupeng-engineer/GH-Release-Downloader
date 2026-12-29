@@ -33,6 +33,7 @@
         "type": "downloadBootstrapper"
       },
       "nsis": {
+        "template": "windows/installer.nsi",
         "installMode": "currentUser",
         "languages": ["SimpChinese", "English"],
         "displayLanguageSelector": false
