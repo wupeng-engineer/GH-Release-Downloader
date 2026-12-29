@@ -1,5 +1,6 @@
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import { readFileSync } from 'node:fs';
 
 const PROD_CSP = [
   "default-src 'self'",
@@ -29,9 +30,27 @@ function cspPlugin(): Plugin {
   };
 }
 
+/** Include license texts in dist so Android / Tauri web assets and static builds ship them too. */
+function licenseAssetsPlugin(): Plugin {
+  const files = ['LICENSE', 'THIRD_PARTY_NOTICES.md'];
+  return {
+    name: 'ghrd-license-assets',
+    apply: 'build',
+    generateBundle() {
+      for (const file of files) {
+        this.emitFile({
+          type: 'asset',
+          fileName: file,
+          source: readFileSync(new URL(file, import.meta.url)),
+        });
+      }
+    },
+  };
+}
+
 export default defineConfig({
   base: './',
-  plugins: [react(), cspPlugin()],
+  plugins: [react(), cspPlugin(), licenseAssetsPlugin()],
   server: {
     host: '127.0.0.1',
     port: 5173,

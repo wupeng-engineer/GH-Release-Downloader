@@ -194,13 +194,19 @@ async function status(args) {
     const match = /^v(\d+\.\d+\.\d+)$/.exec(resolvedRef);
     if (!match) return [];
     const version = match[1];
-    return [
+    const assets = [
       `GHRD-${version}-android-release.apk`,
       `GHRD-${version}-windows-x64-setup.exe`,
       `GHRD-${version}-windows-x64-portable.exe`,
       `GHRD-${version}-windows-x64.zip`,
       'SHA256SUMS.txt',
     ];
+    // v3.0.7 is the first release that ships license texts as release assets.
+    const [major, minor, patch] = version.split('.').map(Number);
+    if (major > 3 || (major === 3 && (minor > 0 || patch >= 7))) {
+      assets.push('LICENSE', 'THIRD_PARTY_NOTICES.md');
+    }
+    return assets;
   }
 
   function missingAssets(release) {

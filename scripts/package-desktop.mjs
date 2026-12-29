@@ -43,6 +43,8 @@ const stageDir = path.join(releaseDir, 'zip-stage');
 rmSync(stageDir, { recursive: true, force: true });
 mkdirSync(stageDir, { recursive: true });
 copyFileSync(appExe, path.join(stageDir, 'GH Release Downloader.exe'));
+copyFileSync(path.join(root, 'LICENSE'), path.join(stageDir, 'LICENSE'));
+copyFileSync(path.join(root, 'THIRD_PARTY_NOTICES.md'), path.join(stageDir, 'THIRD_PARTY_NOTICES.md'));
 
 const zipResult = process.platform === 'win32'
   ? spawnSync(

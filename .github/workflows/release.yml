@@ -156,10 +156,13 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           path: artifacts
           merge-multiple: true
+      - name: Include license notices
+        run: cp LICENSE THIRD_PARTY_NOTICES.md artifacts/
       - name: Generate checksums
         run: cd artifacts && sha256sum * > SHA256SUMS.txt
       - name: Create or update GitHub Release

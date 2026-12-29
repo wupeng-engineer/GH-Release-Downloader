@@ -119,4 +119,5 @@ React 19 + TypeScript + Vite 6 · Tauri 2（Rust）· Capacitor 7 · marked + DO
 
 ## 许可
 
-本项目基于 [GPL-3.0-only](https://www.gnu.org/licenses/gpl-3.0.html) 许可发布。
+本项目基于 [GPL-3.0-only](LICENSE) 许可发布，完整条款见 [LICENSE](LICENSE)。
+第三方图标（Tabler Icons，MIT）的许可说明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
