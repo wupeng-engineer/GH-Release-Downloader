@@ -2,6 +2,14 @@
 
 本文件记录 GH Release Downloader 的重要功能、修复与安全改动，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [3.0.6] - 2026-12-29
+
+### 修复
+
+- 修复 Release 资产列表中的超长文件名在移动端、桌面端和折叠屏上与文件大小列重叠、截断缺少省略号的问题：文件名最多显示两行，超出后省略；桌面端悬停可查看完整文件名。
+- 平台标签与 `SHA-256 digest` 改为整块换行，不再在词中间断开。
+- 补充仓库名、Release 名称、仓库描述与任务标题等超长文本的换行处理，避免连续长字符串撑破布局。
+
 ## [3.0.5] - 2026-12-29
 
 ### 新增
