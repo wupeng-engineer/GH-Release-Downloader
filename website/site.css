@@ -606,6 +606,10 @@ body[data-page="guide"] .site-nav a[href="guide.html"]::after {
   border-radius: 8px;
   background: var(--color-paper);
   box-shadow: var(--shadow-lift);
+  max-height: calc(100vh - 96px);
+  max-height: calc(100dvh - 96px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .mobile-nav__panel a {
@@ -2771,6 +2775,10 @@ body[data-page="guide"] .mobile-nav__panel a:not(.btn)[href="guide.html"] {
 
   .site-head__actions {
     display: none;
+  }
+
+  .mobile-nav {
+    margin-left: auto;
   }
 
   .hero__actions .btn {
