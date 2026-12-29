@@ -50,6 +50,7 @@ pnpm typecheck
 pnpm test
 pnpm build
 pnpm desktop:check  # Rust 检查，需先生成 dist
+pnpm verify         # 一次跑完版本校验、类型检查和单测（--rust 追加构建与 Rust 检查）
 ```
 
 GitHub 设备码 OAuth 需要复制 `.env.example` 为 `.env.local`，并设置 `VITE_GITHUB_CLIENT_ID`；未配置时可直接使用个人令牌。
@@ -81,9 +82,7 @@ pnpm android:build
 
 ```bash
 # 先修改 package.json 的 version
-pnpm version:sync
-pnpm website:sync
-cargo check --manifest-path src-tauri/Cargo.toml   # 同步 Cargo.lock 中的版本
+pnpm release:prepare   # 同步版本文件并跑快速验证；也可以直接传版本号
 
 # 提交版本改动后
 pnpm version:tag
@@ -91,6 +90,8 @@ git push origin master vX.Y.Z   # 替换为实际 tag
 ```
 
 tag 推送后，`Build & Release` 会构建 Windows 与 Android 并发布 GitHub Release；`CI` 在 push / PR 上执行类型检查、测试、构建、网站版本检查以及 Rust / Android 检查。也可以在 Actions 手动运行 `Build & Release`，仅生成构建 artifacts。
+
+发布后可运行 `pnpm release:status vX.Y.Z --watch` 查看 Actions 与 Release 资产状态（输出为紧凑摘要，可设置 `GITHUB_TOKEN` 提高 API 限额）。
 
 ## 技术栈
 

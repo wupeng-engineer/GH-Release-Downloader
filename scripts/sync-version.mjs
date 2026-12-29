@@ -9,6 +9,7 @@ const versionTsPath = path.join(root, 'src', 'lib', 'version.ts');
 const gradlePath = path.join(root, 'android', 'app', 'build.gradle');
 const tauriConfPath = path.join(root, 'src-tauri', 'tauri.conf.json');
 const cargoPath = path.join(root, 'src-tauri', 'Cargo.toml');
+const cargoLockPath = path.join(root, 'src-tauri', 'Cargo.lock');
 const rawArgs = process.argv.slice(2);
 const flags = new Set(rawArgs);
 const checkOnly = flags.has('--check');
@@ -21,7 +22,7 @@ function fail(message) {
 
 if (flags.has('--help') || flags.has('-h')) {
   console.log(`用法:
-  node scripts/sync-version.mjs           以 package.json 为准同步 src/lib/version.ts、src-tauri/tauri.conf.json 与 src-tauri/Cargo.toml
+  node scripts/sync-version.mjs           以 package.json 为准同步 src/lib/version.ts、src-tauri/tauri.conf.json、src-tauri/Cargo.toml 与 src-tauri/Cargo.lock
   node scripts/sync-version.mjs --check   校验生成文件是否已同步（CI 使用）
   node scripts/sync-version.mjs --tag     同步后按 package.json 版本创建 v<version> git tag
 
@@ -83,6 +84,13 @@ if (cargoBefore !== null && !cargoPattern.test(cargoBefore)) {
 }
 const cargoAfter = cargoBefore === null ? null : cargoBefore.replace(cargoPattern, `$1${version}$2`);
 
+const cargoLockBefore = existsSync(cargoLockPath) ? readFileSync(cargoLockPath, 'utf8') : null;
+const cargoLockPattern = /(\[\[package\]\]\nname = "ghrd"\nversion = ")[^"]*(")/;
+if (cargoLockBefore !== null && !cargoLockPattern.test(cargoLockBefore)) {
+  fail('src-tauri/Cargo.lock 缺少 ghrd 包版本');
+}
+const cargoLockAfter = cargoLockBefore === null ? null : cargoLockBefore.replace(cargoLockPattern, `$1${version}$2`);
+
 const tag = `v${version}`;
 
 if (checkOnly) {
@@ -94,6 +102,9 @@ if (checkOnly) {
   }
   if (cargoAfter !== cargoBefore) {
     fail('src-tauri/Cargo.toml 与 package.json 版本不一致。请先运行: pnpm version:sync');
+  }
+  if (cargoLockAfter !== cargoLockBefore) {
+    fail('src-tauri/Cargo.lock 与 package.json 版本不一致。请先运行: pnpm version:sync');
   }
   console.log(`[version] 版本一致: ${tag} (Android versionCode ${versionCode})`);
   process.exit(0);
@@ -113,6 +124,10 @@ if (tauriConfAfter !== null && tauriConfAfter !== tauriConfBefore) {
 if (cargoAfter !== null && cargoAfter !== cargoBefore) {
   writeFileSync(cargoPath, cargoAfter, 'utf8');
   console.log(`[version] 已同步 src-tauri/Cargo.toml → ${version}`);
+}
+if (cargoLockAfter !== null && cargoLockAfter !== cargoLockBefore) {
+  writeFileSync(cargoLockPath, cargoLockAfter, 'utf8');
+  console.log(`[version] 已同步 src-tauri/Cargo.lock → ${version}`);
 }
 
 if (!tagMode) {
