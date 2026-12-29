@@ -20,12 +20,12 @@
   <meta name="twitter:image" content="https://wupeng-engineer.github.io/GH-Release-Downloader/assets/desktop-home.png">
   <link rel="apple-touch-icon" href="assets/app-icon.png">
   <link rel="manifest" href="site.webmanifest">
-  <script src="main.js" defer></script>
+  <script src="main.js?v=3.0.3" defer></script>
 
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="tokens.css">
-  <link rel="stylesheet" href="site.css">
-  <link rel="stylesheet" href="pages.css">
+  <link rel="stylesheet" href="tokens.css?v=3.0.3">
+  <link rel="stylesheet" href="site.css?v=3.0.3">
+  <link rel="stylesheet" href="pages.css?v=3.0.3">
 </head>
 <body data-page="features">
   <a class="skip" href="#main">跳到主要内容</a>
@@ -290,7 +290,7 @@
             <p>每个任务都会单独显示进度、线路、速度与校验状态。可以暂停、继续、取消、失败重试或重新下载；单个任务出问题，不会拖住同队列的其他文件。</p>
             <ul class="check-list">
               <li><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ic-tabler-check-outline"></use></svg><span>并发分段与断点续传，暂停、继续都不丢进度</span></li>
-              <li><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ic-tabler-check-outline"></use></svg><span>下载完成自动校验 SHA-256，失败标记但保留文件</span></li>
+              <li><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ic-tabler-check-outline"></use></svg><span>下载完成自动校验 SHA-256，普通下载失败标记但保留文件</span></li>
               <li><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ic-tabler-check-outline"></use></svg><span>完成通知、任务日志与诊断集中查看</span></li>
             </ul>
           </div>
@@ -407,7 +407,10 @@
             <figure class="feature-shot">
               <div class="screen-frame screen-frame--paper">
                 <div class="screen-frame__bar" aria-hidden="true"><i></i><i></i><i></i><span>ghrd · 代码与文件预览</span></div>
-                <img src="assets/desktop-code.png" width="1280" height="800" alt="桌面端代码与文件预览界面：左侧文件树，右侧文件内容" loading="lazy" decoding="async">
+                <picture>
+                  <source type="image/webp" srcset="assets/desktop-code.webp">
+                  <img src="assets/desktop-code.png" width="1280" height="800" alt="桌面端代码与文件预览界面：左侧文件树，右侧文件内容" loading="lazy" decoding="async">
+                </picture>
               </div>
               <figcaption class="feature-shot__caption">
                 <span class="mini-state"><i></i>真实应用截图</span>
@@ -424,7 +427,7 @@
           <div class="feature-row__copy">
             <span class="feature-row__no">06 / 订阅与凭据</span>
             <h2>关注的仓库自己更新，<br>令牌只留在本机。</h2>
-            <p>收藏与订阅独立成页，新 Release 与资产会自动出现在列表里；可以忽略此版本、移除订阅，或手动检查更新。设置中支持将配置、收藏与订阅导出为本地 JSON 备份（不含令牌与密码）。GitHub、Gitee 与 WebDAV 凭据只保存于本机。</p>
+            <p>收藏与订阅独立成页，新 Release 与资产会自动出现在列表里；可以忽略此版本、移除订阅，或手动检查更新。设置中支持将配置、收藏与订阅导出为本地 JSON 备份（不含令牌与密码）。GitHub 与 Gitee 令牌只保存于本机。</p>
             <ul class="check-list">
               <li><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ic-tabler-check-outline"></use></svg><span>新版本与资产自动跟踪，可忽略此版本</span></li>
               <li><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ic-tabler-check-outline"></use></svg><span>移除订阅、手动检查更新都在同一页完成</span></li>
@@ -466,7 +469,7 @@
                   </div>
                   <div class="vault__foot"><span>桌面端 safeStorage 加密</span><b>仅本机</b></div>
                 </div>
-                <p class="stage-note">GitHub / Gitee / WebDAV 凭据不会进入日志。</p>
+                <p class="stage-note">GitHub / Gitee 令牌不会进入日志。</p>
               </div>
             </div>
           </div>
@@ -483,14 +486,17 @@
             <ul class="check-list">
               <li><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ic-tabler-check-outline"></use></svg><span>手机单列、折叠屏 / 平板双栏、桌面三栏</span></li>
               <li><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ic-tabler-check-outline"></use></svg><span>浅色 / 深色 / 跟随系统主题</span></li>
-              <li><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ic-tabler-check-outline"></use></svg><span>Windows 下载完整安装包更新；Android 交给系统安装器；Web 跳转 Releases</span></li>
+              <li><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ic-tabler-check-outline"></use></svg><span>Windows 下载完整安装包并校验摘要后更新；Android 交给系统安装器；Web 跳转 Releases</span></li>
             </ul>
           </div>
           <div class="feature-visual">
             <div class="multi-stage">
               <figure class="phone-frame">
                 <div class="phone-frame__screen">
-                  <img src="assets/mobile-home.png" width="780" height="1688" alt="手机端首页截图：搜索台与仓库搜索结果" loading="lazy" decoding="async">
+                  <picture>
+                    <source type="image/webp" srcset="assets/mobile-home.webp">
+                    <img src="assets/mobile-home.png" width="780" height="1688" alt="手机端首页截图：搜索台与仓库搜索结果" loading="lazy" decoding="async">
+                  </picture>
                 </div>
                 <figcaption class="phone-frame__caption">真实应用截图 · 手机单列</figcaption>
               </figure>

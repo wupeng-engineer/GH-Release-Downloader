@@ -44,6 +44,10 @@ svg {
   max-width: 100%;
 }
 
+picture {
+  display: contents;
+}
+
 ul,
 ol {
   margin: 0;

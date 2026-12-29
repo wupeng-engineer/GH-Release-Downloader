@@ -20,12 +20,12 @@
   <meta name="twitter:image" content="https://wupeng-engineer.github.io/GH-Release-Downloader/assets/desktop-home.png">
   <link rel="apple-touch-icon" href="assets/app-icon.png">
   <link rel="manifest" href="site.webmanifest">
-  <script src="main.js" defer></script>
+  <script src="main.js?v=3.0.3" defer></script>
 
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="tokens.css">
-  <link rel="stylesheet" href="site.css">
-  <link rel="stylesheet" href="pages.css">
+  <link rel="stylesheet" href="tokens.css?v=3.0.3">
+  <link rel="stylesheet" href="site.css?v=3.0.3">
+  <link rel="stylesheet" href="pages.css?v=3.0.3">
 </head>
 <body data-page="guide">
   <a class="skip" href="#main">跳到主要内容</a>
@@ -327,7 +327,7 @@
             <article class="guide-card">
               <span class="guide-card__num">01</span>
               <h3>优先读 Release digest</h3>
-              <p>有资产摘要时以它为准；没有时回退到同版本的 <code>.sha256</code> 文件。</p>
+              <p>有资产摘要时以它为准；没有时直连仓库回退到同版本的 <code>.sha256</code> 文件。</p>
             </article>
             <article class="guide-card">
               <span class="guide-card__num">02</span>
@@ -337,7 +337,7 @@
             <article class="guide-card">
               <span class="guide-card__num">03</span>
               <h3>失败保留现场</h3>
-              <p>校验失败只标记任务，不会自动删除文件，方便你复查或重新下载。</p>
+              <p>普通下载校验失败只标记任务，不会自动删除文件，方便你复查或重新下载。</p>
             </article>
           </div>
 
@@ -394,7 +394,7 @@
               应用内更新支持哪些平台？
               <span class="faq-item__icon"><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ic-tabler-plus-outline"></use></svg></span>
             </summary>
-            <p class="faq-item__body">桌面端会下载完整安装包并启动安装程序；更新包会优先尝试镜像线路，并在安装前校验 SHA-256。Android 下载 APK 后交给系统安装器；Web 端会跳转到 GitHub Releases 手动下载。</p>
+            <p class="faq-item__body">桌面端会下载完整安装包并启动安装程序；更新包必须提供 SHA-256 digest，并会优先尝试镜像线路，缺少摘要不会下载或安装，摘要不一致会删除并切换来源。Android 下载 APK 后交给系统安装器；Web 端会跳转到 GitHub Releases 手动下载。</p>
           </details>
 
           <details class="faq-item">
@@ -402,7 +402,7 @@
               macOS / Linux 可以用吗？
               <span class="faq-item__icon"><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ic-tabler-plus-outline"></use></svg></span>
             </summary>
-            <p class="faq-item__body">macOS / Linux 的 Tauri 构建目标可按需启用，但目前没有正式安装包。源码和构建脚本都在 GitHub 仓库里，可以自行构建。</p>
+            <p class="faq-item__body">目前没有 macOS / Linux 正式安装包；可以从 GitHub 仓库获取源码和构建脚本自行构建。</p>
           </details>
         </div>
       </div>

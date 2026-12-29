@@ -18,13 +18,28 @@
   <meta name="twitter:title" content="GH Release Downloader · 把 Release 稳稳下载到位">
   <meta name="twitter:description" content="GH Release Downloader：统一查询 GitHub / Gitee Release，多线下载、断点续传与 SHA-256 校验。支持 Windows 与 Android，开源免费。">
   <meta name="twitter:image" content="https://wupeng-engineer.github.io/GH-Release-Downloader/assets/desktop-home.png">
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "SoftwareApplication",
+      "name": "GH Release Downloader",
+      "description": "统一查询 GitHub / Gitee Release，支持多线下载、断点续传与 SHA-256 校验。",
+      "applicationCategory": "UtilitiesApplication",
+      "operatingSystem": "Windows 10, Windows 11, Android 7.0+",
+      "softwareVersion": "3.0.3",
+      "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+      "url": "https://wupeng-engineer.github.io/GH-Release-Downloader/",
+      "downloadUrl": "https://github.com/wupeng-engineer/GH-Release-Downloader/releases/latest",
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "CNY" }
+    }
+  </script>
   <link rel="apple-touch-icon" href="assets/app-icon.png">
   <link rel="manifest" href="site.webmanifest">
-  <script src="main.js" defer></script>
+  <script src="main.js?v=3.0.3" defer></script>
 
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="tokens.css">
-  <link rel="stylesheet" href="site.css">
+  <link rel="stylesheet" href="tokens.css?v=3.0.3">
+  <link rel="stylesheet" href="site.css?v=3.0.3">
 </head>
 <body data-page="home">
   <a class="skip" href="#main">跳到主要内容</a>
@@ -290,7 +305,7 @@
           <article class="step">
             <span class="step__no">STEP 04</span>
             <h3 class="step__title">校验</h3>
-            <p class="step__text">下载完成自动比对 SHA-256：优先读取 Release digest，其次同版本校验文件。校验失败会标记并保留文件。</p>
+            <p class="step__text">下载完成自动比对 SHA-256：优先读取 Release digest，其次直连仓库读取同版本校验文件。普通下载校验失败会标记并保留文件；应用更新摘要不一致会切换来源并拒绝安装。</p>
             <div class="step__demo" aria-hidden="true">
               <div class="demo-verify">
                 <span class="demo-hash">sha256 · 3f9a…e71c</span>
@@ -339,11 +354,17 @@
         <div class="console__shots">
           <div class="screen-frame">
             <div class="screen-frame__bar" aria-hidden="true"><i></i><i></i><i></i><span>ghrd · 桌面端 · 搜索台</span></div>
-            <img src="assets/desktop-home.png" width="1280" height="800" alt="GH Release Downloader 桌面端搜索台：左侧仓库列表，右侧 Release 版本与资产" loading="lazy" decoding="async">
+            <picture>
+              <source type="image/webp" srcset="assets/desktop-home.webp">
+              <img src="assets/desktop-home.png" width="1280" height="800" alt="GH Release Downloader 桌面端搜索台：左侧仓库列表，右侧 Release 版本与资产" loading="lazy" decoding="async">
+            </picture>
           </div>
           <div class="screen-frame screen-frame--float">
             <div class="screen-frame__bar" aria-hidden="true"><i></i><i></i><i></i><span>下载队列 · SHA-256</span></div>
-            <img src="assets/desktop-downloads.png" width="1280" height="800" alt="桌面端下载队列与 SHA-256 校验详情" loading="lazy" decoding="async">
+            <picture>
+              <source type="image/webp" srcset="assets/desktop-downloads.webp">
+              <img src="assets/desktop-downloads.png" width="1280" height="800" alt="桌面端下载队列与 SHA-256 校验详情" loading="lazy" decoding="async">
+            </picture>
           </div>
           <p class="shot-caption"><i></i>真实应用截图 · 桌面端</p>
         </div>
@@ -459,7 +480,7 @@
           <article class="bento__card bento__card--third">
             <span class="bento__label">凭据 / Local Vault</span>
             <h3 class="bento__title">令牌留在本机，不上传。</h3>
-            <p class="bento__text">GitHub / Gitee / WebDAV 凭据只保存在本地；桌面端用系统安全存储加密，日志不输出令牌。</p>
+            <p class="bento__text">GitHub / Gitee 令牌只保存在本地；桌面端用系统安全存储加密，日志不输出令牌。</p>
             <div class="bento__visual">
               <div class="vault" aria-label="本机凭据示意">
                 <div class="vault__top"><span>LOCAL CREDENTIAL</span><span class="chip-note">本机</span></div>
@@ -612,7 +633,7 @@
               支持哪些系统和设备？
               <span class="faq-item__icon"><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ic-tabler-plus-outline"></use></svg></span>
             </summary>
-            <p class="faq-item__body">正式分发 Windows 10/11 x64（NSIS 安装版、便携版、ZIP）与 Android 7.0+ APK；折叠屏与平板会获得双栏响应式布局。macOS / Linux 的 Tauri 构建目标可按需启用，但目前没有正式安装包。</p>
+            <p class="faq-item__body">正式分发 Windows 10/11 x64（NSIS 安装版、便携版、ZIP）与 Android 7.0+ APK；折叠屏与平板会获得双栏响应式布局。其他平台目前没有正式安装包。</p>
           </details>
 
           <details class="faq-item">
@@ -636,7 +657,7 @@
               怎么确认下载的文件没被篡改？
               <span class="faq-item__icon"><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ic-tabler-plus-outline"></use></svg></span>
             </summary>
-            <p class="faq-item__body">应用会在下载完成后用 SHA-256 校验：优先读取 Release digest，其次同版本 <code>.sha256</code> 文件。校验失败会标记并保留文件，方便复查；也可以在下载页用命令手动核对。</p>
+            <p class="faq-item__body">应用会在下载完成后用 SHA-256 校验：优先读取 Release digest，其次直连仓库读取同版本 <code>.sha256</code> 文件。普通下载校验失败会标记并保留文件，方便复查；应用更新包缺少 digest 不会安装，摘要不一致会删除并切换来源。也可以在下载页用命令手动核对。</p>
           </details>
         </div>
       </div>

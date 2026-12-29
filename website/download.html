@@ -20,12 +20,12 @@
   <meta name="twitter:image" content="https://wupeng-engineer.github.io/GH-Release-Downloader/assets/desktop-home.png">
   <link rel="apple-touch-icon" href="assets/app-icon.png">
   <link rel="manifest" href="site.webmanifest">
-  <script src="main.js" defer></script>
+  <script src="main.js?v=3.0.3" defer></script>
 
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="tokens.css">
-  <link rel="stylesheet" href="site.css">
-  <link rel="stylesheet" href="pages.css">
+  <link rel="stylesheet" href="tokens.css?v=3.0.3">
+  <link rel="stylesheet" href="site.css?v=3.0.3">
+  <link rel="stylesheet" href="pages.css?v=3.0.3">
 </head>
 <body data-page="download">
   <a class="skip" href="#main">跳到主要内容</a>
@@ -131,7 +131,7 @@
           <ul class="release-card__list">
             <li><span>01</span>搜索台：GitHub / Gitee Release 资产全选</li>
             <li><span>02</span>多线下载：断点续传与临时换源</li>
-            <li><span>03</span>校验：SHA-256 自动比对，失败时保留文件</li>
+            <li><span>03</span>校验：SHA-256 自动比对，普通下载失败时保留文件</li>
           </ul>
           <a class="text-link text-link--light" href="https://github.com/wupeng-engineer/GH-Release-Downloader/releases" target="_blank" rel="noopener noreferrer">
             在 GitHub 查看完整 Release
@@ -264,7 +264,7 @@
             <p class="download-card__facts">
               <span><b>系统</b>Android 7.0 及以上</span>
               <span><b>安装</b>允许「安装未知应用」后手动安装</span>
-              <span><b>签名</b>未配置发布密钥时回退 debug 签名</span>
+              <span><b>签名</b>release 签名（tag 发布强制要求）</span>
             </p>
 
             <div class="download-card__actions">
@@ -280,7 +280,7 @@
 
             <p class="download-card__note">
               <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ic-tabler-alert-triangle-outline"></use></svg>
-              <span>未配置发布密钥时，GitHub Actions 会回退到 debug 签名；正式分发前应配置自己的 keystore。</span>
+              <span>tag 发布缺少 release keystore 时会构建失败；仅本地或手动 workflow_dispatch 构建允许回退 debug 签名。</span>
             </p>
           </article>
         </div>
@@ -294,7 +294,7 @@
           <div class="verify-block__copy">
             <span class="eyebrow">Verify · 校验</span>
             <h2 class="h2" id="verify-title">下完先对哈希，<br>再打开。</h2>
-            <p>每个文件都能用发布页的 SHA-256 摘要核对。GHRD 在桌面端下载完成后也会自动做一次本地校验，失败时保留文件与任务，而不会悄悄删除。</p>
+            <p>每个文件都能用发布页的 SHA-256 摘要核对。GHRD 在桌面端下载完成后也会自动做一次本地校验；普通下载失败时保留文件与任务，而不会悄悄删除。</p>
             <ul class="check-list">
               <li>
                 <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ic-tabler-check-outline"></use></svg>
@@ -306,7 +306,11 @@
               </li>
               <li>
                 <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ic-tabler-check-outline"></use></svg>
-                <span>校验失败不会自动删除文件，只标记任务并保留供复核</span>
+                <span>普通下载校验失败不会自动删除文件，只标记任务并保留供复核</span>
+              </li>
+              <li>
+                <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ic-tabler-check-outline"></use></svg>
+                <span>应用更新包必须带 SHA-256 digest；摘要不一致会删除并切换下一个来源</span>
               </li>
             </ul>
           </div>
@@ -436,7 +440,7 @@ Get-FileHash $file -Algorithm SHA256 |
               Android 提示「无法安装未知应用」怎么办？
               <span class="faq-item__icon"><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ic-tabler-plus-outline"></use></svg></span>
             </summary>
-            <p class="faq-item__body">在系统设置里允许当前文件管理器或浏览器「安装未知应用」，再重新打开 APK。正式分发前应配置自己的发布密钥；未配置时构建会回退为 debug 签名。</p>
+            <p class="faq-item__body">在系统设置里允许当前文件管理器或浏览器「安装未知应用」，再重新打开 APK。正式分发使用 release keystore 签名；tag 发布缺少签名配置会构建失败，仅本地或手动 workflow_dispatch 构建才回退为 debug 签名。</p>
           </details>
 
           <details class="faq-item">
@@ -444,7 +448,7 @@ Get-FileHash $file -Algorithm SHA256 |
               macOS / Linux 有安装包吗？
               <span class="faq-item__icon"><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ic-tabler-plus-outline"></use></svg></span>
             </summary>
-            <p class="faq-item__body">macOS / Linux 的 Tauri 构建目标可按需启用，但目前没有正式安装包。源码和构建脚本都在 GitHub 仓库里，可以自行构建。</p>
+            <p class="faq-item__body">目前没有 macOS / Linux 正式安装包；可以从 GitHub 仓库获取源码和构建脚本自行构建。</p>
           </details>
         </div>
       </div>

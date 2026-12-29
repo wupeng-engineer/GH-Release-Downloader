@@ -59,3 +59,19 @@ if (checkOnly) {
 } else {
   console.log(`[website] 页面版本号已是最新: v${version}`);
 }
+
+if (!checkOnly && changed.length) {
+  const sitemapPath = path.join(websiteDir, 'sitemap.xml');
+  if (existsSync(sitemapPath)) {
+    const before = readFileSync(sitemapPath, 'utf8');
+    const today = new Date().toISOString().slice(0, 10);
+    const after = before.replace(
+      /<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>/g,
+      `<lastmod>${today}</lastmod>`,
+    );
+    if (after !== before) {
+      writeFileSync(sitemapPath, after, 'utf8');
+      console.log(`[website] 已更新 sitemap lastmod 为 ${today}`);
+    }
+  }
+}
