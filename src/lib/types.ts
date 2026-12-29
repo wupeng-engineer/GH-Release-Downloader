@@ -242,7 +242,6 @@ export interface Settings {
   defaultPlatform: AccountPlatform;
   includePrerelease: boolean;
   includeSource: boolean;
-  includeChecksum: boolean;
   concurrency: number;
   segments: number;
   onlyWifi: boolean;
@@ -251,7 +250,6 @@ export interface Settings {
   autoInstallApk: boolean;
   autoCheckUpdates: boolean;
   autoDownloadUpdates: boolean;
-  mirrorSourceUrl: string;
   fixedMirror: MirrorId | 'auto';
   mirrors: Mirror[];
   theme: 'system' | 'light' | 'dark';

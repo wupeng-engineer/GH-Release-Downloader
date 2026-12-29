@@ -9,6 +9,17 @@ use crate::fsutil;
 use crate::net;
 
 const MAX_BLOB_BYTES: usize = 200 * 1024 * 1024;
+const SAFE_BLOB_EXTENSIONS: [&str; 5] = ["txt", "log", "json", "md", "csv"];
+
+fn is_safe_blob_extension(path: &std::path::Path) -> bool {
+    path.extension()
+        .and_then(|extension| extension.to_str())
+        .map(|extension| {
+            let lower = extension.to_ascii_lowercase();
+            SAFE_BLOB_EXTENSIONS.contains(&lower.as_str())
+        })
+        .unwrap_or(false)
+}
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -106,6 +117,9 @@ pub async fn file_save_blob(
 ) -> Result<SaveBlobResult, String> {
     let base = fsutil::safe_base_directory(&app, &payload.directory)?;
     let target = fsutil::safe_target(&base, &payload.relative_path, &payload.file_name)?;
+    if !is_safe_blob_extension(&target) {
+        return Err("该命令仅支持保存文本、日志或 JSON 文件".into());
+    }
     if payload.data.len() > MAX_BLOB_BYTES / 3 * 4 + 1024 {
         return Err("非法的文件数据".into());
     }
@@ -119,6 +133,7 @@ pub async fn file_save_blob(
         tokio::fs::create_dir_all(parent)
             .await
             .map_err(|error| error.to_string())?;
+        fsutil::ensure_canonical_within(&base, parent)?;
     }
     tokio::fs::write(&target, data)
         .await

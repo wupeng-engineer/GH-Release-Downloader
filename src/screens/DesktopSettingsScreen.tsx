@@ -194,9 +194,8 @@ export default function DesktopSettingsScreen() {
                           <div className="dsk-checks">
                             <CheckPill on={settings.includePrerelease} label="含预发布" onChange={(v) => store.updateSettings({ includePrerelease: v })} />
                             <CheckPill on={settings.includeSource} label="源码包" onChange={(v) => store.updateSettings({ includeSource: v })} />
-                            <CheckPill on={settings.includeChecksum} label="校验文件" onChange={(v) => store.updateSettings({ includeChecksum: v })} />
                           </div>
-                          <p className="dsk-note-line">开启「含预发布」后，Release 列表会展示 pre-release 版本；若仓库只有预发布版本会自动显示。校验文件默认随主资产自动读取。</p>
+                          <p className="dsk-note-line">开启「含预发布」后，Release 列表会展示 pre-release 版本；若仓库只有预发布版本会自动显示。</p>
                         </div>
                         <div className="dsk-field">
                           <span className="dsk-field-label">下载目录</span>
@@ -335,17 +334,6 @@ export default function DesktopSettingsScreen() {
                           <span className="dsk-note-line">导出文件可直接编辑 name / prefix / note 后再导入；导入会替换当前代理线路并自动保留直连回退。</span>
                         </div>
                         <div className="dsk-row2">
-                          <div className="dsk-field">
-                            <label className="dsk-field-label" htmlFor="dsk-mirror-source">线路源地址（可选）</label>
-                            <input
-                              className="dsk-input mono"
-                              id="dsk-mirror-source"
-                              type="url"
-                              placeholder="https://gh-proxy.com/mirrors.json"
-                              value={settings.mirrorSourceUrl}
-                              onChange={(e) => store.updateSettings({ mirrorSourceUrl: e.target.value })}
-                            />
-                          </div>
                           <div className="dsk-field">
                             <span className="dsk-field-label">固定线路</span>
                             <Segment

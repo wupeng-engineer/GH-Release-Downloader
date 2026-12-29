@@ -26,7 +26,7 @@
 ### 下载能力
 - 资产多选、按平台筛选、下载队列与任务详情。
 - 断点续传、并发分段、暂停 / 继续 / 取消、失败重试、重新下载。
-- SHA-256 校验：优先读取 Release digest，其次同版本校验文件；校验失败会标记并保留文件。
+- SHA-256 校验：优先读取 Release digest；缺少 digest 时直连仓库获取同版本校验文件（不经过下载镜像）；校验失败会标记并保留文件。
 - 取消后的任务支持重新下载、换源、删除；已完成 / 失败任务的清理与定位。
 - 内置镜像池（GitHub 代理线路，部分来自 MirrorHub 巡检）并支持测速、自动选路、手动换源；移动端与桌面端均支持镜像源增删改查与恢复默认。
 - 下载完成通知、日志与诊断页（环形日志缓冲、按级别筛选、清空确认）。
@@ -44,7 +44,7 @@
 - 桌面端（Tauri）：下载完整安装包并启动安装程序（不再提供 NSIS 增量更新）。
 - Android：下载 APK 并通过系统安装器安装，缺少“安装未知应用”权限时自动引导授权。
 - Web 端：跳转到 GitHub Releases 页面手动下载。
-- 更新下载复用镜像线路池：Release 资产提供 SHA-256 digest 时，桌面端与 Android 按当前线路顺序尝试多个来源，安装前校验摘要，失败或摘要不一致自动切换下一来源；没有摘要时仅走 GitHub 直连。
+- 更新下载复用镜像线路池：桌面端与 Android 更新包必须提供 SHA-256 digest；按当前线路顺序尝试多个来源，校验通过后才允许安装，摘要缺失或校验不一致不会安装。
 - 更新弹窗展示版本信息、安装包大小、更新日志（Markdown）、下载进度与错误重试。
 
 ## 支持平台
@@ -253,11 +253,11 @@ keyPassword=******
 
 ## 安全说明
 
-- Tauri 2 使用系统 WebView（Windows 为 WebView2）加载前端，前端不暴露 Node.js 能力；Rust 后端通过白名单 IPC 命令提供下载、文件、更新等能力，生产包内置 CSP 内容安全策略；导航与外部链接仅允许 `https` / `http`。
-- 应用更新走镜像源时仅接受包裹原始 GitHub 资产地址的 HTTPS 地址，并要求 GitHub Release 提供 SHA-256 digest；下载完成后校验摘要，不一致会删除文件并尝试下一来源，未提供摘要时只允许直连 GitHub。
-- GitHub / Gitee / WebDAV 令牌在桌面端通过系统凭据库（`keyring`：Windows Credential Manager / macOS Keychain / Linux Secret Service）加密保存，Web 端保存在浏览器本地存储。
-- 下载与本地文件操作限制在已授权目录内；Gitee 令牌通过请求头发送，日志与错误信息不输出令牌内容。
-- GitHub Actions 使用固定提交 SHA 的官方 Action，发布作业仅授予 `contents: write`，Android 发布构建支持 keystore 签名。
+- Tauri 2 使用系统 WebView（Windows 为 WebView2）加载前端，前端不暴露 Node.js 能力；Rust 后端通过白名单 IPC 命令提供下载、文件、更新等能力，生产包内置 CSP 内容安全策略；应用只允许导航到自身页面（`tauri://localhost` / `tauri.localhost`），外部链接交给系统浏览器。
+- 应用更新固定为 `wupeng-engineer/GH-Release-Downloader` 仓库的资产，并要求提供 SHA-256 digest；镜像地址必须包裹原始 GitHub 资产地址，校验通过后才进入可安装状态，缺少摘要或校验失败不会提供安装。
+- GitHub / Gitee / WebDAV 令牌在桌面端通过系统凭据库（`keyring`：Windows Credential Manager / macOS Keychain / Linux Secret Service）加密保存，Web 端保存在浏览器本地存储；桌面启动脚本不再内嵌令牌，首屏后通过 IPC 按需读取。
+- 下载与本地文件操作限制在应用默认下载目录或用户授权的目录内；桌面 IPC 文件写入仅允许文本 / 日志 / JSON 导出，打开本地文件前会解析并校验最终真实路径；Gitee 令牌通过请求头发送，日志与错误信息不输出令牌内容。
+- GitHub Actions 使用固定提交 SHA 的官方 Action，发布作业仅授予 `contents: write`；tag 发布要求 Android keystore 签名配置完整，缺少密钥时构建失败，CI 也会编译 Android 构建。
 - OAuth 设备码默认申请 `public_repo` 权限；需要访问私有仓库时请在个人令牌创建页自行添加 `repo` 权限。
 
 ## 许可

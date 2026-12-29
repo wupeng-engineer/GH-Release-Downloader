@@ -88,7 +88,10 @@ fn sanitize_update_file_name(raw: &str, url: &str) -> Result<String, String> {
     let mut name = raw.trim().to_string();
     if name.is_empty() {
         if let Ok(parsed) = url::Url::parse(url) {
-            if let Some(segment) = parsed.path_segments().and_then(|segments| segments.last()) {
+            if let Some(segment) = parsed
+                .path_segments()
+                .and_then(|mut segments| segments.next_back())
+            {
                 name = segment.to_string();
             }
         }
@@ -117,6 +120,22 @@ fn sanitize_update_file_name(raw: &str, url: &str) -> Result<String, String> {
     Ok(base)
 }
 
+fn is_allowed_app_update_url(raw: &str) -> bool {
+    if !net::is_allowed_update_asset_url(raw) {
+        return false;
+    }
+    match url::Url::parse(raw) {
+        Ok(url) => {
+            url.host_str() == Some("github.com")
+                && url
+                    .path()
+                    .to_ascii_lowercase()
+                    .starts_with("/wupeng-engineer/gh-release-downloader/releases/download/")
+        }
+        Err(_) => false,
+    }
+}
+
 fn normalize_update_digest(raw: Option<&str>) -> Result<Option<String>, String> {
     let Some(value) = raw.map(str::trim).filter(|value| !value.is_empty()) else {
         return Ok(None);
@@ -137,7 +156,7 @@ fn update_download_candidates(
     urls: &[String],
     expected_digest: &Option<String>,
 ) -> Result<Vec<String>, String> {
-    if !net::is_allowed_update_asset_url(url) {
+    if !is_allowed_app_update_url(url) {
         return Err("不支持的更新下载地址".into());
     }
     let mut candidates: Vec<String> = Vec::new();
@@ -179,11 +198,12 @@ pub async fn update_download(
         return Err("当前桌面版本不支持增量更新，请使用完整安装包".into());
     }
     let url = options.url.trim().to_string();
-    let expected_digest = normalize_update_digest(options.expected_digest.as_deref())?;
-    let candidates = update_download_candidates(&url, &options.urls, &expected_digest)?;
+    let expected_digest = normalize_update_digest(options.expected_digest.as_deref())?
+        .ok_or_else(|| "更新包缺少 SHA-256 摘要，无法校验".to_string())?;
+    let candidates =
+        update_download_candidates(&url, &options.urls, &Some(expected_digest.clone()))?;
     let file_name = sanitize_update_file_name(&options.file_name, &url)?;
-    let target = fsutil::app_data_dir(&app)?.join("updates").join(&file_name);
-    state.set_pending(Some(target));
+    state.set_pending(None);
     let client = http.0.clone();
     let app_handle = app.clone();
     tauri::async_runtime::spawn(async move {
@@ -194,7 +214,7 @@ pub async fn update_download(
                 &client,
                 candidate,
                 &file_name,
-                expected_digest.as_deref(),
+                Some(expected_digest.as_str()),
             )
             .await
             {
@@ -316,6 +336,7 @@ async fn download_full_update(
             }
         }
     }
+    app.state::<UpdateState>().set_pending(Some(target.clone()));
     emit(
         app,
         UpdateEvent {
@@ -354,7 +375,10 @@ pub async fn update_install(app: AppHandle, state: State<'_, UpdateState>) -> Re
 
 #[cfg(test)]
 mod tests {
-    use super::{normalize_update_digest, sanitize_update_file_name, update_download_candidates};
+    use super::{
+        is_allowed_app_update_url, normalize_update_digest, sanitize_update_file_name,
+        update_download_candidates,
+    };
 
     #[test]
     fn update_file_name_requires_ghrd_prefix_and_installer_extension() {
@@ -399,10 +423,14 @@ mod tests {
 
     #[test]
     fn update_candidates_allow_mirrors_only_with_digest() {
-        let url = "https://github.com/owner/repo/releases/download/v3.0.0/GHRD-3.0.0-windows-x64-setup.exe";
+        let url = "https://github.com/wupeng-engineer/GH-Release-Downloader/releases/download/v3.0.0/GHRD-3.0.0-windows-x64-setup.exe";
         let mirror = format!("https://gh-proxy.org/{url}");
         let digest = Some("a".repeat(64));
         let list = vec![mirror.clone(), url.to_string()];
+        assert!(is_allowed_app_update_url(url));
+        assert!(!is_allowed_app_update_url(
+            "https://github.com/owner/repo/releases/download/v3.0.0/GHRD-3.0.0-windows-x64-setup.exe"
+        ));
         assert_eq!(
             update_download_candidates(url, &list, &digest).unwrap(),
             vec![mirror.clone(), url.to_string()]

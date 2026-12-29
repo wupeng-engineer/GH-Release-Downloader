@@ -14,7 +14,7 @@ impl HttpClient {
             .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(Duration::from_secs(30))
             .build()
-            .unwrap_or_default();
+            .expect("failed to build HTTP client");
         Self(client)
     }
 }
@@ -127,6 +127,55 @@ pub fn is_allowed_update_asset_url(raw: &str) -> bool {
     }
 }
 
+fn is_private_ip(ip: std::net::IpAddr) -> bool {
+    match ip {
+        std::net::IpAddr::V4(ip) => is_private_ipv4(ip),
+        std::net::IpAddr::V6(ip) => {
+            if ip.is_unspecified() || ip.is_loopback() {
+                return true;
+            }
+            if let Some(v4) = ip.to_ipv4_mapped() {
+                return is_private_ipv4(v4);
+            }
+            let segments = ip.segments();
+            (segments[0] & 0xfe00) == 0xfc00
+                || (segments[0] & 0xffc0) == 0xfe80
+                || (segments[0] & 0xff00) == 0xff00
+        }
+    }
+}
+
+async fn ensure_public_host(url: &Url) -> Result<(), FetchError> {
+    let host = url
+        .host_str()
+        .ok_or_else(|| FetchError::new("下载地址缺少主机名"))?
+        .trim_matches(|c| c == '[' || c == ']');
+    if let Ok(ip) = host.parse::<std::net::IpAddr>() {
+        return if is_private_ip(ip) {
+            Err(FetchError::new("下载地址指向本机或内网"))
+        } else {
+            Ok(())
+        };
+    }
+    if is_private_hostname(host) {
+        return Err(FetchError::new("下载地址指向本机或内网"));
+    }
+    let port = url.port_or_known_default().unwrap_or(443);
+    let lookup = tokio::time::timeout(
+        Duration::from_secs(10),
+        tokio::net::lookup_host((host, port)),
+    )
+    .await
+    .map_err(|_| FetchError::new("下载地址解析超时"))?
+    .map_err(|error| FetchError::new(format!("下载地址解析失败：{error}")))?;
+    for address in lookup {
+        if is_private_ip(address.ip()) {
+            return Err(FetchError::new("下载地址解析到内网地址"));
+        }
+    }
+    Ok(())
+}
+
 /// Fetch a URL while validating every redirect hop against the download URL policy.
 pub async fn fetch_with_validated_redirects(
     client: &reqwest::Client,
@@ -135,6 +184,8 @@ pub async fn fetch_with_validated_redirects(
 ) -> Result<reqwest::Response, FetchError> {
     let mut current = url.to_string();
     for _ in 0..8 {
+        let parsed = Url::parse(&current).map_err(|_| FetchError::new("下载地址无效"))?;
+        ensure_public_host(&parsed).await?;
         let response = client
             .get(&current)
             .headers(headers.clone())

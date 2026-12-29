@@ -46,7 +46,7 @@ hash 路由集中在 `src/state/store.ts` 的 `parseLocation()`：
 
 - `store.ts` 为单例 store，通过 `useSyncExternalStore` 驱动 React 更新；状态更新使用浅拷贝 `mutate()` 保证快照变化。
 - 设置、收藏、订阅、最近查询、下载历史与日志通过 `src/lib/storage.ts` 保存在本地（`localStorage`）；设置页分为多个分组，变更即时保存。
-- Tauri 启动时由 Rust 通过初始化脚本注入 `window.__GHRD_BOOT__`（版本号、更新模式、密钥快照）；首屏渲染前 `store.hydrateDesktopCredentials()` 再异步调用 `secrets_get` 刷新最新令牌。`writeSecrets` 在 Tauri 下是异步的，本地副本会在写入成功后移除，失败时保留作为回退。
+- Tauri 启动时由 Rust 通过初始化脚本注入 `window.__GHRD_BOOT__`（仅版本号、更新模式、运行平台，不含密钥）；首屏渲染前 `store.hydrateDesktopCredentials()` 通过 `secrets_get` 从系统凭据库按需读取令牌。`writeSecrets` 在 Tauri 下是异步的，本地副本会在写入成功后移除，失败时保留作为回退。
 - 下载任务在内存中维护，任务状态通过引擎事件回调写入 store；取消的任务保留记录，可重新下载 / 换源 / 删除。
 - 仓库代码浏览状态位于 `detail`：`tree`、`treeLoading`、`treeError`、`codePath`、`codeFile`、`codeLoading`、`codeError`，通过 `store.loadTree()` 与 `store.openFile()` 按需加载。
 - Release 读取由 `src/lib/releases.ts` 的 `resolveVisibleReleases` 统一过滤草稿与预发布：仓库没有正式版时回退展示预发布版本并标记 `prereleaseFallback`；GitHub / Gitee 的 Release 接口均按页读取，后续页失败时保留已加载结果。
@@ -75,14 +75,14 @@ hash 路由集中在 `src/state/store.ts` 的 `parseLocation()`：
 - `pnpm build`：类型检查 + Vite 生产构建，产物位于 `dist/`
 - `pnpm desktop:check`：`cargo check --locked`（需先 `pnpm build` 生成 `dist/`）
 - `cargo test --manifest-path src-tauri/Cargo.toml --lib`：Rust 单元测试（URL 白名单、路径安全、更新文件名等）
-- GitHub Actions：`ci.yml` 在 push/PR 上运行类型检查、测试、构建，Linux 上的 Rust `cargo check` / 单元测试，以及 Windows 上的 Rust `cargo check`；`release.yml` 在标签 `v*` 或手动触发时构建 Windows 桌面端与 Android APK，并上传/发布产物。
+- GitHub Actions：`ci.yml` 在 push/PR 上运行类型检查、测试、构建、网站版本检查，Linux 上的 Rust `cargo check` / 单元测试、Android APK 构建，以及 Windows 上的 Rust `cargo check`；`release.yml` 在标签 `v*` 或手动触发时构建 Windows 桌面端与 Android APK，并上传/发布产物。
 
 ## 发布流水线
 
 发布标签 `v*` 时：
 
 1. `windows` job：安装 Rust stable 与依赖缓存 → `pnpm install --frozen-lockfile` → `pnpm test` → `pnpm desktop:build` → `pnpm desktop:package`，产物 `release/desktop/GHRD-*-windows-x64-setup.exe`、`-portable.exe`、`.zip`。
-2. `android` job：安装 JDK 21 与 Android SDK 35 → `pnpm install --frozen-lockfile` → `pnpm android:build`，产物 `release/android/GHRD-*-android-release.apk`；配置了 Android release keystore secrets 时使用正式签名，未配置时告警并回退 debug 签名。
+2. `android` job：安装 JDK 21 与 Android SDK 35 → `pnpm install --frozen-lockfile` → `pnpm android:build`，产物 `release/android/GHRD-*-android-release.apk`；tag 发布要求 Android release keystore secrets 完整，缺失时构建失败。
 3. `publish` job：下载两个 artifact，更新 / 创建对应 GitHub Release。
 
-Android 优先使用 `android/keystore.properties` 或环境变量/CI secrets 中的 release keystore 签名，未配置时回退 debug 签名并输出告警。Desktop 当前未签名。Tauri 构建需要 Rust stable（Windows 目标使用 MSVC 工具链），NSIS 安装包由 Tauri bundler 生成，便携版与 ZIP 使用同一 Tauri 可执行文件。
+Android 优先使用 `android/keystore.properties` 或环境变量/CI secrets 中的 release keystore 签名；本地非 tag 构建未配置时仍会回退 debug 签名并输出告警，tag 发布则强制要求正式签名。Desktop 当前未签名。Tauri 构建需要 Rust stable（Windows 目标使用 MSVC 工具链），NSIS 安装包由 Tauri bundler 生成，便携版与 ZIP 使用同一 Tauri 可执行文件。

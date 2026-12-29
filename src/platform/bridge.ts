@@ -57,7 +57,6 @@ interface TauriBootData {
   version: string;
   updateMode: UpdateMode;
   platform: RuntimePlatform;
-  secrets: StoredCredentials & { available?: boolean };
 }
 
 interface NativeAppUpdaterPlugin {
@@ -69,7 +68,7 @@ interface NativeAppUpdaterPlugin {
     expectedDigest?: string;
   }): Promise<{ path: string }>;
   install(options: { path: string }): Promise<{ needsPermission?: boolean }>;
-  addListener(eventName: 'progress' | 'downloaded' | 'error', listener: (data: AndroidUpdateEvent) => void): Promise<{ remove: () => Promise<void> }>;
+  addListener(eventName: 'progress', listener: (data: AndroidUpdateEvent) => void): Promise<{ remove: () => Promise<void> }>;
 }
 
 interface NativeFileSaverPlugin {
@@ -92,8 +91,8 @@ export interface GhdrBridge {
   openExternal(url: string): Promise<void>;
   pickDirectory(current: string): Promise<string | null>;
   downloadStart?(options: NativeDownloadOptions): Promise<void>;
-  downloadPause?(taskId: string): Promise<void>;
-  downloadCancel?(taskId: string): Promise<void>;
+  downloadPause?(taskId: string): Promise<boolean | void>;
+  downloadCancel?(taskId: string): Promise<boolean | void>;
   onDownloadEvent?(cb: (event: NativeDownloadEvent) => void): () => void;
   /** 由主进程代发 GitHub OAuth 请求，避免渲染进程受 CORS 限制。 */
   oauthGithubDeviceCode?(clientId: string, scope: string): Promise<Record<string, unknown>>;
@@ -196,8 +195,8 @@ function createTauriBridge(boot: TauriBootData): GhdrBridge {
       return tauriInvoke<string | null>('dialog_pick_directory', { current });
     },
     downloadStart: (options) => tauriInvoke<void>('download_start', { options }),
-    downloadPause: (taskId) => tauriInvoke<void>('download_pause', { taskId }),
-    downloadCancel: (taskId) => tauriInvoke<void>('download_cancel', { taskId }),
+    downloadPause: (taskId) => tauriInvoke<boolean>('download_pause', { taskId }),
+    downloadCancel: (taskId) => tauriInvoke<boolean>('download_cancel', { taskId }),
     onDownloadEvent: (cb) => subscribe<NativeDownloadEvent>('download:event', cb),
     oauthGithubDeviceCode: (clientId, scope) =>
       tauriInvoke<Record<string, unknown>>('oauth_github_device_code', { clientId, scope }),
@@ -215,7 +214,6 @@ function createTauriBridge(boot: TauriBootData): GhdrBridge {
     clearNativeLogs: () => tauriInvoke<void>('log_clear'),
     openFile: (target) => tauriInvoke<void>('shell_open_file', { target }),
     showItemInFolder: (target) => tauriInvoke<void>('shell_show_in_folder', { target }),
-    readSecrets: () => boot.secrets,
     readSecretsAsync: () => tauriInvoke('secrets_get'),
     writeSecrets: (credentials) => tauriInvoke<boolean>('secrets_set', { credentials }),
     getVersion: () => boot.version,
@@ -297,6 +295,18 @@ async function capacitorSaveBlob(fileName: string, relativePath: string, blob: B
 
 const NATIVE_STREAM_CHUNK = 512 * 1024;
 
+async function ensureAndroidStoragePermission(): Promise<void> {
+  try {
+    const filesystem = await import('@capacitor/filesystem');
+    const status = await filesystem.Filesystem.checkPermissions();
+    if (status.publicStorage !== 'granted') {
+      await filesystem.Filesystem.requestPermissions();
+    }
+  } catch {
+    // Not supported on every Android version; the native layer reports real failures.
+  }
+}
+
 function guessMimeType(fileName: string): string {
   const lower = fileName.toLowerCase();
   if (lower.endsWith('.apk')) return 'application/vnd.android.package-archive';
@@ -315,6 +325,7 @@ async function capacitorStreamSaveBlob(options: {
   chunks: Blob[];
   onProgress?: (written: number) => void;
 }): Promise<{ path?: string; uri?: string; digest?: string; saved: boolean }> {
+  await ensureAndroidStoragePermission();
   const plugin = registerPlugin<NativeFileSaverPlugin>('FileSaver');
   const { sessionId } = await plugin.beginWrite({
     fileName: options.fileName,
@@ -389,6 +400,7 @@ export function getBridge(): GhdrBridge {
     },
     async saveLog(text: string, fileName: string) {
       if (isCapacitor && platform === 'android') {
+        await ensureAndroidStoragePermission();
         const res = await registerPlugin<NativeFileSaverPlugin>('FileSaver').saveText({
           fileName,
           content: text,

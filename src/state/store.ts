@@ -20,7 +20,7 @@ import {
 import { parseRepoInput, planSearch, repoKey } from '../lib/parse';
 import { backupFileName, exportBackupJson } from '../lib/backup';
 import { resolveVisibleReleases } from '../lib/releases';
-import { loadStored, saveStored } from '../lib/storage';
+import { loadStored, removeStored, saveStored } from '../lib/storage';
 import type {
   AccountPlatform,
   AppUpdateAsset,
@@ -496,6 +496,7 @@ export class Store {
   private updateEventsBound = false;
   private updateBridge: GhdrBridge | null = null;
   private updatePlatform: UpdatePlatform = 'web';
+  private initialBoot: () => void = () => undefined;
 
   constructor() {
     const settings = loadSettings();
@@ -574,10 +575,8 @@ export class Store {
       (id) => this.state.tasks.find((t) => t.id === id),
     );
 
-    this.restoreUnfinished();
     this.applyHtmlState();
     void this.hydrateLogs();
-    void this.bootstrapUpdate();
 
     if (typeof window !== 'undefined') {
       window.addEventListener('hashchange', () => this.applyRouteFromHash());
@@ -590,7 +589,9 @@ export class Store {
       });
     }
 
-    queues: {
+    this.initialBoot = () => {
+      this.restoreUnfinished();
+      void this.bootstrapUpdate();
       if (route === 'detail' || route === 'desktop-code') {
         const tab: DetailTab = route === 'desktop-code' ? 'code' : loc.params.tab;
         this.detailKey = '';
@@ -608,7 +609,14 @@ export class Store {
           }
         }
       }
-    }
+    };
+  }
+
+  /** Run initial route/data bootstrapping after async credentials are hydrated. */
+  start(): void {
+    const boot = this.initialBoot;
+    this.initialBoot = () => undefined;
+    boot();
   }
 
   private loadList<T>(key: string, fallback: T[]): T[] {
@@ -792,9 +800,13 @@ export class Store {
         this.state.settings.includePrerelease,
       );
       const selected = filtered[0] ?? null;
+      const repoWithLatest: Repo = {
+        ...repo,
+        latestVersion: selected?.tag ?? repo.latestVersion,
+      };
       const detail: DetailState = {
         ...emptyDetail(tab),
-        repo,
+        repo: repoWithLatest,
         releases: filtered,
         prereleaseFallback,
         selectedTag: selected?.tag ?? null,
@@ -806,6 +818,16 @@ export class Store {
       this.setState({ detail, detailDemo: false });
       this.applyHtmlState();
       if (selected) {
+        const favorite = this.state.favorites.find(
+          (item) => item.host === repo.host && item.owner === repo.owner && item.name === repo.name,
+        );
+        if (favorite && favorite.version !== selected.tag) {
+          const favorites = this.state.favorites.map((item) =>
+            item.id === favorite.id ? { ...item, version: selected.tag } : item,
+          );
+          saveStored(APP_KEY.favorites, favorites);
+          this.setState({ favorites });
+        }
         const asset =
           selected.assets.find((a) => a.kind === 'main' && a.platform === this.state.settings.defaultPlatform)
           ?? selected.assets.find((a) => a.kind === 'main')
@@ -1895,7 +1917,7 @@ export class Store {
     }
   }
 
-  /** Tauri 的原生密钥存储是异步的：首屏渲染前用最新值覆盖启动快照里的旧令牌。 */
+  /** Tauri 的原生密钥存储是异步的：首屏渲染前从系统凭据库载入令牌。 */
   async hydrateDesktopCredentials(): Promise<void> {
     const bridge = getBridge();
     if (!bridge.isDesktop || !bridge.readSecretsAsync) return;
@@ -1909,13 +1931,31 @@ export class Store {
         webdavPassword: secure.webdavPassword || current.webdavPassword,
       };
       if (
-        merged.githubToken === current.githubToken
-        && merged.giteeToken === current.giteeToken
-        && merged.webdavPassword === current.webdavPassword
+        merged.githubToken !== current.githubToken
+        || merged.giteeToken !== current.giteeToken
+        || merged.webdavPassword !== current.webdavPassword
       ) {
-        return;
+        // Keep hydrated credentials in memory; they already live in the keyring.
+        // Writing settings here would unnecessarily persist plaintext fallback copies.
+        this.setState({ settings: { ...current, ...merged } });
       }
-      this.updateSettings(merged);
+      const covered = (value: string, secureValue: string | undefined) =>
+        !value || Boolean(secureValue);
+      const secureCoversCurrent =
+        covered(merged.githubToken, secure.githubToken)
+        && covered(merged.giteeToken, secure.giteeToken)
+        && covered(merged.webdavPassword, secure.webdavPassword);
+      if (secureCoversCurrent) {
+        removeStored('ghrd.credentials');
+      } else if (bridge.writeSecrets) {
+        // The keyring is available but lacks some legacy values; migrate them
+        // directly and remove the plaintext copy only after a successful write.
+        void Promise.resolve(bridge.writeSecrets(merged))
+          .then((ok) => {
+            if (ok) removeStored('ghrd.credentials');
+          })
+          .catch(() => undefined);
+      }
     } catch {
       // 原生密钥不可用时继续使用本地存储的令牌
     }
@@ -1986,14 +2026,12 @@ export class Store {
       defaultPlatform: defaults.defaultPlatform,
       includePrerelease: defaults.includePrerelease,
       includeSource: defaults.includeSource,
-      includeChecksum: defaults.includeChecksum,
       concurrency: defaults.concurrency,
       segments: defaults.segments,
       onlyWifi: defaults.onlyWifi,
       downloadNotifications: defaults.downloadNotifications,
       autoVerify: defaults.autoVerify,
       autoInstallApk: defaults.autoInstallApk,
-      mirrorSourceUrl: defaults.mirrorSourceUrl,
       fixedMirror: defaults.fixedMirror,
       mirrors: cloneMirrors(DEFAULT_MIRRORS),
       theme: defaults.theme,
@@ -2591,6 +2629,9 @@ export class Store {
           : '正在下载完整安装包…',
     });
     try {
+      if ((mode === 'android' || mode === 'full') && !asset.digest) {
+        throw new Error('更新包缺少 SHA-256 摘要，无法校验');
+      }
       if (mode === 'incremental') {
         if (!bridge.desktopUpdateDownload) throw new Error('当前平台不支持增量更新');
         await bridge.desktopUpdateDownload({ mode: 'incremental' });

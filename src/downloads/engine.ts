@@ -70,6 +70,7 @@ export class DownloadEngine {
   private getTask: (id: string) => DownloadTask | undefined;
   private unsubNative: (() => void) | null = null;
   private nativeWaiters = new Map<string, (ev: NativeDownloadEvent) => void>();
+  private nativeCancelling = new Set<string>();
   private wifiListenerBound = false;
   private pendingVerifies = new Set<string>();
 
@@ -97,6 +98,7 @@ export class DownloadEngine {
       for (const s of run.segments) s.controller?.abort();
     }
     this.runs.clear();
+    this.nativeCancelling.clear();
   }
 
   setSettings(settings: Settings): void {
@@ -110,12 +112,12 @@ export class DownloadEngine {
   }
 
   isRunning(taskId: string): boolean {
-    return this.runs.has(taskId);
+    return this.runs.has(taskId) || this.nativeWaiters.has(taskId);
   }
 
   /** Register an already-created task (persisted or newly created) for starting. */
   startQueued(taskId: string): void {
-    if (!this.queue.includes(taskId) && !this.runs.has(taskId)) {
+    if (!this.queue.includes(taskId) && !this.runs.has(taskId) && !this.nativeWaiters.has(taskId)) {
       this.queue.push(taskId);
       this.scheduleQueue();
     }
@@ -132,10 +134,30 @@ export class DownloadEngine {
     }
     const bridge = getBridge();
     if (bridge.isDesktop && bridge.downloadPause) {
-      void bridge.downloadPause(taskId);
-      const waiter = this.nativeWaiters.get(taskId);
-      waiter?.({ taskId, type: 'paused' });
-      this.events.update(taskId, { status: 'paused', speedBps: 0 });
+      if (this.nativeCancelling.has(taskId)) return;
+      if (!this.nativeWaiters.has(taskId)) {
+        const current = this.getTask(taskId);
+        if (current && !['paused', 'cancelled', 'completed', 'failed'].includes(current.status)) {
+          this.events.update(taskId, { status: 'paused', speedBps: 0 });
+          this.events.log('i', 'DownloadManager', '任务已暂停', `任务 ${taskId}`);
+        }
+        void bridge.downloadPause(taskId);
+        return;
+      }
+      // Wait for the native `paused` event before allowing resume, so the old
+      // native task has fully finished and removed its registry entry.
+      void bridge.downloadPause(taskId).then((signaled) => {
+        if (signaled === false) {
+          // The task may be between registry removal and its terminal event.
+          // Give that event time to arrive before forcing a paused state.
+          setTimeout(() => {
+            const pending = this.nativeWaiters.get(taskId);
+            pending?.({ taskId, type: 'paused' });
+          }, 1500);
+        }
+      }).catch(() => {
+        this.events.log('w', 'DownloadManager', '暂停请求失败', `任务 ${taskId}`);
+      });
       return;
     }
     if (!run) return;
@@ -151,7 +173,7 @@ export class DownloadEngine {
   resume(taskId: string): void {
     const task = this.getTask(taskId);
     if (!task || task.demo) return;
-    if (this.runs.has(taskId) || this.queue.includes(taskId)) return;
+    if (this.runs.has(taskId) || this.queue.includes(taskId) || this.nativeWaiters.has(taskId)) return;
     const bridge = getBridge();
     if (bridge.isDesktop && bridge.downloadStart) {
       this.events.update(taskId, { status: 'queued' as TaskStatus });
@@ -177,10 +199,37 @@ export class DownloadEngine {
     }
     const bridge = getBridge();
     if (bridge.isDesktop && bridge.downloadCancel) {
-      void bridge.downloadCancel(taskId);
       const waiter = this.nativeWaiters.get(taskId);
-      waiter?.({ taskId, type: 'cancelled' });
+      if (!waiter) {
+        void bridge.downloadCancel(taskId);
+        this.finishNativeCancel(taskId);
+        return;
+      }
+      this.nativeCancelling.add(taskId);
+      // Wait for the native terminal event so a new run with the same task id
+      // cannot race with the cancelled one.
+      void bridge.downloadCancel(taskId).then((signaled) => {
+        if (signaled !== false) return;
+        // A false result means the native task already left its registry; its
+        // terminal event should arrive immediately. Fall back only if it does not.
+        setTimeout(() => {
+          const pending = this.nativeWaiters.get(taskId);
+          pending?.({ taskId, type: 'cancelled' });
+        }, 1500);
+      }).catch(() => {
+        const pending = this.nativeWaiters.get(taskId);
+        pending?.({ taskId, type: 'cancelled' });
+      });
+      void deletePartial(taskId);
+      this.events.log('w', 'DownloadManager', '正在取消任务', `任务 ${taskId} · 等待原生任务结束`);
+      return;
     }
+    void deletePartial(taskId);
+    this.events.update(taskId, { status: 'cancelled', speedBps: 0, receivedBytes: 0, percent: 0 });
+    this.events.log('w', 'DownloadManager', '任务已取消', `任务 ${taskId} · 清理未完成文件`);
+  }
+
+  private finishNativeCancel(taskId: string): void {
     void deletePartial(taskId);
     this.events.update(taskId, { status: 'cancelled', speedBps: 0, receivedBytes: 0, percent: 0 });
     this.events.log('w', 'DownloadManager', '任务已取消', `任务 ${taskId} · 清理未完成文件`);
@@ -193,6 +242,7 @@ export class DownloadEngine {
   retry(taskId: string, mirrorId?: string): void {
     const task = this.getTask(taskId);
     if (!task || task.demo) return;
+    if (this.nativeWaiters.has(taskId) || this.nativeCancelling.has(taskId)) return;
     const patch: Partial<DownloadTask> = {
       status: 'queued',
       receivedBytes: 0,
@@ -285,12 +335,9 @@ export class DownloadEngine {
     if (task.expectedDigest) return { digest: task.expectedDigest, source: task.digestSource || 'digest' };
     if (task.checksumUrl) {
       try {
-        const mirrors = this.activeMirrors();
-        const mirrorId = mirrors.some((m) => m.id === task.mirrorId)
-          ? task.mirrorId!
-          : mirrorById(task.requestedMirror, mirrors).id;
-        const url = rewriteUrl(task.checksumUrl, mirrorId, mirrors);
-        const res = await fetch(url);
+        // Never fetch verification metadata through a download mirror:
+        // a malicious mirror could serve a tampered file plus a matching checksum.
+        const res = await fetch(task.checksumUrl);
         if (res.ok) {
           const text = await res.text();
           const digest = parseChecksumFile(text, task.assetName);
@@ -478,36 +525,22 @@ export class DownloadEngine {
         if (res.status === 404) throw new Error('资产不存在或版本已删除（404）');
         throw new Error(`HTTP ${res.status}`);
       }
-      let readerTarget = seg;
-      let remainingToSkip = 0;
       if (res.status === 200 && rangeSupported && from > 0) {
-        // Server ignored Range: restart this segment from byte 0.
-        seg.received = 0;
-        seg.chunks = [];
-        remainingToSkip = 0;
-        recalcReceived(run);
-      } else if (res.status === 200 && rangeSupported && seg.start === 0 && from === 0) {
-        // First segment of a multi-range plan got the whole body: keep only its byte window from stream.
-        readerTarget = seg;
+        // Probe reported Range support but this segment got the full body.
+        // Abort the multi-segment attempt and retry this mirror as one stream.
+        try { await res.body?.cancel(); } catch { /* ignore */ }
+        throw new RangeUnsupportedError();
       }
+      const readerTarget = seg;
       const reader = res.body?.getReader();
       if (!reader) throw new Error('响应不包含可读取的数据流');
       const windowEnd = rangeSupported ? seg.end : Number.POSITIVE_INFINITY;
       let absolute = seg.start + seg.received;
-      let skipped = remainingToSkip;
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
         if (!value || value.length === 0) continue;
-        let chunk: Uint8Array = value;
-        if (skipped > 0) {
-          if (chunk.length <= skipped) {
-            skipped -= chunk.length;
-            continue;
-          }
-          chunk = chunk.slice(skipped);
-          skipped = 0;
-        }
+        const chunk: Uint8Array = value;
         const take = Math.min(chunk.length, Math.max(0, windowEnd - absolute + 1));
         if (take <= 0) break;
         const part = take === chunk.length ? chunk : chunk.slice(0, take);
@@ -830,6 +863,12 @@ export class DownloadEngine {
     let lastError = '所有线路均失败';
     let attempts = 0;
     for (const mirror of route) {
+      const currentTask = this.getTask(task.id);
+      if (
+        currentTask?.status === 'paused'
+        || currentTask?.status === 'cancelled'
+        || this.nativeCancelling.has(task.id)
+      ) return;
       attempts += 1;
       this.events.update(task.id, {
         status: 'running',
@@ -853,6 +892,7 @@ export class DownloadEngine {
           fileName,
           directory: this.settings.downloadDir,
           relativePath,
+          resume: (current?.receivedBytes ?? 0) > 0,
         });
         const received = event.received ?? event.total ?? task.totalBytes;
         const total = event.total ?? task.totalBytes;
@@ -870,10 +910,9 @@ export class DownloadEngine {
             errorDetail = 'SHA-256 校验失败，文件已保留，可重新下载或忽略校验。';
           }
         } else if (task.checksumUrl) {
-          // Renderer couldn't pre-resolve; try checksum fetch now
+          // Renderer couldn't pre-resolve; fetch the checksum directly (never via a mirror).
           try {
-            const checksumUrl = rewriteUrl(task.checksumUrl, mirror.id, mirrors);
-            const res = await fetch(checksumUrl);
+            const res = await fetch(task.checksumUrl);
             if (res.ok) {
               const digest = parseChecksumFile(await res.text(), task.assetName);
               if (digest) {
@@ -944,28 +983,61 @@ export class DownloadEngine {
           return;
         }
         if (ev.type === 'paused') {
+          if (this.nativeCancelling.has(options.taskId)) {
+            this.events.update(options.taskId, { status: 'cancelled', speedBps: 0, receivedBytes: 0, percent: 0 });
+            void deletePartial(options.taskId);
+            this.nativeCancelling.delete(options.taskId);
+            reject(new Error('已取消'));
+            this.nativeWaiters.delete(options.taskId);
+            return;
+          }
+          const patch: Partial<DownloadTask> = { status: 'paused', speedBps: 0 };
+          if (ev.received !== undefined) patch.receivedBytes = ev.received;
+          if (ev.total !== undefined) patch.totalBytes = ev.total;
+          this.events.update(options.taskId, patch);
+          this.events.log('i', 'DownloadManager', '任务已暂停', `任务 ${options.taskId} · 已保存未完成文件`);
           reject(new Error('__paused__'));
           this.nativeWaiters.delete(options.taskId);
           return;
         }
         if (ev.type === 'done') {
+          this.nativeCancelling.delete(options.taskId);
           resolve(ev);
           this.nativeWaiters.delete(options.taskId);
           return;
         }
         if (ev.type === 'cancelled') {
+          this.nativeCancelling.delete(options.taskId);
+          this.events.update(options.taskId, { status: 'cancelled', speedBps: 0, receivedBytes: 0, percent: 0 });
+          void deletePartial(options.taskId);
+          this.events.log('w', 'DownloadManager', '任务已取消', `任务 ${options.taskId} · 清理未完成文件`);
           reject(new Error('已取消'));
           this.nativeWaiters.delete(options.taskId);
           return;
         }
         if (ev.type === 'error') {
+          if (this.nativeCancelling.has(options.taskId)) {
+            this.nativeCancelling.delete(options.taskId);
+            this.events.update(options.taskId, { status: 'cancelled', speedBps: 0, receivedBytes: 0, percent: 0 });
+            void deletePartial(options.taskId);
+            reject(new Error('已取消'));
+            this.nativeWaiters.delete(options.taskId);
+            return;
+          }
           reject(new Error(ev.message || '主进程下载失败'));
           this.nativeWaiters.delete(options.taskId);
         }
       });
       bridge.downloadStart?.(options).catch((err) => {
         this.nativeWaiters.delete(options.taskId);
-        reject(err);
+        if (this.nativeCancelling.has(options.taskId)) {
+          this.nativeCancelling.delete(options.taskId);
+          this.events.update(options.taskId, { status: 'cancelled', speedBps: 0, receivedBytes: 0, percent: 0 });
+          void deletePartial(options.taskId);
+          reject(new Error('已取消'));
+        } else {
+          reject(err);
+        }
       });
     });
   }
@@ -995,9 +1067,6 @@ function formatMB(bytes: number): string {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
-function recalcReceived(run: RunState): void {
-  run.received = run.segments.reduce((sum, s) => sum + s.received, 0);
-}
 
 function buildSegments(existing: PartialRecord | null, total: number, segmentCount: number, rangeSupported: boolean): SegmentState[] {
   const usable = existing && existing.totalBytes === total ? existing : null;

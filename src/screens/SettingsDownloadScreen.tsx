@@ -27,7 +27,6 @@ function signalClass(mirror: Mirror): 'good' | 'mid' | 'bad' {
 
 export default function SettingsDownloadScreen() {
   const { settings, mirrorTesting } = useAppState();
-  const [mirrorSource, setMirrorSource] = useState(settings.mirrorSourceUrl);
   const [editor, setEditor] = useState<{ mirror: Mirror | null } | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [resetConfirm, setResetConfirm] = useState<'dir' | 'all' | 'mirrors' | null>(null);
@@ -74,7 +73,6 @@ export default function SettingsDownloadScreen() {
               <div className="chips">
                 <button className={`chip ${settings.includePrerelease ? 'is-on' : ''}`} type="button" onClick={() => update({ includePrerelease: !settings.includePrerelease })}>含预发布</button>
                 <button className={`chip ${settings.includeSource ? 'is-on' : ''}`} type="button" onClick={() => update({ includeSource: !settings.includeSource })}>源码包</button>
-                <button className={`chip ${settings.includeChecksum ? 'is-on' : ''}`} type="button" onClick={() => update({ includeChecksum: !settings.includeChecksum })}>校验文件</button>
               </div>
               <p className="form-hint">开启「含预发布」后，Release 列表会同时展示 pre-release 版本；若仓库只有预发布版本则始终显示。</p>
             </div>
@@ -211,13 +209,6 @@ export default function SettingsDownloadScreen() {
               <p className="form-hint">先导出 JSON 再编辑：name 是名称，prefix 是镜像前缀（需 https://，通常以 / 结尾），note 是备注；可复制条目添加线路后导入，导入会替换当前代理列表并自动保留直连回退。</p>
             </div>
             <div className="field">
-              <label className="field-label" htmlFor="mirror-source">线路源地址（可选）</label>
-              <div className="inline-field">
-                <input className="input mono" id="mirror-source" type="url" placeholder="https://example.com/mirrors.json" value={mirrorSource} onChange={(e) => setMirrorSource(e.target.value)} />
-                <button className="btn btn--sm" type="button" onClick={() => { update({ mirrorSourceUrl: mirrorSource.trim() }); store.pushToast(mirrorSource.trim() ? '线路源地址已保存' : '已清除线路源地址'); }}>保存</button>
-              </div>
-            </div>
-            <div className="field">
               <span className="field-label">固定线路</span>
               <div className="chips">
                 {fixedOptions.map((o) => (
@@ -277,7 +268,6 @@ export default function SettingsDownloadScreen() {
             store.resetMirrors();
           } else {
             store.resetSettings();
-            setMirrorSource(store.getState().settings.mirrorSourceUrl);
             store.pushToast('下载设置已恢复默认');
           }
           setResetConfirm(null);

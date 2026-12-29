@@ -30,6 +30,8 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Check version sync
         run: pnpm version:check
+      - name: Check website version sync
+        run: pnpm website:check
       - name: Typecheck
         run: pnpm typecheck
       - name: Unit tests
@@ -63,8 +65,53 @@ jobs:
         run: pnpm build
       - name: Cargo check
         run: pnpm desktop:check
+
       - name: Rust unit tests
         run: cargo test --manifest-path src-tauri/Cargo.toml --lib --locked
+
+  android:
+    name: Android build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
+        with:
+          version: 11
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Set up Android SDK
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          CMDLINE_TOOLS="$SDK_ROOT/cmdline-tools/latest"
+          if [ ! -x "$CMDLINE_TOOLS/bin/sdkmanager" ]; then
+            mkdir -p "$SDK_ROOT/cmdline-tools"
+            curl -fsSL -o /tmp/android-cmdline-tools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+            echo "2d2d50857e4eb553af5a6dc3ad507a17adf43d115264b1afc116f95c92e5e258  /tmp/android-cmdline-tools.zip" | sha256sum -c -
+            unzip -q /tmp/android-cmdline-tools.zip -d /tmp/android-cmdline-tools
+            rm -rf "$CMDLINE_TOOLS"
+            mv /tmp/android-cmdline-tools/cmdline-tools "$CMDLINE_TOOLS"
+          fi
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "$CMDLINE_TOOLS/bin" >> "$GITHUB_PATH"
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+          yes | "$CMDLINE_TOOLS/bin/sdkmanager" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
+          "$CMDLINE_TOOLS/bin/sdkmanager" --sdk_root="$SDK_ROOT" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+      - name: Validate Gradle wrapper
+        run: |
+          grep -q 'distributionUrl=https\\://services.gradle.org/distributions/gradle-8.11.1-bin.zip' android/gradle/wrapper/gradle-wrapper.properties
+          grep -q 'distributionSha256Sum=f397b287023acdba1e9f6fc5ea72d22dd63669d59ed4a289a29b1a76eee151c6' android/gradle/wrapper/gradle-wrapper.properties
+          chmod +x android/gradlew
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Build Android APK
+        run: pnpm android:build
 
   windows:
     name: Windows desktop check

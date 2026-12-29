@@ -14,6 +14,7 @@
   },
   "homepage": "https://github.com/wupeng-engineer/GH-Release-Downloader#readme",
   "type": "module",
+  "packageManager": "pnpm@11.28.5",
   "scripts": {
     "dev": "vite",
     "build": "node scripts/sync-version.mjs && tsc -b && vite build",

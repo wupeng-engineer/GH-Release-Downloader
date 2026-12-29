@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -27,34 +28,51 @@ pub struct DownloadOptions {
 }
 
 pub struct DownloadRegistry {
-    tasks: Mutex<HashMap<String, watch::Sender<u8>>>,
+    tasks: Mutex<HashMap<String, (u64, watch::Sender<u8>)>>,
+    next_generation: AtomicU64,
 }
 
 impl DownloadRegistry {
     pub fn new() -> Self {
         Self {
             tasks: Mutex::new(HashMap::new()),
+            next_generation: AtomicU64::new(1),
         }
     }
 
-    fn set(&self, task_id: &str, sender: watch::Sender<u8>) {
+    fn insert(&self, task_id: &str, sender: watch::Sender<u8>) -> Result<u64, String> {
+        let mut tasks = self
+            .tasks
+            .lock()
+            .map_err(|_| "下载任务状态不可用".to_string())?;
+        if tasks.contains_key(task_id) {
+            return Err("该下载任务仍在进行中，请稍候".into());
+        }
+        let generation = self.next_generation.fetch_add(1, Ordering::Relaxed);
+        tasks.insert(task_id.to_string(), (generation, sender));
+        Ok(generation)
+    }
+
+    fn remove_if(&self, task_id: &str, generation: u64) {
         if let Ok(mut tasks) = self.tasks.lock() {
-            tasks.insert(task_id.to_string(), sender);
-        }
-    }
-
-    fn remove(&self, task_id: &str) {
-        if let Ok(mut tasks) = self.tasks.lock() {
-            tasks.remove(task_id);
-        }
-    }
-
-    fn signal(&self, task_id: &str, state: u8) {
-        if let Ok(tasks) = self.tasks.lock() {
-            if let Some(sender) = tasks.get(task_id) {
-                let _ = sender.send(state);
+            let current = tasks.get(task_id).map(|(current, _)| *current);
+            if current == Some(generation) {
+                tasks.remove(task_id);
             }
         }
+    }
+
+    fn signal(&self, task_id: &str, state: u8) -> bool {
+        if let Ok(tasks) = self.tasks.lock() {
+            if let Some((_, sender)) = tasks.get(task_id) {
+                // Cancellation must not be downgraded to pause by a late request.
+                if state == 1 && *sender.borrow() == 2 {
+                    return true;
+                }
+                return sender.send(state).is_ok();
+            }
+        }
+        false
     }
 }
 
@@ -162,6 +180,14 @@ fn emit(app: &AppHandle, event: DownloadEvent) {
     let _ = app.emit("download:event", event);
 }
 
+/// Remove this run from the registry before emitting its terminal event, so a
+/// new run with the same task id can start immediately without stale cleanup.
+fn finish(app: &AppHandle, task_id: &str, generation: u64, event: DownloadEvent) {
+    app.state::<DownloadRegistry>()
+        .remove_if(task_id, generation);
+    emit(app, event);
+}
+
 async fn wait_stop(rx: &mut watch::Receiver<u8>) -> u8 {
     loop {
         let state = *rx.borrow_and_update();
@@ -170,15 +196,28 @@ async fn wait_stop(rx: &mut watch::Receiver<u8>) -> u8 {
         }
         match rx.changed().await {
             Ok(()) => continue,
-            // A dropped sender must not abort the download; keep waiting forever.
-            Err(_) => std::future::pending::<()>().await,
+            // Never wait forever for a closed control channel; treat it as cancelled.
+            Err(_) => return 2,
         }
     }
+}
+
+fn parse_content_range(value: &str) -> Option<(u64, Option<u64>)> {
+    let rest = value.trim().strip_prefix("bytes ")?;
+    let (range, total) = rest.split_once('/')?;
+    let (start, _end) = range.split_once('-')?;
+    let start = start.trim().parse::<u64>().ok()?;
+    let total = match total.trim() {
+        "*" => None,
+        raw => Some(raw.parse::<u64>().ok()?),
+    };
+    Some((start, total))
 }
 
 async fn handle_stop(
     app: &AppHandle,
     task_id: &str,
+    generation: u64,
     stop: u8,
     part_path: &Path,
     received: Option<u64>,
@@ -186,9 +225,14 @@ async fn handle_stop(
 ) {
     if stop == 2 {
         let _ = tokio::fs::remove_file(part_path).await;
-        emit(app, DownloadEvent::cancelled(task_id));
+        finish(app, task_id, generation, DownloadEvent::cancelled(task_id));
     } else {
-        emit(app, DownloadEvent::paused(task_id, received, total));
+        finish(
+            app,
+            task_id,
+            generation,
+            DownloadEvent::paused(task_id, received, total),
+        );
     }
 }
 
@@ -204,24 +248,23 @@ pub async fn download_start(
     }
     let task_id = options.task_id.clone();
     let (sender, receiver) = watch::channel(0u8);
-    registry.set(&task_id, sender);
+    let generation = registry.insert(&task_id, sender)?;
     let client = http.0.clone();
     let app_handle = app.clone();
     tauri::async_runtime::spawn(async move {
-        run_download(app_handle.clone(), client, receiver, options).await;
-        app_handle.state::<DownloadRegistry>().remove(&task_id);
+        run_download(app_handle, client, receiver, options, generation).await;
     });
     Ok(())
 }
 
 #[tauri::command]
-pub fn download_pause(registry: State<'_, DownloadRegistry>, task_id: String) {
-    registry.signal(&task_id, 1);
+pub fn download_pause(registry: State<'_, DownloadRegistry>, task_id: String) -> bool {
+    registry.signal(&task_id, 1)
 }
 
 #[tauri::command]
-pub fn download_cancel(registry: State<'_, DownloadRegistry>, task_id: String) {
-    registry.signal(&task_id, 2);
+pub fn download_cancel(registry: State<'_, DownloadRegistry>, task_id: String) -> bool {
+    registry.signal(&task_id, 2)
 }
 
 async fn run_download(
@@ -229,11 +272,14 @@ async fn run_download(
     client: reqwest::Client,
     mut rx: watch::Receiver<u8>,
     options: DownloadOptions,
+    generation: u64,
 ) {
     let task_id = options.task_id.clone();
     if !net::is_allowed_download_url(&options.url) {
-        emit(
+        finish(
             &app,
+            &task_id,
+            generation,
             DownloadEvent::error(
                 &task_id,
                 "仅支持 https 下载地址，且不能指向本机或内网",
@@ -246,23 +292,44 @@ async fn run_download(
     let base = match fsutil::safe_base_directory(&app, &options.directory) {
         Ok(dir) => dir,
         Err(message) => {
-            emit(&app, DownloadEvent::error(&task_id, &message, None));
+            finish(
+                &app,
+                &task_id,
+                generation,
+                DownloadEvent::error(&task_id, &message, None),
+            );
             return;
         }
     };
     let file_path = match fsutil::safe_target(&base, &options.relative_path, &options.file_name) {
         Ok(path) => path,
         Err(message) => {
-            emit(&app, DownloadEvent::error(&task_id, &message, None));
+            finish(
+                &app,
+                &task_id,
+                generation,
+                DownloadEvent::error(&task_id, &message, None),
+            );
             return;
         }
     };
     let part_path = fsutil::part_path(&file_path);
     if let Some(parent) = file_path.parent() {
         if let Err(error) = tokio::fs::create_dir_all(parent).await {
-            emit(
+            finish(
                 &app,
+                &task_id,
+                generation,
                 DownloadEvent::error(&task_id, &error.to_string(), None),
+            );
+            return;
+        }
+        if let Err(message) = fsutil::ensure_canonical_within(&base, parent) {
+            finish(
+                &app,
+                &task_id,
+                generation,
+                DownloadEvent::error(&task_id, &message, None),
             );
             return;
         }
@@ -295,7 +362,7 @@ async fn run_download(
     let response = tokio::select! {
         result = net::fetch_with_validated_redirects(&client, &options.url, &headers) => result,
         stop = wait_stop(&mut rx) => {
-            handle_stop(&app, &task_id, stop, &part_path, None, None).await;
+            handle_stop(&app, &task_id, generation, stop, &part_path, None, None).await;
             return;
         }
     };
@@ -305,11 +372,13 @@ async fn run_download(
         Err(error) => {
             let state = *rx.borrow();
             if state != 0 {
-                handle_stop(&app, &task_id, state, &part_path, None, None).await;
+                handle_stop(&app, &task_id, generation, state, &part_path, None, None).await;
                 return;
             }
-            emit(
+            finish(
                 &app,
+                &task_id,
+                generation,
                 DownloadEvent::error(&task_id, &error.message, error.status_code),
             );
             return;
@@ -317,28 +386,65 @@ async fn run_download(
     };
 
     let status = response.status().as_u16();
-    if !response.status().is_success() {
-        emit(
+    if status == 416 && start_at > 0 {
+        let _ = tokio::fs::remove_file(&part_path).await;
+        finish(
             &app,
+            &task_id,
+            generation,
+            DownloadEvent::error(&task_id, "续传位置已失效，已清理临时文件", Some(status)),
+        );
+        return;
+    }
+    if !response.status().is_success() {
+        finish(
+            &app,
+            &task_id,
+            generation,
             DownloadEvent::error(&task_id, &format!("HTTP {status}"), Some(status)),
         );
         return;
     }
 
+    let mut range_total = None;
+    if start_at > 0 && status == 206 {
+        let range = response
+            .headers()
+            .get(reqwest::header::CONTENT_RANGE)
+            .and_then(|value| value.to_str().ok())
+            .and_then(parse_content_range);
+        match range {
+            Some((range_start, total)) if range_start == start_at => {
+                range_total = total;
+            }
+            _ => {
+                let _ = tokio::fs::remove_file(&part_path).await;
+                finish(
+                    &app,
+                    &task_id,
+                    generation,
+                    DownloadEvent::error(&task_id, "服务器续传范围无效，已清理临时文件", None),
+                );
+                return;
+            }
+        }
+    }
     let append = start_at > 0 && status == 206;
     if start_at > 0 && status != 206 {
         start_at = 0;
     }
     let content_length = response.content_length().unwrap_or(0);
-    let total = if content_length > 0 {
-        Some(if append {
-            start_at + content_length
+    let total = range_total.or_else(|| {
+        if content_length > 0 {
+            Some(if append {
+                start_at + content_length
+            } else {
+                content_length
+            })
         } else {
-            content_length
-        })
-    } else {
-        None
-    };
+            None
+        }
+    });
 
     let mut file = match if append {
         tokio::fs::OpenOptions::new()
@@ -356,8 +462,10 @@ async fn run_download(
     } {
         Ok(file) => file,
         Err(error) => {
-            emit(
+            finish(
                 &app,
+                &task_id,
+                generation,
                 DownloadEvent::error(&task_id, &error.to_string(), None),
             );
             return;
@@ -374,9 +482,13 @@ async fn run_download(
 
     loop {
         tokio::select! {
-            chunk = stream.next() => {
+            chunk = tokio::time::timeout(Duration::from_secs(60), stream.next()) => {
                 match chunk {
-                    Some(Ok(bytes)) => {
+                    Err(_) => {
+                        stream_error = Some("下载连接空闲超时".to_string());
+                        break;
+                    }
+                    Ok(Some(Ok(bytes))) => {
                         if let Err(error) = file.write_all(&bytes).await {
                             stream_error = Some(error.to_string());
                             break;
@@ -390,11 +502,11 @@ async fn run_download(
                             emit(&app, DownloadEvent::progress(&task_id, received, total, speed));
                         }
                     }
-                    Some(Err(error)) => {
+                    Ok(Some(Err(error))) => {
                         stream_error = Some(error.to_string());
                         break;
                     }
-                    None => {
+                    Ok(None) => {
                         stream_finished = true;
                         break;
                     }
@@ -412,17 +524,36 @@ async fn run_download(
     drop(file);
 
     let state = *rx.borrow();
-    let final_stop = stop_state.or_else(|| if state != 0 { Some(state) } else { None });
+    let final_stop = stop_state.or(if state != 0 { Some(state) } else { None });
     if let Some(stop) = final_stop {
-        handle_stop(&app, &task_id, stop, &part_path, Some(received), total).await;
+        handle_stop(
+            &app,
+            &task_id,
+            generation,
+            stop,
+            &part_path,
+            Some(received),
+            total,
+        )
+        .await;
         return;
     }
     if let Some(error) = stream_error.or(flush_error) {
-        emit(&app, DownloadEvent::error(&task_id, &error, None));
+        finish(
+            &app,
+            &task_id,
+            generation,
+            DownloadEvent::error(&task_id, &error, None),
+        );
         return;
     }
     if !stream_finished {
-        emit(&app, DownloadEvent::error(&task_id, "下载失败", None));
+        finish(
+            &app,
+            &task_id,
+            generation,
+            DownloadEvent::error(&task_id, "下载失败", None),
+        );
         return;
     }
 
@@ -435,8 +566,10 @@ async fn run_download(
 
     let _ = tokio::fs::remove_file(&file_path).await;
     if let Err(error) = tokio::fs::rename(&part_path, &file_path).await {
-        emit(
+        finish(
             &app,
+            &task_id,
+            generation,
             DownloadEvent::error(&task_id, &error.to_string(), None),
         );
         return;
@@ -444,12 +577,29 @@ async fn run_download(
     let digest = match fsutil::sha256_file(&file_path).await {
         Ok(digest) => digest,
         Err(error) => {
-            emit(&app, DownloadEvent::error(&task_id, &error, None));
+            finish(
+                &app,
+                &task_id,
+                generation,
+                DownloadEvent::error(&task_id, &error, None),
+            );
             return;
         }
     };
-    emit(
+    if *rx.borrow() == 2 {
+        let _ = tokio::fs::remove_file(&file_path).await;
+        finish(
+            &app,
+            &task_id,
+            generation,
+            DownloadEvent::cancelled(&task_id),
+        );
+        return;
+    }
+    finish(
         &app,
+        &task_id,
+        generation,
         DownloadEvent::done(
             &task_id,
             &file_path.to_string_lossy(),
@@ -458,4 +608,47 @@ async fn run_download(
             total,
         ),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{parse_content_range, DownloadRegistry};
+    use tokio::sync::watch;
+
+    #[test]
+    fn task_registry_generation_prevents_stale_cleanup() {
+        let registry = DownloadRegistry::new();
+        let (sender, receiver) = watch::channel(0u8);
+        let generation = registry.insert("task", sender).unwrap();
+        assert!(registry.insert("task", watch::channel(0u8).0).is_err());
+        assert!(registry.signal("task", 1));
+        assert_eq!(*receiver.borrow(), 1);
+        // A stale cleanup from an older run must not remove the current entry.
+        registry.remove_if("task", generation + 1);
+        assert!(registry.signal("task", 2));
+        registry.remove_if("task", generation);
+        assert!(!registry.signal("task", 2));
+        assert!(registry.insert("task", watch::channel(0u8).0).is_ok());
+    }
+
+    #[test]
+    fn content_range_must_start_at_requested_offset() {
+        assert_eq!(
+            parse_content_range("bytes 128-255/1024"),
+            Some((128, Some(1024)))
+        );
+        assert_eq!(parse_content_range("bytes 128-255/*"), Some((128, None)));
+        assert_eq!(parse_content_range("bytes */1024"), None);
+        assert_eq!(parse_content_range("items 0-1/2"), None);
+    }
+
+    #[test]
+    fn cancel_signal_is_not_downgraded_to_pause() {
+        let registry = DownloadRegistry::new();
+        let (sender, receiver) = watch::channel(0u8);
+        registry.insert("task", sender).unwrap();
+        assert!(registry.signal("task", 2));
+        assert!(registry.signal("task", 1));
+        assert_eq!(*receiver.borrow(), 2);
+    }
 }

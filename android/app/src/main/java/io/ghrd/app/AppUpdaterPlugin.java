@@ -1,6 +1,8 @@
 package io.ghrd.app;
 
 import android.content.Intent;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
@@ -48,8 +50,8 @@ public class AppUpdaterPlugin extends Plugin {
             if (url.getUserInfo() != null) return false;
             String host = url.getHost().toLowerCase(Locale.ROOT);
             return host.equals("github.com")
-                || host.equals("api.github.com")
-                || host.endsWith(".githubusercontent.com");
+                && url.getPath().toLowerCase(Locale.ROOT)
+                    .startsWith("/wupeng-engineer/gh-release-downloader/releases/download/");
         } catch (Exception ignored) {
             return false;
         }
@@ -180,6 +182,10 @@ public class AppUpdaterPlugin extends Plugin {
         final List<String> candidates = new ArrayList<>();
         try {
             expectedDigest = normalizeDigest(call.getString("expectedDigest"));
+            if (expectedDigest == null) {
+                call.reject("更新包缺少 SHA-256 摘要，无法校验");
+                return;
+            }
             JSArray rawUrls = call.getArray("urls");
             if (rawUrls != null) {
                 for (int index = 0; index < rawUrls.length(); index += 1) {
@@ -189,7 +195,7 @@ public class AppUpdaterPlugin extends Plugin {
                         if (!candidates.contains(url)) candidates.add(url);
                         continue;
                     }
-                    if (expectedDigest == null || !isAllowedMirrorUpdateUrl(candidate, url)) continue;
+                    if (!isAllowedMirrorUpdateUrl(candidate, url)) continue;
                     if (!candidates.contains(candidate)) candidates.add(candidate);
                 }
             }
@@ -200,7 +206,7 @@ public class AppUpdaterPlugin extends Plugin {
         if (!candidates.contains(url)) candidates.add(url);
 
         executor.execute(() -> {
-            File dir = new File(getContext().getCacheDir(), "updates");
+            File dir = new File(getContext().getFilesDir(), "updates");
             if (!dir.exists() && !dir.mkdirs()) {
                 emitError("无法创建更新目录");
                 mainHandler.post(() -> call.reject("无法创建更新目录"));
@@ -307,10 +313,30 @@ public class AppUpdaterPlugin extends Plugin {
             call.reject("更新包路径为空");
             return;
         }
-        File dir = new File(getContext().getCacheDir(), "updates");
+        File dir = new File(getContext().getFilesDir(), "updates");
         File apk = new File(rawPath);
         if (!apk.isFile() || !apk.getName().endsWith(".apk") || !isInside(dir, apk)) {
             call.reject("更新包不存在或路径无效");
+            return;
+        }
+        try {
+            PackageManager manager = getContext().getPackageManager();
+            PackageInfo archive = manager.getPackageArchiveInfo(apk.getAbsolutePath(), 0);
+            if (archive == null || !getContext().getPackageName().equals(archive.packageName)) {
+                call.reject("更新包不是当前应用");
+                return;
+            }
+            PackageInfo current = manager.getPackageInfo(getContext().getPackageName(), 0);
+            long archiveCode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                ? archive.getLongVersionCode() : archive.versionCode;
+            long currentCode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                ? current.getLongVersionCode() : current.versionCode;
+            if (archiveCode <= currentCode) {
+                call.reject("更新包版本不高于当前版本");
+                return;
+            }
+        } catch (Exception error) {
+            call.reject("无法校验更新包：" + error.getMessage());
             return;
         }
 

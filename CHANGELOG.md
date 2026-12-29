@@ -2,6 +2,23 @@
 
 本文件记录 GH Release Downloader 的重要功能、修复与安全改动，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased]
+
+### 修复
+
+- 桌面端原生下载使用任务代次与 compare-and-remove，暂停/取消等待原生确认后再更新状态，修复快速暂停/继续导致的旧任务事件串扰、无法取消和 `.part` 并发写入；恢复下载时传递 `resume` 并校验 `Content-Range` 与 416 失效分片。
+- 浏览器与 Android 分段下载在探测支持 Range、后续分片却被服务器整包返回时，改为抛错并回退单流重试，避免把字节 0 开始的响应写入中间分片造成文件损坏；补充回归测试。
+- 仓库详情加载后回填 `latestVersion`，修复“最新版本”和收藏版本一直显示 `—`；移除未生效的“校验文件”“线路源地址”设置项。
+- Android 6–9 保存文件前通过 Capacitor Filesystem 请求旧版存储权限；Android 更新包改存应用私有 files 目录，安装前校验包名与版本号。
+
+### 安全
+
+- 更新包必须提供 SHA-256 摘要，且只接受本仓库 GitHub Release 资产；镜像候选必须包裹原始资产地址，摘要校验通过后桌面端才把文件标记为可安装；校验文件只直连仓库获取，不再经过下载镜像。
+- 桌面启动脚本不再内嵌 GitHub / Gitee / WebDAV 凭据，改为首屏后按需调用系统凭据库；生产环境只允许导航到应用自身页面，开发服务器仍限制为 `127.0.0.1:5173`。
+- 桌面 IPC 文件写入限制为文本 / 日志 / JSON 导出，打开本地文件与下载目标增加真实路径（符号链接）校验；移除整个“下载”目录的默认访问授权，下载地址增加 DNS 解析到内网地址的拦截。
+- Android FileProvider 只暴露更新目录与 `Download/GHReleaseDownloader/`，`openFile` 不再接受任意外部路径或任意 content URI；tag 发布缺少 Android release keystore 时构建失败，CI 新增 Android 构建检查。
+- GitHub Actions Pages 工作流固定 Action SHA 并将 Pages / OIDC 权限下沉到部署 job；CI 增加网站版本一致性检查，`package.json` 固定 pnpm 版本。
+
 ## [3.0.2] - 2026-12-29
 
 ### 修复

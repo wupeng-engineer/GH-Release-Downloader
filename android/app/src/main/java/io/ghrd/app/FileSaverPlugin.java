@@ -216,16 +216,26 @@ public class FileSaverPlugin extends Plugin {
     }
 
     private Uri resolveOpenUri(Context context, ContentResolver resolver, String target, String suppliedName) {
-        if (target.startsWith("content://")) return Uri.parse(target);
+        if (target.startsWith("content://")) {
+            Uri uri = Uri.parse(target);
+            String path = uri.getPath();
+            if ("media".equals(uri.getAuthority())
+                && path != null
+                && path.startsWith("/external/downloads/")) {
+                return uri;
+            }
+            return null;
+        }
         if (target.startsWith("file://")) {
             String path = Uri.parse(target).getPath();
             if (path == null) return null;
             File file = new File(path);
-            if (!file.isFile()) return null;
+            if (!file.isFile() || !isAllowedOpenFile(context, file)) return null;
             return fileUri(context, file);
         }
         File direct = new File(target);
         if (direct.isAbsolute() && direct.isFile()) {
+            if (!isAllowedOpenFile(context, direct)) return null;
             return fileUri(context, direct);
         }
         String relative = target.replace('\\', '/');
@@ -270,6 +280,25 @@ public class FileSaverPlugin extends Plugin {
             }
         }
         return null;
+    }
+
+    private static boolean isInside(File parent, File child) {
+        try {
+            String base = parent.getCanonicalPath() + File.separator;
+            String target = child.getCanonicalPath();
+            return target.startsWith(base);
+        } catch (IOException ignored) {
+            return false;
+        }
+    }
+
+    private boolean isAllowedOpenFile(Context context, File file) {
+        File downloads = new File(
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+            DOWNLOAD_SUBDIR
+        );
+        File updates = new File(context.getFilesDir(), "updates");
+        return isInside(downloads, file) || isInside(updates, file);
     }
 
     private Uri fileUri(Context context, File file) {

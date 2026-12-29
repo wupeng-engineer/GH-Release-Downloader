@@ -92,16 +92,18 @@ fn clear_logs(app: &AppHandle) {
 }
 
 #[tauri::command]
-pub fn log_append(app: AppHandle, line: String) {
-    append_line(&app, &line);
+pub async fn log_append(app: AppHandle, line: String) {
+    let _ = tauri::async_runtime::spawn_blocking(move || append_line(&app, &line)).await;
 }
 
 #[tauri::command]
-pub fn log_read(app: AppHandle) -> String {
-    read_logs(&app)
+pub async fn log_read(app: AppHandle) -> String {
+    tauri::async_runtime::spawn_blocking(move || read_logs(&app))
+        .await
+        .unwrap_or_default()
 }
 
 #[tauri::command]
-pub fn log_clear(app: AppHandle) {
-    clear_logs(&app);
+pub async fn log_clear(app: AppHandle) {
+    let _ = tauri::async_runtime::spawn_blocking(move || clear_logs(&app)).await;
 }

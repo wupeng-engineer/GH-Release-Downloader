@@ -81,9 +81,6 @@ pub fn approve_directory(app: &AppHandle, directory: &str) -> Result<String, Str
 
 fn approved_roots(app: &AppHandle) -> Vec<PathBuf> {
     let mut roots = load_approved_dirs(app);
-    if let Ok(dir) = downloads_dir(app) {
-        roots.push(normalize(&dir));
-    }
     if let Ok(dir) = default_download_root(app) {
         roots.push(normalize(&dir));
     }
@@ -108,10 +105,41 @@ pub fn is_approved_local_file(app: &AppHandle, target: &str) -> bool {
     if !path.is_absolute() {
         return false;
     }
-    let resolved = normalize(path);
-    approved_roots(app)
-        .iter()
-        .any(|root| is_within(root, &resolved))
+    let resolved = std::fs::canonicalize(path).unwrap_or_else(|_| normalize(path));
+    approved_roots(app).iter().any(|root| {
+        let canonical_root = std::fs::canonicalize(root).unwrap_or_else(|_| normalize(root));
+        is_within(&canonical_root, &resolved)
+    })
+}
+
+/// Verify that an existing (or just-created) target directory really resolves
+/// inside the expected base directory, even through symlinks/junctions.
+pub fn ensure_canonical_within(base: &Path, target_dir: &Path) -> Result<(), String> {
+    let canonical_base = std::fs::canonicalize(base).map_err(|_| "下载目录无效".to_string())?;
+    let canonical_target =
+        std::fs::canonicalize(target_dir).map_err(|_| "保存目录无效".to_string())?;
+    if canonical_target != canonical_base && !canonical_target.starts_with(&canonical_base) {
+        return Err("保存路径越界".into());
+    }
+    Ok(())
+}
+
+fn is_safe_path_component(name: &str) -> bool {
+    if name.is_empty() || name.trim() != name || name.ends_with('.') || name.ends_with(' ') {
+        return false;
+    }
+    if name
+        .chars()
+        .any(|c| c.is_control() || matches!(c, '<' | '>' | ':' | '"' | '|' | '?' | '*'))
+    {
+        return false;
+    }
+    let stem = name.split('.').next().unwrap_or(name).to_ascii_uppercase();
+    const RESERVED: [&str; 22] = [
+        "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
+        "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+    ];
+    !RESERVED.contains(&stem.as_str())
 }
 
 pub fn safe_base_directory(app: &AppHandle, directory: &str) -> Result<PathBuf, String> {
@@ -136,7 +164,11 @@ pub fn safe_target(base: &Path, relative_path: &str, file_name: &str) -> Result<
         .filter(|segment| !segment.is_empty())
         .collect();
     if segments.iter().any(|segment| {
-        *segment == "." || *segment == ".." || segment.contains(':') || segment.contains('\0')
+        *segment == "."
+            || *segment == ".."
+            || segment.contains(':')
+            || segment.contains('\0')
+            || !is_safe_path_component(segment)
     }) {
         return Err("非法的保存路径".into());
     }
@@ -152,6 +184,7 @@ pub fn safe_target(base: &Path, relative_path: &str, file_name: &str) -> Result<
         || name.contains('\0')
         || name.contains('/')
         || name.contains('\\')
+        || !is_safe_path_component(name)
     {
         return Err("非法的文件名".into());
     }
@@ -212,6 +245,10 @@ mod tests {
         assert!(safe_target(base, "github", "..").is_err());
         assert!(safe_target(base, "github", "evil:name.exe").is_err());
         assert!(safe_target(base, "github", "   ").is_err());
+        assert!(safe_target(base, "github", "CON.exe").is_err());
+        assert!(safe_target(base, "github", "COM1.txt").is_err());
+        assert!(safe_target(base, "github", "file.").is_err());
+        assert!(safe_target(base, "github ", "app.exe").is_err());
     }
 
     #[test]

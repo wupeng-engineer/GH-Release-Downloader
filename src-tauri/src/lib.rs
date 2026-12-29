@@ -27,9 +27,7 @@ fn is_app_url(url: &tauri::Url) -> bool {
     }
     match url.scheme() {
         "tauri" => url.host_str() == Some("localhost"),
-        "http" | "https" => {
-            matches!(url.host_str(), Some("tauri.localhost") | Some("localhost"))
-        }
+        "http" | "https" => url.host_str() == Some("tauri.localhost"),
         _ => false,
     }
 }
@@ -80,7 +78,6 @@ pub fn run() {
                 "version": version,
                 "updateMode": "full",
                 "platform": platform_name(),
-                "secrets": secrets::read_credentials(),
             });
             let boot_script = format!("window.__GHRD_BOOT__ = {};", serde_json::to_string(&boot)?);
 

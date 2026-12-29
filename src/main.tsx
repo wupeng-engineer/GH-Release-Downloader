@@ -36,6 +36,8 @@ async function boot(): Promise<void> {
   } catch {
     // 原生密钥不可用时继续使用本地设置
   }
+  // Only start route loading and startup network work after credentials exist.
+  store.start();
   createRoot(document.getElementById('root') as HTMLElement).render(
     <StrictMode>
       <App />
