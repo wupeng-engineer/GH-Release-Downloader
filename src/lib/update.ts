@@ -1,5 +1,6 @@
 import { requestJson } from '../api/http';
-import type { AppUpdateAsset, AppUpdateRelease } from './types';
+import { buildRouteOrder, rewriteUrl } from './mirror';
+import type { AppUpdateAsset, AppUpdateRelease, Mirror, MirrorId } from './types';
 import { APP_RELEASE_API_URL, APP_VERSION } from './version';
 
 export type UpdatePlatform = 'windows' | 'macos' | 'linux' | 'android' | 'ios' | 'web';
@@ -16,6 +17,7 @@ interface RawGithubRelease {
     name?: string;
     browser_download_url?: string;
     size?: number;
+    digest?: string;
   }>;
 }
 
@@ -84,6 +86,12 @@ function cleanAssetName(name: string): boolean {
   return !/(\.blockmap|\.yml|\.yaml|\.sha256|SHA256SUMS|\.sig)$/i.test(name);
 }
 
+export function normalizeUpdateDigest(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const value = raw.trim().toLowerCase();
+  return /^sha256:[0-9a-f]{64}$/.test(value) ? value : undefined;
+}
+
 export function parseRelease(raw: RawGithubRelease): AppUpdateRelease {
   const tag = String(raw.tag_name || raw.name || '').trim();
   const version = normalizeTagVersion(tag || raw.name || '0.0.0');
@@ -92,6 +100,7 @@ export function parseRelease(raw: RawGithubRelease): AppUpdateRelease {
       name: String(asset.name || '').trim(),
       url: String(asset.browser_download_url || '').trim(),
       size: Number(asset.size || 0),
+      digest: normalizeUpdateDigest(asset.digest),
     }))
     .filter((asset) => asset.name && /^https:\/\//i.test(asset.url) && cleanAssetName(asset.name));
   return {
@@ -104,6 +113,30 @@ export function parseRelease(raw: RawGithubRelease): AppUpdateRelease {
     prerelease: Boolean(raw.prerelease),
     assets,
   };
+}
+
+/**
+ * Mirror sources for the update package in route order. The direct GitHub
+ * asset is kept as the final fallback (or first when the user pinned direct).
+ */
+export function buildUpdateDownloadUrls(
+  assetUrl: string,
+  mirrors: Mirror[],
+  fixedMirror: MirrorId | 'auto' = 'auto',
+  allowMirrors = true,
+): string[] {
+  if (!/^https:\/\//i.test(assetUrl)) return [];
+  if (!allowMirrors) return [assetUrl];
+  const routes = buildRouteOrder(fixedMirror, mirrors, Math.max(4, mirrors.length));
+  const urls: string[] = [];
+  for (const mirror of routes) {
+    const candidate = mirror.id === 'direct' || !mirror.prefix
+      ? assetUrl
+      : rewriteUrl(assetUrl, mirror.id, mirrors);
+    if (!urls.includes(candidate)) urls.push(candidate);
+  }
+  if (!urls.includes(assetUrl)) urls.push(assetUrl);
+  return urls;
 }
 
 export async function fetchLatestAppRelease(options: {

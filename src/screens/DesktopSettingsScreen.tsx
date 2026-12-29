@@ -90,6 +90,7 @@ export default function DesktopSettingsScreen() {
   const [editor, setEditor] = useState<{ mirror: Mirror | null } | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [confirmResetMirrors, setConfirmResetMirrors] = useState(false);
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const section = SECTION_META[settingsSection] ? settingsSection : 'download';
   const meta = SECTION_META[section];
@@ -256,10 +257,13 @@ export default function DesktopSettingsScreen() {
                           <button className="btn btn--sm btn--ghost" type="button" disabled={testing} onClick={() => void store.refreshMirrors()}>
                             <Icon name="refresh" />{testing ? '测速中…' : '测速'}
                           </button>
+                          <button className="btn btn--sm btn--ghost" type="button" onClick={() => setConfirmResetMirrors(true)}>
+                            恢复默认
+                          </button>
                         </div>
                       </div>
                       <div className="dsk-card-body">
-                        <p className="dsk-note-line" style={{ marginTop: -2 }}>测速会实际请求公开 Release 测试文件（直连探测 GitHub API）并更新延迟与可用状态；自动选路按延迟从低到高并保留直连回退。可增删改线路，失败任务会按当前线路池换源重试。</p>
+                        <p className="dsk-note-line" style={{ marginTop: -2 }}>测速会实际请求公开 Release 测试文件（直连探测 GitHub API）并更新延迟与可用状态；自动选路按延迟从低到高并保留直连回退。可增删改线路，失败任务会按当前线路池换源重试。部分线路来自 MirrorHub（节点由 MirrorHub 提供，mirrorhub-feedback.netlify.app），可用性以本地测速为准。</p>
                         <div className="dsk-mirrors">
                           {mirrors.map((m, idx) => {
                             const isFixed = effectiveFixed === m.id;
@@ -551,7 +555,7 @@ export default function DesktopSettingsScreen() {
                           <Switch on={settings.autoCheckUpdates} label="自动检查更新" onClick={() => store.updateSettings({ autoCheckUpdates: !settings.autoCheckUpdates })} />
                         </div>
                         <div className="dsk-row-between">
-                          <div><div className="dsk-label">自动下载更新</div><div className="dsk-note-line">发现新版本后立即下载：桌面下载完整安装包；Android 下载 APK</div></div>
+                          <div><div className="dsk-label">自动下载更新</div><div className="dsk-note-line">发现新版本后立即下载：桌面与 Android 优先尝试镜像线路，失败自动切换来源并校验 SHA-256</div></div>
                           <Switch on={settings.autoDownloadUpdates} label="自动下载更新" onClick={() => store.updateSettings({ autoDownloadUpdates: !settings.autoDownloadUpdates })} />
                         </div>
                         <div className="dsk-row-between">
@@ -594,6 +598,18 @@ export default function DesktopSettingsScreen() {
         }}
       >
         <p>下载、并发、镜像池、校验、通知与更新等选项将恢复默认值；下载目录、账户令牌、收藏、已下载文件与日志不会改变。</p>
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={confirmResetMirrors}
+        title="恢复默认镜像线路？"
+        confirmLabel="恢复默认"
+        onCancel={() => setConfirmResetMirrors(false)}
+        onConfirm={() => {
+          store.resetMirrors();
+          setConfirmResetMirrors(false);
+        }}
+      >
+        <p>镜像池将恢复为内置的已校验线路，自定义与导入的线路会被移除；直连回退始终保留。</p>
       </ConfirmDialog>
     </div>
   );

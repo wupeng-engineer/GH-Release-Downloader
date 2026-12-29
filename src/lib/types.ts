@@ -343,6 +343,8 @@ export interface AppUpdateAsset {
   name: string;
   url: string;
   size: number;
+  /** GitHub Release asset SHA-256 digest, e.g. "sha256:…". */
+  digest?: string;
 }
 
 export interface AppUpdateRelease {

@@ -2,6 +2,18 @@
 
 本文件记录 GH Release Downloader 的重要功能、修复与安全改动，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased]
+
+### 新增
+
+- 应用内更新支持镜像源加速：解析 GitHub Release 资产的 SHA-256 `digest`，桌面端与 Android 更新下载按当前镜像线路顺序尝试多个来源，安装前校验摘要；来源失败或摘要不一致会自动切换下一来源，没有摘要时仅使用 GitHub 直连。
+
+### 修复
+
+- 重建内置 GitHub 镜像线路池：实测确认 ghfast.top / ghfast.cc 已无 DNS 解析，ghproxy.cn 已停放出售，gh.llkk.cc / mirror.ghproxy.com 连接超时，均已从默认池移除；新增经内容校验、Range 与 CORS 实测的 gh-proxy.org（首选）、gh.monlor.com、cors.isteed.cc、gh.ddlc.top、gh-proxy.gdpicp.top、github.ihnic.com、ghproxy.monkeyray.net，并保留 gh-proxy.com 与直连回退。
+- 旧版本保存的内置线路池在启动时自动迁移一次（保留用户自定义线路与直连回退）；镜像设置新增「恢复默认」按钮用于恢复内置线路池，并显示 MirrorHub 线路来源声明。
+- 镜像测速请求不再显式发送 `Cache-Control` 请求头，避免触发不必要的 CORS 预检；只发送可跨域安全的 `Range`，支持 GET + Range + CORS 的线路在 Web / Android 端也能正常完成测速。
+
 ## [3.0.0] - 2026-12-29
 
 ### 新增

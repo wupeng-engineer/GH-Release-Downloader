@@ -2,84 +2,84 @@ import type { Mirror, MirrorId } from './types';
 
 export const DEFAULT_MIRRORS: Mirror[] = [
   {
-    id: 'gh-proxy',
-    name: 'GH-Proxy',
-    host: 'gh-proxy.com',
-    note: 'release URL 代理',
-    prefix: 'https://gh-proxy.com/',
-    latencyMs: 128,
-    p50Ms: 164,
+    id: 'gh-proxy-org',
+    name: 'GH-Proxy.org',
+    host: 'gh-proxy.org',
+    note: '首选加速线路',
+    prefix: 'https://gh-proxy.org/',
+    latencyMs: 480,
+    p50Ms: 560,
     preferred: true,
     builtin: true,
   },
   {
-    id: 'ghfast',
-    name: 'GHFast',
-    host: 'ghfast.top',
-    note: '备用加速线路',
-    prefix: 'https://ghfast.top/',
-    latencyMs: 150,
-    p50Ms: 178,
+    id: 'gh-monlor',
+    name: 'GH-Monlor',
+    host: 'gh.monlor.com',
+    note: '社区加速线路',
+    prefix: 'https://gh.monlor.com/',
+    latencyMs: 620,
+    p50Ms: 700,
     builtin: true,
   },
   {
-    id: 'ghfast-cc',
-    name: 'GHFast (cc)',
-    host: 'ghfast.cc',
-    note: '指定备用线路',
-    prefix: 'https://ghfast.cc/',
-    latencyMs: 160,
-    p50Ms: 190,
+    id: 'cors-isteed',
+    name: 'ISTEED',
+    host: 'cors.isteed.cc',
+    note: 'CORS 加速线路',
+    prefix: 'https://cors.isteed.cc/',
+    latencyMs: 640,
+    p50Ms: 720,
     builtin: true,
   },
   {
-    id: 'gh-proxy-org',
-    name: 'GH-Proxy.org',
-    host: 'gh-proxy.org',
-    note: '备用加速线路',
-    prefix: 'https://gh-proxy.org/',
-    latencyMs: 170,
-    p50Ms: 205,
+    id: 'gh-ddlc',
+    name: 'DDLC',
+    host: 'gh.ddlc.top',
+    note: '社区加速线路',
+    prefix: 'https://gh.ddlc.top/',
+    latencyMs: 700,
+    p50Ms: 800,
     builtin: true,
   },
   {
-    id: 'ghproxy-cn',
-    name: 'ghproxy.cn',
-    host: 'ghproxy.cn',
-    note: '备用加速线路',
-    prefix: 'https://ghproxy.cn/',
-    latencyMs: 190,
-    p50Ms: 226,
+    id: 'gh-proxy-gdpicp',
+    name: 'GH-Proxy GDPICP',
+    host: 'gh-proxy.gdpicp.top',
+    note: '社区加速线路（MirrorHub 巡检）',
+    prefix: 'https://gh-proxy.gdpicp.top/',
+    latencyMs: 720,
+    p50Ms: 820,
     builtin: true,
   },
   {
-    id: 'ghproxy-net',
-    name: 'ghproxy.net',
-    host: 'ghproxy.net',
-    note: 'release URL 代理',
-    prefix: 'https://ghproxy.net/',
-    latencyMs: 210,
-    p50Ms: 240,
+    id: 'github-ihnic',
+    name: 'ihnic',
+    host: 'github.ihnic.com',
+    note: '社区加速线路（MirrorHub 巡检）',
+    prefix: 'https://github.ihnic.com/',
+    latencyMs: 760,
+    p50Ms: 860,
     builtin: true,
   },
   {
-    id: 'llkk',
-    name: 'LLKK',
-    host: 'gh.llkk.cc',
-    note: '备用加速线路',
-    prefix: 'https://gh.llkk.cc/',
-    latencyMs: 225,
-    p50Ms: 262,
+    id: 'ghproxy-monkeyray',
+    name: 'MonkeyRay',
+    host: 'ghproxy.monkeyray.net',
+    note: '社区加速线路',
+    prefix: 'https://ghproxy.monkeyray.net/',
+    latencyMs: 900,
+    p50Ms: 1050,
     builtin: true,
   },
   {
-    id: 'gitmirror',
-    name: 'GitMirror',
-    host: 'mirror.ghproxy.com',
-    note: 'release URL 代理',
-    prefix: 'https://mirror.ghproxy.com/',
-    latencyMs: 356,
-    p50Ms: 420,
+    id: 'gh-proxy',
+    name: 'GH-Proxy',
+    host: 'gh-proxy.com',
+    note: '经典线路',
+    prefix: 'https://gh-proxy.com/',
+    latencyMs: 1200,
+    p50Ms: 1500,
     builtin: true,
   },
   {
@@ -95,6 +95,19 @@ export const DEFAULT_MIRRORS: Mirror[] = [
 ];
 
 export const MIRROR_IDS: MirrorId[] = DEFAULT_MIRRORS.map((m) => m.id);
+
+/** Bump when the built-in pool changes so saved pools can be refreshed once. */
+export const MIRROR_DEFAULTS_REVISION = 2;
+export const MIRROR_REVISION_STORAGE_KEY = 'ghrd.mirrors.revision';
+
+/** Built-in prefixes that were removed after the domains stopped resolving. */
+const RETIRED_MIRROR_PREFIXES = new Set([
+  'https://ghfast.top/',
+  'https://ghfast.cc/',
+  'https://ghproxy.cn/',
+  'https://gh.llkk.cc/',
+  'https://mirror.ghproxy.com/',
+]);
 
 /**
  * A small, public GitHub Release asset used for live mirror probes.
@@ -156,8 +169,8 @@ export async function probeMirror(mirror: Mirror, options: MirrorProbeOptions = 
     const started = nowMs();
     try {
       const headers: Record<string, string> = isDirect
-        ? { Accept: 'application/vnd.github+json', 'Cache-Control': 'no-cache' }
-        : { Range: 'bytes=0-2047', 'Cache-Control': 'no-cache' };
+        ? { Accept: 'application/vnd.github+json' }
+        : { Range: 'bytes=0-2047' };
       if (isDirect && options.githubToken) headers.Authorization = `Bearer ${options.githubToken}`;
       const res = await fetchImpl(target, {
         method: 'GET',
@@ -208,6 +221,27 @@ export function latestMirrorTestAt(mirrors: Mirror[]): number | null {
 
 export function cloneMirrors(mirrors: Mirror[] = DEFAULT_MIRRORS): Mirror[] {
   return mirrors.map((m) => ({ ...m }));
+}
+
+/**
+ * Refresh a persisted pool from an older app version: replace old built-in
+ * lines with the current verified defaults, keep user-added lines, and always
+ * keep the GitHub direct fallback.
+ */
+export function refreshBuiltinMirrors(current: Mirror[]): Mirror[] {
+  const defaults = cloneMirrors(DEFAULT_MIRRORS);
+  const seenPrefixes = new Set(defaults.map((mirror) => mirror.prefix));
+  const custom = current.filter((mirror) => {
+    if (mirror.id === 'direct' || !mirror.prefix || mirror.builtin) return false;
+    if (RETIRED_MIRROR_PREFIXES.has(mirror.prefix)) return false;
+    if (seenPrefixes.has(mirror.prefix)) return false;
+    seenPrefixes.add(mirror.prefix);
+    return true;
+  });
+  const directIndex = defaults.findIndex((mirror) => mirror.id === 'direct');
+  if (directIndex >= 0) defaults.splice(directIndex, 0, ...custom);
+  else defaults.push(...custom);
+  return normalizeMirrors(defaults);
 }
 
 export function mirrorById(id: string | undefined | null, mirrors: Mirror[] = DEFAULT_MIRRORS): Mirror {

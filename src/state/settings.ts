@@ -1,5 +1,12 @@
 import type { Settings } from '../lib/types';
-import { DEFAULT_MIRRORS, cloneMirrors, normalizeMirrors } from '../lib/mirror';
+import {
+  DEFAULT_MIRRORS,
+  MIRROR_DEFAULTS_REVISION,
+  MIRROR_REVISION_STORAGE_KEY,
+  cloneMirrors,
+  normalizeMirrors,
+  refreshBuiltinMirrors,
+} from '../lib/mirror';
 import { loadStored, removeStored, saveStored } from '../lib/storage';
 import { getBridge } from '../platform/bridge';
 
@@ -103,6 +110,17 @@ export function loadSettings(): Settings {
   const creds = loadCredentials();
   const merged: Settings = { ...DEFAULT_SETTINGS, ...stored };
   merged.mirrors = normalizeMirrors(stored.mirrors ?? DEFAULT_MIRRORS);
+  const storedMirrorRevision = loadStored<number>(MIRROR_REVISION_STORAGE_KEY, 0);
+  const mirrorRevisionOutdated =
+    !Number.isFinite(storedMirrorRevision) || storedMirrorRevision < MIRROR_DEFAULTS_REVISION;
+  let mirrorsRefreshed = false;
+  if (mirrorRevisionOutdated) {
+    if (stored.mirrors !== undefined) {
+      const next = refreshBuiltinMirrors(merged.mirrors);
+      mirrorsRefreshed = JSON.stringify(next) !== JSON.stringify(merged.mirrors);
+      merged.mirrors = next;
+    }
+  }
   if (merged.fixedMirror !== 'auto' && !merged.mirrors.some((m) => m.id === merged.fixedMirror)) {
     merged.fixedMirror = 'auto';
   }
@@ -115,6 +133,13 @@ export function loadSettings(): Settings {
     saveCredentials(merged);
     const { githubToken: _g, giteeToken: _t, webdavPassword: _w, ...rest } = stored;
     saveStored('ghrd.settings', rest);
+  }
+  if (mirrorsRefreshed) {
+    const { githubToken: _gm, giteeToken: _gt, webdavPassword: _gw, ...rest } = merged;
+    saveStored('ghrd.settings', rest);
+  }
+  if (mirrorRevisionOutdated) {
+    saveStored(MIRROR_REVISION_STORAGE_KEY, MIRROR_DEFAULTS_REVISION);
   }
   merged.concurrency = Math.min(8, Math.max(1, Number(merged.concurrency) || 4));
   merged.segments = Math.min(8, Math.max(1, Number(merged.segments) || 8));

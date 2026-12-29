@@ -50,6 +50,7 @@ import type {
 import { getBridge, type AndroidUpdateEvent, type DesktopUpdateEvent, type GhdrBridge } from '../platform/bridge';
 import { APP_RELEASE_PAGE_URL, APP_VERSION } from '../lib/version';
 import {
+  buildUpdateDownloadUrls,
   fetchLatestAppRelease,
   isNewerVersion,
   selectUpdateAsset,
@@ -2004,6 +2005,15 @@ export class Store {
     this.updateSettings({ mirrors: next, fixedMirror });
   }
 
+  /** Restore the built-in, live-verified mirror pool (direct fallback is always kept). */
+  resetMirrors(): void {
+    const defaults = cloneMirrors(DEFAULT_MIRRORS);
+    this.updateSettings({ mirrors: defaults, fixedMirror: 'auto' });
+    const proxies = defaults.filter((mirror) => mirror.id !== 'direct').length;
+    this.pushToast(`已恢复默认线路（${proxies} 条代理）`, 'ok');
+    this.addLog('i', 'MirrorPool', '已恢复默认镜像线路', `${proxies} 条代理 + 直连回退`);
+  }
+
   getMirrors(): Mirror[] {
     const mirrors = this.state.settings.mirrors;
     return cloneMirrors(Array.isArray(mirrors) && mirrors.length > 0 ? mirrors : DEFAULT_MIRRORS);
@@ -2552,6 +2562,10 @@ export class Store {
     const mode = update.mode;
     const asset = update.asset;
     const latest = update.latest;
+    // 第三方镜像只有在发布包带 SHA-256 摘要时才参与更新下载，由原生端逐个尝试并校验。
+    const updateUrls = asset.digest
+      ? buildUpdateDownloadUrls(asset.url, this.state.settings.mirrors, this.state.settings.fixedMirror)
+      : [asset.url];
     this.patchUpdate({
       phase: 'downloading',
       progress: 0,
@@ -2582,6 +2596,8 @@ export class Store {
           url: asset.url,
           fileName: asset.name,
           version: latest.version,
+          urls: updateUrls,
+          expectedDigest: asset.digest,
         });
         if (result && result.path) {
           this.patchUpdate({
@@ -2599,6 +2615,8 @@ export class Store {
           mode: 'full',
           url: asset.url,
           fileName: asset.name,
+          urls: updateUrls,
+          expectedDigest: asset.digest,
         });
       }
     } catch (err) {

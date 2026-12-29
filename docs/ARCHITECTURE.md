@@ -52,12 +52,13 @@ hash 路由集中在 `src/state/store.ts` 的 `parseLocation()`：
 
 ## 镜像与下载
 
-- `src/lib/mirror.ts` 定义 `DEFAULT_MIRRORS`（9 条线路，含 ghfast.cc / ghfast.top / gh-proxy.com 等）与 `MirrorRoute`、URL 重写、测速工具。
+- `src/lib/mirror.ts` 定义 `DEFAULT_MIRRORS`（8 条代理线路 + 直连回退，含 gh-proxy.org / gh.monlor.com / cors.isteed.cc / gh.ddlc.top 等）与 `MirrorRoute`、URL 重写、测速工具；已移除解析失效的 ghfast.top / ghfast.cc / ghproxy.cn / gh.llkk.cc / mirror.ghproxy.com，旧版本保存的内置线路池会按 `MIRROR_DEFAULTS_REVISION` 在启动时自动迁移一次（保留自定义线路）。
 - `Settings.mirrors` 持久化用户镜像列表；设置页支持新增、编辑、删除、恢复默认与连通性测速。
 - `src/downloads/engine.ts` 根据设置中的固定线路（或自动选路）决定路由顺序；任务记录镜像 ID / 域名 / 延迟，支持取消后换源重下。
 - 校验：优先使用 Release asset 的 `digest`，其次同版本校验文件；使用 Web Crypto 计算 SHA-256。
 - 桌面端下载由 Rust 命令 `download_start` 在后台流式写入 `.part` 文件（Range 续传、校验重定向、暂停/取消），通过 `download:event` 推送进度、完成、错误等事件；Web / Android 继续使用前端 fetch 分片引擎。
 - 密钥：桌面端使用系统凭据库（`keyring`），不把令牌写入日志；Web 端 localStorage。桌面端更新只提供完整安装包模式（启动快照里的 `updateMode` 固定为 `full`），下载完成后通过系统打开安装包。
+- 应用内更新复用镜像池：`src/lib/update.ts` 解析 GitHub Release 资产的 `digest` 并按当前线路顺序生成候选 URL；桌面 Tauri 与 Android 原生更新下载器依次尝试来源、校验 SHA-256，失败或不一致自动切换下一个来源，没有摘要时只走 GitHub 直连。
 
 ## 代码浏览器
 

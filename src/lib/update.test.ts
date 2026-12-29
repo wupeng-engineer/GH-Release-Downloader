@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildUpdateDownloadUrls,
   compareVersions,
   isNewerVersion,
+  normalizeUpdateDigest,
   parseRelease,
   parseVersion,
   selectUpdateAsset,
   updateModeText,
 } from './update';
+import { DEFAULT_MIRRORS } from './mirror';
 
 const assets = [
   { name: 'GHRD-2.5.0-windows-x64-setup.exe', browser_download_url: 'https://github.com/a/b/releases/download/v2.5.0/setup.exe', size: 100 },
@@ -46,5 +49,33 @@ describe('app update helpers', () => {
     expect(selectUpdateAsset(release, 'windows', 'web')?.name).toBe('GHRD-2.5.0-windows-x64-setup.exe');
     expect(selectUpdateAsset(release, 'android', 'android')?.name).toBe('GHRD-2.5.0-android-release.apk');
     expect(updateModeText('incremental')).toBe('增量更新');
+  });
+
+  it('keeps GitHub SHA-256 digests and builds mirror fallback URLs', () => {
+    const digest = `sha256:${'a'.repeat(64)}`;
+    const release = parseRelease({
+      tag_name: 'v3.0.0',
+      assets: [{
+        name: 'GHRD-3.0.0-windows-x64-setup.exe',
+        browser_download_url: 'https://github.com/a/b/releases/download/v3.0.0/GHRD-3.0.0-windows-x64-setup.exe',
+        size: 100,
+        digest,
+      }],
+    });
+    expect(release.assets[0].digest).toBe(digest);
+    expect(normalizeUpdateDigest(`SHA256:${'A'.repeat(64)}`)).toBe(digest);
+    expect(normalizeUpdateDigest('md5:abc')).toBeUndefined();
+
+    const url = 'https://github.com/a/b/releases/download/v3.0.0/GHRD-3.0.0-windows-x64-setup.exe';
+    const urls = buildUpdateDownloadUrls(url, DEFAULT_MIRRORS, 'auto');
+    expect(urls[0]).toBe(`https://gh-proxy.org/${url}`);
+    expect(urls[urls.length - 1]).toBe(url);
+    expect(new Set(urls).size).toBe(urls.length);
+    expect(urls).toHaveLength(DEFAULT_MIRRORS.length);
+
+    const directFirst = buildUpdateDownloadUrls(url, DEFAULT_MIRRORS, 'direct');
+    expect(directFirst[0]).toBe(url);
+    expect(directFirst[1]).toMatch(/^https:\/\//);
+    expect(buildUpdateDownloadUrls(url, DEFAULT_MIRRORS, 'auto', false)).toEqual([url]);
   });
 });

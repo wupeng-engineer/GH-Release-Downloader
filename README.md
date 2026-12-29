@@ -27,7 +27,7 @@
 - 断点续传、并发分段、暂停 / 继续 / 取消、失败重试、重新下载。
 - SHA-256 校验：优先读取 Release digest，其次同版本校验文件；校验失败会标记并保留文件。
 - 取消后的任务支持重新下载、换源、删除；已完成 / 失败任务的清理与定位。
-- 内置镜像池（GitHub 代理线路）并支持测速、自动选路、手动换源；移动端与桌面端均支持镜像源增删改查与恢复默认。
+- 内置镜像池（GitHub 代理线路，部分来自 MirrorHub 巡检）并支持测速、自动选路、手动换源；移动端与桌面端均支持镜像源增删改查与恢复默认。
 - 下载完成通知、日志与诊断页（环形日志缓冲、按级别筛选、清空确认）。
 
 ### 收藏、订阅与设置
@@ -43,6 +43,7 @@
 - 桌面端（Tauri）：下载完整安装包并启动安装程序（不再提供 NSIS 增量更新）。
 - Android：下载 APK 并通过系统安装器安装，缺少“安装未知应用”权限时自动引导授权。
 - Web 端：跳转到 GitHub Releases 页面手动下载。
+- 更新下载复用镜像线路池：Release 资产提供 SHA-256 digest 时，桌面端与 Android 按当前线路顺序尝试多个来源，安装前校验摘要，失败或摘要不一致自动切换下一来源；没有摘要时仅走 GitHub 直连。
 - 更新弹窗展示版本信息、安装包大小、更新日志（Markdown）、下载进度与错误重试。
 
 ## 支持平台
@@ -252,6 +253,7 @@ keyPassword=******
 ## 安全说明
 
 - Tauri 2 使用系统 WebView（Windows 为 WebView2）加载前端，前端不暴露 Node.js 能力；Rust 后端通过白名单 IPC 命令提供下载、文件、更新等能力，生产包内置 CSP 内容安全策略；导航与外部链接仅允许 `https` / `http`。
+- 应用更新走镜像源时仅接受包裹原始 GitHub 资产地址的 HTTPS 地址，并要求 GitHub Release 提供 SHA-256 digest；下载完成后校验摘要，不一致会删除文件并尝试下一来源，未提供摘要时只允许直连 GitHub。
 - GitHub / Gitee / WebDAV 令牌在桌面端通过系统凭据库（`keyring`：Windows Credential Manager / macOS Keychain / Linux Secret Service）加密保存，Web 端保存在浏览器本地存储。
 - 下载与本地文件操作限制在已授权目录内；Gitee 令牌通过请求头发送，日志与错误信息不输出令牌内容。
 - GitHub Actions 使用固定提交 SHA 的官方 Action，发布作业仅授予 `contents: write`，Android 发布构建支持 keystore 签名。

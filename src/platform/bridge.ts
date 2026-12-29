@@ -61,7 +61,13 @@ interface TauriBootData {
 }
 
 interface NativeAppUpdaterPlugin {
-  download(options: { url: string; fileName: string; version: string }): Promise<{ path: string }>;
+  download(options: {
+    url: string;
+    fileName: string;
+    version: string;
+    urls?: string[];
+    expectedDigest?: string;
+  }): Promise<{ path: string }>;
   install(options: { path: string }): Promise<{ needsPermission?: boolean }>;
   addListener(eventName: 'progress' | 'downloaded' | 'error', listener: (data: AndroidUpdateEvent) => void): Promise<{ remove: () => Promise<void> }>;
 }
@@ -116,10 +122,22 @@ export interface GhdrBridge {
   getVersion(): string;
   /** 桌面端由原生壳返回更新模式（当前为完整安装包）；Web 返回 web。 */
   getUpdateMode?(): UpdateMode;
-  desktopUpdateDownload?(options: { mode: 'incremental' | 'full'; url?: string; fileName?: string }): Promise<void>;
+  desktopUpdateDownload?(options: {
+    mode: 'incremental' | 'full';
+    url?: string;
+    fileName?: string;
+    urls?: string[];
+    expectedDigest?: string;
+  }): Promise<void>;
   desktopUpdateInstall?(): Promise<void>;
   onDesktopUpdateEvent?(cb: (event: DesktopUpdateEvent) => void): () => void;
-  androidUpdateDownload?(options: { url: string; fileName: string; version: string }): Promise<{ path: string }>;
+  androidUpdateDownload?(options: {
+    url: string;
+    fileName: string;
+    version: string;
+    urls?: string[];
+    expectedDigest?: string;
+  }): Promise<{ path: string }>;
   androidUpdateInstall?(path: string): Promise<{ needsPermission?: boolean }>;
   onAndroidUpdateEvent?(cb: (event: AndroidUpdateEvent) => void): () => void;
   window?: {

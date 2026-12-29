@@ -30,7 +30,7 @@ export default function SettingsDownloadScreen() {
   const [mirrorSource, setMirrorSource] = useState(settings.mirrorSourceUrl);
   const [editor, setEditor] = useState<{ mirror: Mirror | null } | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-  const [resetConfirm, setResetConfirm] = useState<'dir' | 'all' | null>(null);
+  const [resetConfirm, setResetConfirm] = useState<'dir' | 'all' | 'mirrors' | null>(null);
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const mirrors = store.getMirrors();
   const testing = Object.keys(mirrorTesting).length > 0;
@@ -145,9 +145,10 @@ export default function SettingsDownloadScreen() {
               <div className="mirror-head-actions">
                 <button className="btn btn--sm" type="button" onClick={() => setEditor({ mirror: null })}><Icon name="plus" size={24} />新增线路</button>
                 <button className="btn btn--sm btn--ghost" type="button" disabled={testing} onClick={() => void store.refreshMirrors()}><Icon name="refresh" size={24} />{testing ? '测速中…' : '测速'}</button>
+                <button className="btn btn--sm btn--ghost" type="button" onClick={() => setResetConfirm('mirrors')}>恢复默认</button>
               </div>
             </div>
-            <p className="form-hint">测速会实际请求公开 Release 测试文件（直连探测 GitHub API）并更新延迟与可用状态；自动选路按延迟从低到高并保留直连回退。</p>
+            <p className="form-hint">测速会实际请求公开 Release 测试文件（直连探测 GitHub API）并更新延迟与可用状态；自动选路按延迟从低到高并保留直连回退。部分线路来自 MirrorHub（节点由 MirrorHub 提供，mirrorhub-feedback.netlify.app），可用性以本地测速为准。</p>
             <div className="mirror-list">
               {mirrors.map((m, i) => {
                 const sig = signalClass(m);
@@ -265,13 +266,15 @@ export default function SettingsDownloadScreen() {
       {editor && <MirrorEditor mirror={editor.mirror} onClose={() => setEditor(null)} />}
       <ConfirmDialog
         open={resetConfirm !== null}
-        title={resetConfirm === 'dir' ? '恢复默认下载目录？' : '恢复默认下载设置？'}
+        title={resetConfirm === 'dir' ? '恢复默认下载目录？' : resetConfirm === 'mirrors' ? '恢复默认镜像线路？' : '恢复默认下载设置？'}
         confirmLabel="恢复默认"
         onCancel={() => setResetConfirm(null)}
         onConfirm={() => {
           if (resetConfirm === 'dir') {
             update({ downloadDir: DEFAULT_DIR });
             store.pushToast('已恢复默认下载目录');
+          } else if (resetConfirm === 'mirrors') {
+            store.resetMirrors();
           } else {
             store.resetSettings();
             setMirrorSource(store.getState().settings.mirrorSourceUrl);
@@ -280,7 +283,7 @@ export default function SettingsDownloadScreen() {
           setResetConfirm(null);
         }}
       >
-        <p>{resetConfirm === 'dir' ? '下载目录将恢复为默认的 Download/GHReleaseDownloader/，已下载的文件不会被移动或删除。' : '下载、并发、镜像池、校验与通知设置都将恢复默认值，自定义镜像线路也会被重置。'}</p>
+        <p>{resetConfirm === 'dir' ? '下载目录将恢复为默认的 Download/GHReleaseDownloader/，已下载的文件不会被移动或删除。' : resetConfirm === 'mirrors' ? '镜像池将恢复为内置的已校验线路，自定义与导入的线路会被移除；直连回退始终保留。' : '下载、并发、镜像池、校验与通知设置都将恢复默认值，自定义镜像线路也会被重置。'}</p>
       </ConfirmDialog>
     </div>
   );

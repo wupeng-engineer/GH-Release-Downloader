@@ -10,6 +10,7 @@ import {
   normalizeMirrors,
   parseMirrorsImport,
   probeMirror,
+  refreshBuiltinMirrors,
   rewriteUrl,
   validateMirrorSource,
 } from './mirror';
@@ -21,15 +22,15 @@ describe('mirror routing', () => {
     expect(rewriteUrl(url, 'direct')).toBe(url);
     const already = `https://gh-proxy.com/${url}`;
     expect(rewriteUrl(already, 'gh-proxy')).toBe(already);
-    expect(rewriteUrl('github.com/a/b', 'ghproxy-net')).toBe('https://ghproxy.net/https://github.com/a/b');
+    expect(rewriteUrl('github.com/a/b', 'ghproxy-monkeyray')).toBe('https://ghproxy.monkeyray.net/https://github.com/a/b');
   });
 
   it('orders routes by latency with pinned mirror first', () => {
-    expect(buildRouteOrder('auto').map((m) => m.id)).toEqual(['gh-proxy', 'ghfast', 'ghfast-cc', 'direct']);
-    expect(buildRouteOrder('gitmirror').map((m) => m.id)).toEqual(['gitmirror', 'gh-proxy', 'ghfast', 'direct']);
-    expect(nextMirror('gh-proxy', 'auto')).toBe('ghfast');
+    expect(buildRouteOrder('auto').map((m) => m.id)).toEqual(['gh-proxy-org', 'gh-monlor', 'cors-isteed', 'direct']);
+    expect(buildRouteOrder('gh-ddlc').map((m) => m.id)).toEqual(['gh-ddlc', 'gh-proxy-org', 'gh-monlor', 'direct']);
+    expect(nextMirror('gh-proxy-org', 'auto')).toBe('gh-monlor');
     expect(nextMirror('direct', 'auto')).toBeNull();
-    expect(nextMirror('gitmirror', 'gitmirror')).toBe('gh-proxy');
+    expect(nextMirror('gh-ddlc', 'gh-ddlc')).toBe('gh-proxy-org');
   });
 
   it('classifies latency and validates mirror source', () => {
@@ -43,9 +44,9 @@ describe('mirror routing', () => {
   });
 
   it('requires HTTPS mirror prefixes except loopback hosts', () => {
-    expect(normalizeMirrorPrefix('https://ghfast.top')).toBe('https://ghfast.top/');
-    expect(normalizeMirrorPrefix('http://ghfast.top/')).toBe('');
-    expect(normalizeMirrorPrefix('https://user:pass@ghfast.top/')).toBe('');
+    expect(normalizeMirrorPrefix('https://gh-proxy.org')).toBe('https://gh-proxy.org/');
+    expect(normalizeMirrorPrefix('http://gh-proxy.org/')).toBe('');
+    expect(normalizeMirrorPrefix('https://user:pass@gh-proxy.org/')).toBe('');
     expect(normalizeMirrorPrefix('http://127.0.0.1:8080')).toBe('http://127.0.0.1:8080/');
     expect(normalizeMirrorPrefix('http://localhost:8080/mirror')).toBe('http://localhost:8080/mirror/');
   });
@@ -58,15 +59,19 @@ describe('mirror routing', () => {
     expect(mirrors[0].lastTestOk).toBe(false);
     expect(mirrors[0].lastTestError).toBe('超时');
     expect(latestMirrorTestAt(mirrors)).toBe(2000);
-    expect(buildRouteOrder('auto', mirrors).map((m) => m.id).slice(0, 2)).toEqual(['ghfast', 'gh-proxy']);
+    expect(buildRouteOrder('auto', mirrors).map((m) => m.id).slice(0, 2)).toEqual([DEFAULT_MIRRORS[1].id, DEFAULT_MIRRORS[0].id]);
   });
 
   it('probes a proxy with a ranged request and validates content', async () => {
-    const seen: Array<{ url: string; range?: string }> = [];
+    const seen: Array<{ url: string; range?: string; cacheControl?: string }> = [];
     const mirror = normalizeMirrors([{ ...DEFAULT_MIRRORS[0], prefix: 'https://example.test/' }])[0];
     const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const headers = new Headers(init?.headers);
-      seen.push({ url: String(input), range: headers.get('range') ?? undefined });
+      seen.push({
+        url: String(input),
+        range: headers.get('range') ?? undefined,
+        cacheControl: headers.get('cache-control') ?? undefined,
+      });
       return new Response('sha256  gh_2.63.2_linux_386.deb', { status: 200 });
     }) as typeof fetch;
     const result = await probeMirror(mirror, { fetchImpl, samples: 2, timeoutMs: 1000 });
@@ -76,6 +81,7 @@ describe('mirror routing', () => {
     expect(seen).toHaveLength(2);
     expect(seen[0].url).toContain('https://example.test/https://github.com/cli/cli/releases/download/');
     expect(seen[0].range).toBe('bytes=0-2047');
+    expect(seen[0].cacheControl).toBeUndefined();
   });
 
   it('reports failed probes and probes direct via GitHub API', async () => {
@@ -105,7 +111,7 @@ describe('mirror routing', () => {
     const parsed = JSON.parse(exported) as { format: string; mirrors: Array<{ name: string; prefix: string; note: string }> };
     expect(parsed.format).toBe('ghrd-mirrors');
     expect(parsed.mirrors).toHaveLength(8);
-    expect(parsed.mirrors.some((m) => m.prefix === 'https://ghfast.cc/')).toBe(true);
+    expect(parsed.mirrors.some((m) => m.prefix === 'https://gh-proxy.org/')).toBe(true);
 
     const edited = {
       ...parsed,
@@ -120,6 +126,22 @@ describe('mirror routing', () => {
     });
     expect(result.mirrors.some((m) => m.id === 'direct')).toBe(true);
     expect(result.mirrors.find((m) => m.prefix === 'https://gh-proxy.com/')?.id).toBe('gh-proxy');
+  });
+
+  it('refreshes retired built-in lines and keeps custom lines', () => {
+    const legacy = normalizeMirrors([
+      { id: 'gh-proxy', name: 'GH-Proxy', prefix: 'https://gh-proxy.com/', builtin: true },
+      { id: 'ghfast', name: 'GHFast', prefix: 'https://ghfast.top/', builtin: true },
+      { id: 'custom-keep', name: 'My Mirror', prefix: 'https://mirror.example.com/', builtin: false },
+      { id: 'direct', name: 'GitHub 直连', prefix: '', builtin: true },
+    ]);
+    const refreshed = refreshBuiltinMirrors(legacy);
+    expect(refreshed.some((m) => m.prefix === 'https://ghfast.top/')).toBe(false);
+    expect(refreshed.some((m) => m.prefix === 'https://gh-proxy.org/')).toBe(true);
+    expect(refreshed.find((m) => m.id === 'custom-keep')?.name).toBe('My Mirror');
+    expect(refreshed.filter((m) => m.id === 'direct')).toHaveLength(1);
+    expect(refreshed).toHaveLength(DEFAULT_MIRRORS.length + 1);
+    expect(DEFAULT_MIRRORS.every((m) => m.id === 'direct' || m.prefix.startsWith('https://'))).toBe(true);
   });
 
   it('rejects malformed mirror import files with readable errors', () => {

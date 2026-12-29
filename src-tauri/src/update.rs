@@ -19,6 +19,10 @@ pub struct UpdateDownloadOptions {
     pub url: String,
     #[serde(default)]
     pub file_name: String,
+    #[serde(default)]
+    pub urls: Vec<String>,
+    #[serde(default)]
+    pub expected_digest: Option<String>,
 }
 
 pub struct UpdateState {
@@ -113,6 +117,57 @@ fn sanitize_update_file_name(raw: &str, url: &str) -> Result<String, String> {
     Ok(base)
 }
 
+fn normalize_update_digest(raw: Option<&str>) -> Result<Option<String>, String> {
+    let Some(value) = raw.map(str::trim).filter(|value| !value.is_empty()) else {
+        return Ok(None);
+    };
+    let lower = value.to_lowercase();
+    let hex = lower.strip_prefix("sha256:").unwrap_or(&lower);
+    if hex.len() == 64 && hex.chars().all(|c| c.is_ascii_hexdigit()) {
+        Ok(Some(hex.to_string()))
+    } else {
+        Err("更新包校验摘要无效".into())
+    }
+}
+
+/// Build the ordered download candidates. Mirror URLs are only accepted when
+/// they wrap the original GitHub asset URL and a SHA-256 digest is available.
+fn update_download_candidates(
+    url: &str,
+    urls: &[String],
+    expected_digest: &Option<String>,
+) -> Result<Vec<String>, String> {
+    if !net::is_allowed_update_asset_url(url) {
+        return Err("不支持的更新下载地址".into());
+    }
+    let mut candidates: Vec<String> = Vec::new();
+    for candidate in urls {
+        let candidate = candidate.trim();
+        if candidate.is_empty() {
+            continue;
+        }
+        if candidate == url {
+            if !candidates.iter().any(|item| item == url) {
+                candidates.push(url.to_string());
+            }
+            continue;
+        }
+        if expected_digest.is_none()
+            || !candidate.ends_with(url)
+            || !net::is_allowed_download_url(candidate)
+        {
+            continue;
+        }
+        if !candidates.iter().any(|item| item == candidate) {
+            candidates.push(candidate.to_string());
+        }
+    }
+    if !candidates.iter().any(|item| item == url) {
+        candidates.push(url.to_string());
+    }
+    Ok(candidates)
+}
+
 #[tauri::command]
 pub async fn update_download(
     app: AppHandle,
@@ -124,29 +179,54 @@ pub async fn update_download(
         return Err("当前桌面版本不支持增量更新，请使用完整安装包".into());
     }
     let url = options.url.trim().to_string();
-    if !net::is_allowed_update_asset_url(&url) {
-        return Err("不支持的更新下载地址".into());
-    }
+    let expected_digest = normalize_update_digest(options.expected_digest.as_deref())?;
+    let candidates = update_download_candidates(&url, &options.urls, &expected_digest)?;
     let file_name = sanitize_update_file_name(&options.file_name, &url)?;
     let target = fsutil::app_data_dir(&app)?.join("updates").join(&file_name);
     state.set_pending(Some(target));
     let client = http.0.clone();
     let app_handle = app.clone();
     tauri::async_runtime::spawn(async move {
-        if let Err(message) = download_full_update(&app_handle, &client, &url, &file_name).await {
-            app_handle.state::<UpdateState>().set_pending(None);
-            emit(
+        let mut last_error = String::from("更新下载失败");
+        for (index, candidate) in candidates.iter().enumerate() {
+            match download_full_update(
                 &app_handle,
-                UpdateEvent {
-                    message: Some(message),
-                    percent: None,
-                    transferred: None,
-                    total: None,
-                    file_path: None,
-                    ..UpdateEvent::simple("error", Some("full"))
-                },
-            );
+                &client,
+                candidate,
+                &file_name,
+                expected_digest.as_deref(),
+            )
+            .await
+            {
+                Ok(()) => return,
+                Err(message) => {
+                    last_error = message;
+                    if index + 1 < candidates.len() {
+                        emit(
+                            &app_handle,
+                            UpdateEvent {
+                                percent: Some(0.0),
+                                transferred: Some(0),
+                                total: None,
+                                ..UpdateEvent::simple("progress", Some("full"))
+                            },
+                        );
+                    }
+                }
+            }
         }
+        app_handle.state::<UpdateState>().set_pending(None);
+        emit(
+            &app_handle,
+            UpdateEvent {
+                message: Some(last_error),
+                percent: None,
+                transferred: None,
+                total: None,
+                file_path: None,
+                ..UpdateEvent::simple("error", Some("full"))
+            },
+        );
     });
     Ok(())
 }
@@ -156,6 +236,7 @@ async fn download_full_update(
     client: &reqwest::Client,
     url: &str,
     file_name: &str,
+    expected_digest: Option<&str>,
 ) -> Result<(), String> {
     let dir = fsutil::app_data_dir(app)?.join("updates");
     tokio::fs::create_dir_all(&dir)
@@ -222,6 +303,19 @@ async fn download_full_update(
     tokio::fs::rename(&part, &target)
         .await
         .map_err(|error| error.to_string())?;
+    if let Some(expected) = expected_digest {
+        match fsutil::sha256_file(&target).await {
+            Ok(actual) if actual.eq_ignore_ascii_case(expected) => {}
+            Ok(_) => {
+                let _ = tokio::fs::remove_file(&target).await;
+                return Err("更新包 SHA-256 校验失败".into());
+            }
+            Err(error) => {
+                let _ = tokio::fs::remove_file(&target).await;
+                return Err(error);
+            }
+        }
+    }
     emit(
         app,
         UpdateEvent {
@@ -260,7 +354,7 @@ pub async fn update_install(app: AppHandle, state: State<'_, UpdateState>) -> Re
 
 #[cfg(test)]
 mod tests {
-    use super::sanitize_update_file_name;
+    use super::{normalize_update_digest, sanitize_update_file_name, update_download_candidates};
 
     #[test]
     fn update_file_name_requires_ghrd_prefix_and_installer_extension() {
@@ -289,5 +383,39 @@ mod tests {
             "https://github.com/x"
         )
         .is_err());
+    }
+
+    #[test]
+    fn update_digest_must_be_sha256() {
+        assert_eq!(normalize_update_digest(None).unwrap(), None);
+        let hex = "a".repeat(64);
+        assert_eq!(
+            normalize_update_digest(Some(&format!("SHA256:{}", hex.to_uppercase()))).unwrap(),
+            Some(hex)
+        );
+        assert!(normalize_update_digest(Some("md5:abc")).is_err());
+        assert!(normalize_update_digest(Some(&"z".repeat(64))).is_err());
+    }
+
+    #[test]
+    fn update_candidates_allow_mirrors_only_with_digest() {
+        let url = "https://github.com/owner/repo/releases/download/v3.0.0/GHRD-3.0.0-windows-x64-setup.exe";
+        let mirror = format!("https://gh-proxy.org/{url}");
+        let digest = Some("a".repeat(64));
+        let list = vec![mirror.clone(), url.to_string()];
+        assert_eq!(
+            update_download_candidates(url, &list, &digest).unwrap(),
+            vec![mirror.clone(), url.to_string()]
+        );
+        assert_eq!(
+            update_download_candidates(url, &list, &None).unwrap(),
+            vec![url.to_string()]
+        );
+        let invalid = vec!["https://evil.example/x.exe".to_string()];
+        assert_eq!(
+            update_download_candidates(url, &invalid, &digest).unwrap(),
+            vec![url.to_string()]
+        );
+        assert!(update_download_candidates("https://example.com/x.exe", &[], &digest).is_err());
     }
 }

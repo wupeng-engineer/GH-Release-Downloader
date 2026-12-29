@@ -49,7 +49,7 @@ export default function SettingsAboutScreen() {
           </button>
           <button className="set-row" type="button" onClick={() => store.updateSettings({ autoDownloadUpdates: !settings.autoDownloadUpdates })}>
             <span className="set-glyph"><Icon name="download" size={24} /></span>
-            <span className="set-main"><span className="set-title">自动下载应用更新</span><span className="set-sub">发现新版本后立即下载安装包（浏览器端不适用）</span></span>
+            <span className="set-main"><span className="set-title">自动下载应用更新</span><span className="set-sub">发现新版本后立即下载安装包，优先镜像线路并校验 SHA-256（浏览器端不适用）</span></span>
             <span className="set-value">{settings.autoDownloadUpdates ? '已开启' : '已关闭'}</span>
           </button>
           <button className="set-row" type="button" disabled={update.phase === 'checking'} onClick={() => void store.checkAppUpdate({ manual: true })}>

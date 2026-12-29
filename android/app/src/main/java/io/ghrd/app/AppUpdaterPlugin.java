@@ -9,6 +9,7 @@ import android.provider.Settings;
 
 import androidx.core.content.FileProvider;
 
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -16,11 +17,15 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -48,6 +53,71 @@ public class AppUpdaterPlugin extends Plugin {
         } catch (Exception ignored) {
             return false;
         }
+    }
+
+    private boolean isPrivateHost(String rawHost) {
+        String host = rawHost == null ? "" : rawHost.toLowerCase(Locale.ROOT);
+        if (host.startsWith("[") && host.endsWith("]")) host = host.substring(1, host.length() - 1);
+        while (host.endsWith(".")) host = host.substring(0, host.length() - 1);
+        if (host.isEmpty()
+            || host.equals("localhost")
+            || host.endsWith(".localhost")
+            || host.endsWith(".local")
+            || host.endsWith(".internal")) return true;
+        if (host.matches("^\\d{1,3}(\\.\\d{1,3}){3}$")) {
+            String[] parts = host.split("\\.");
+            int a = Integer.parseInt(parts[0]);
+            int b = Integer.parseInt(parts[1]);
+            return a == 0 || a == 10 || a == 127 || (a == 169 && b == 254)
+                || (a == 172 && b >= 16 && b <= 31)
+                || (a == 192 && b == 168)
+                || (a == 100 && b >= 64 && b <= 127)
+                || a >= 224;
+        }
+        if (host.contains(":")) {
+            return host.equals("::") || host.equals("::1") || host.startsWith("fc")
+                || host.startsWith("fd") || host.startsWith("fe8") || host.startsWith("fe9")
+                || host.startsWith("fea") || host.startsWith("feb") || host.startsWith("ff");
+        }
+        return false;
+    }
+
+    private boolean isAllowedRemoteHttps(String raw) {
+        try {
+            URL url = new URL(raw);
+            if (!"https".equalsIgnoreCase(url.getProtocol())) return false;
+            if (url.getUserInfo() != null) return false;
+            String host = url.getHost();
+            return host != null && !host.isEmpty() && !isPrivateHost(host);
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private boolean isAllowedMirrorUpdateUrl(String raw, String baseUrl) {
+        return raw.endsWith(baseUrl) && isAllowedRemoteHttps(raw);
+    }
+
+    private String normalizeDigest(String raw) {
+        if (raw == null) return null;
+        String value = raw.trim().toLowerCase(Locale.ROOT);
+        if (value.isEmpty()) return null;
+        if (value.startsWith("sha256:")) value = value.substring(7);
+        if (!value.matches("^[0-9a-f]{64}$")) throw new IllegalArgumentException("更新包校验摘要无效");
+        return value;
+    }
+
+    private String sha256Hex(File file) throws Exception {
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+        try (InputStream in = new FileInputStream(file)) {
+            byte[] buffer = new byte[64 * 1024];
+            int read;
+            while ((read = in.read(buffer)) != -1) digest.update(buffer, 0, read);
+        }
+        byte[] bytes = digest.digest();
+        StringBuilder builder = new StringBuilder(bytes.length * 2);
+        for (byte value : bytes) builder.append(String.format(Locale.ROOT, "%02x", value));
+        return builder.toString();
     }
 
     private String safeApkName(String raw) {
@@ -106,88 +176,127 @@ public class AppUpdaterPlugin extends Plugin {
             call.reject(error.getMessage());
             return;
         }
-
-        executor.execute(() -> {
-            HttpURLConnection connection = null;
-            File part = null;
-            try {
-                File dir = new File(getContext().getCacheDir(), "updates");
-                if (!dir.exists() && !dir.mkdirs()) throw new IOException("无法创建更新目录");
-                File target = new File(dir, fileName);
-                part = new File(dir, fileName + ".part");
-                if (part.exists() && !part.delete()) throw new IOException("无法清理旧的更新文件");
-
-                URL current = new URL(url);
-                HttpURLConnection response = null;
-                for (int redirect = 0; redirect <= 5; redirect += 1) {
-                    if (!isAllowedUpdateUrl(current.toString())) throw new IOException("更新地址不受信任");
-                    HttpURLConnection candidate = (HttpURLConnection) current.openConnection();
-                    candidate.setInstanceFollowRedirects(false);
-                    candidate.setConnectTimeout(15000);
-                    candidate.setReadTimeout(30000);
-                    candidate.setRequestProperty("User-Agent", "GHRD-Android/" + BuildConfig.VERSION_NAME);
-                    candidate.setRequestProperty("Accept", "application/octet-stream");
-                    int code = candidate.getResponseCode();
-                    if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
-                        String location = candidate.getHeaderField("Location");
-                        candidate.disconnect();
-                        if (location == null || location.isEmpty()) throw new IOException("更新重定向缺少目标地址");
-                        current = new URL(current, location);
+        final String expectedDigest;
+        final List<String> candidates = new ArrayList<>();
+        try {
+            expectedDigest = normalizeDigest(call.getString("expectedDigest"));
+            JSArray rawUrls = call.getArray("urls");
+            if (rawUrls != null) {
+                for (int index = 0; index < rawUrls.length(); index += 1) {
+                    String candidate = rawUrls.optString(index, "").trim();
+                    if (candidate.isEmpty()) continue;
+                    if (candidate.equals(url)) {
+                        if (!candidates.contains(url)) candidates.add(url);
                         continue;
                     }
-                    if (code != 200) {
-                        candidate.disconnect();
-                        throw new IOException("更新下载失败（HTTP " + code + "）");
-                    }
-                    response = candidate;
-                    break;
+                    if (expectedDigest == null || !isAllowedMirrorUpdateUrl(candidate, url)) continue;
+                    if (!candidates.contains(candidate)) candidates.add(candidate);
                 }
-                if (response == null) throw new IOException("更新重定向次数过多");
-                connection = response;
-                long total = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
-                    ? connection.getContentLengthLong()
-                    : connection.getContentLength();
-                long downloaded = 0;
-                long lastEmit = 0;
-                try (InputStream in = connection.getInputStream(); FileOutputStream out = new FileOutputStream(part)) {
-                    byte[] buffer = new byte[64 * 1024];
-                    int read;
-                    while ((read = in.read(buffer)) != -1) {
-                        out.write(buffer, 0, read);
-                        downloaded += read;
-                        long now = System.currentTimeMillis();
-                        if (now - lastEmit >= 200) {
-                            lastEmit = now;
-                            emitProgress(downloaded, total);
+            }
+        } catch (IllegalArgumentException error) {
+            call.reject(error.getMessage());
+            return;
+        }
+        if (!candidates.contains(url)) candidates.add(url);
+
+        executor.execute(() -> {
+            File dir = new File(getContext().getCacheDir(), "updates");
+            if (!dir.exists() && !dir.mkdirs()) {
+                emitError("无法创建更新目录");
+                mainHandler.post(() -> call.reject("无法创建更新目录"));
+                return;
+            }
+            File target = new File(dir, fileName);
+            File part = new File(dir, fileName + ".part");
+            String lastError = "更新下载失败";
+            for (String candidateUrl : candidates) {
+                HttpURLConnection connection = null;
+                try {
+                    if (part.exists() && !part.delete()) throw new IOException("无法清理旧的更新文件");
+                    URL current = new URL(candidateUrl);
+                    HttpURLConnection response = null;
+                    for (int redirect = 0; redirect <= 5; redirect += 1) {
+                        String currentUrl = current.toString();
+                        boolean hopAllowed = expectedDigest != null
+                            ? isAllowedRemoteHttps(currentUrl)
+                            : isAllowedUpdateUrl(currentUrl);
+                        if (!hopAllowed) throw new IOException("更新地址不受信任");
+                        HttpURLConnection probe = (HttpURLConnection) current.openConnection();
+                        probe.setInstanceFollowRedirects(false);
+                        probe.setConnectTimeout(15000);
+                        probe.setReadTimeout(30000);
+                        probe.setRequestProperty("User-Agent", "GHRD-Android/" + BuildConfig.VERSION_NAME);
+                        probe.setRequestProperty("Accept", "application/octet-stream");
+                        int code = probe.getResponseCode();
+                        if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+                            String location = probe.getHeaderField("Location");
+                            probe.disconnect();
+                            if (location == null || location.isEmpty()) throw new IOException("更新重定向缺少目标地址");
+                            current = new URL(current, location);
+                            continue;
+                        }
+                        if (code != 200) {
+                            probe.disconnect();
+                            throw new IOException("更新下载失败（HTTP " + code + "）");
+                        }
+                        response = probe;
+                        break;
+                    }
+                    if (response == null) throw new IOException("更新重定向次数过多");
+                    connection = response;
+                    long total = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
+                        ? connection.getContentLengthLong()
+                        : connection.getContentLength();
+                    long downloaded = 0;
+                    long lastEmit = 0;
+                    try (InputStream in = connection.getInputStream(); FileOutputStream out = new FileOutputStream(part)) {
+                        byte[] buffer = new byte[64 * 1024];
+                        int read;
+                        while ((read = in.read(buffer)) != -1) {
+                            out.write(buffer, 0, read);
+                            downloaded += read;
+                            long now = System.currentTimeMillis();
+                            if (now - lastEmit >= 200) {
+                                lastEmit = now;
+                                emitProgress(downloaded, total);
+                            }
+                        }
+                        out.flush();
+                    }
+                    if (expectedDigest != null) {
+                        String actual = sha256Hex(part);
+                        if (!expectedDigest.equalsIgnoreCase(actual)) {
+                            throw new IOException("更新包 SHA-256 校验失败");
                         }
                     }
-                    out.flush();
+                    if (target.exists() && !target.delete()) throw new IOException("无法替换旧的更新包");
+                    if (!part.renameTo(target)) throw new IOException("无法保存更新包");
+                    emitProgress(target.length(), target.length());
+                    final String path = target.getAbsolutePath();
+                    JSObject done = new JSObject();
+                    done.put("type", "downloaded");
+                    done.put("percent", 100);
+                    done.put("downloadedBytes", target.length());
+                    done.put("totalBytes", target.length());
+                    done.put("path", path);
+                    emit(done);
+                    mainHandler.post(() -> {
+                        JSObject result = new JSObject();
+                        result.put("path", path);
+                        call.resolve(result);
+                    });
+                    return;
+                } catch (Exception error) {
+                    lastError = error.getMessage() == null ? "更新下载失败" : error.getMessage();
+                    //noinspection ResultOfMethodCallIgnored
+                    part.delete();
+                } finally {
+                    if (connection != null) connection.disconnect();
                 }
-                if (target.exists() && !target.delete()) throw new IOException("无法替换旧的更新包");
-                if (!part.renameTo(target)) throw new IOException("无法保存更新包");
-                part = null;
-                emitProgress(target.length(), target.length());
-                final String path = target.getAbsolutePath();
-                JSObject done = new JSObject();
-                done.put("type", "downloaded");
-                done.put("percent", 100);
-                done.put("downloadedBytes", target.length());
-                done.put("totalBytes", target.length());
-                done.put("path", path);
-                emit(done);
-                mainHandler.post(() -> {
-                    JSObject result = new JSObject();
-                    result.put("path", path);
-                    call.resolve(result);
-                });
-            } catch (Exception error) {
-                if (part != null) part.delete();
-                String message = error.getMessage() == null ? "更新下载失败" : error.getMessage();
-                emitError(message);
-                mainHandler.post(() -> call.reject(message));
-            } finally {
-                if (connection != null) connection.disconnect();
             }
+            final String message = lastError;
+            emitError(message);
+            mainHandler.post(() -> call.reject(message));
         });
     }
 
