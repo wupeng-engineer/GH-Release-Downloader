@@ -8,6 +8,7 @@ import { DskSidebar, DskStatusbar, DskTitlebar } from '../ui/DesktopShell';
 import { EmptyHint } from '../ui/Shell';
 import { CodeBrowser } from '../ui/CodeBrowser';
 import { ReleaseDispatchHero } from '../ui/ReleaseDispatch';
+import { RepoDescription } from '../ui/RepoDescription';
 
 const PLATFORM_OPTIONS: { value: AccountPlatform; label: string }[] = [
   { value: 'all', label: '全部平台' },
@@ -408,7 +409,7 @@ export default function DesktopHomeScreen() {
                     <div className="dsk-detail-title">
                       <h1>{repo.name}</h1>
                       <div className="full">{repo.owner}/{repo.name} · {repo.license || '未声明许可证'} · {repo.language || '—'}</div>
-                      <div className="dsk-detail-desc">{repo.desc}</div>
+                      <RepoDescription text={repo.desc} className="dsk-detail-desc" />
                       <div className="dsk-detail-stats">
                         <span><Icon name="star" size={13} /><strong>{repo.starsText}</strong> Star</span>
                         <span><Icon name="package" size={13} /><strong>{assets.length}</strong> 个资产</span>

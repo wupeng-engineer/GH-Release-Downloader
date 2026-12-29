@@ -3,6 +3,7 @@ import { store, useAppState } from '../state/store';
 import { Icon } from './Icon';
 import { EmptyHint } from './Shell';
 import { formatBytes, timeAgo } from '../lib/format';
+import { RepoDescription } from './RepoDescription';
 
 export interface InlineRepoDetailProps {
   host: 'github' | 'gitee';
@@ -104,7 +105,7 @@ export function InlineRepoDetail({ host, owner, name, onClose }: InlineRepoDetai
             </div>
           </div>
         </div>
-        {repo.desc && <p className="mine-repo-desc">{repo.desc}</p>}
+        {repo.desc && <RepoDescription text={repo.desc} className="mine-repo-desc" />}
         <div className="mine-repo-stats">
           <span><Icon name="star" size={14} />{repo.starsText} Star</span>
           <span><Icon name="clock" size={14} />{timeAgo(repo.updatedAt)}</span>

@@ -251,7 +251,7 @@ html[data-state="discover"] .dsk-left-discover { display: flex; }
 .dsk-detail-title { flex: 1; min-width: 0; }
 .dsk-detail-title h1 { font-size: 18px; font-weight: 700; letter-spacing: -.025em; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dsk-detail-title .full { font-family: var(--font-mono); font-size: 9.5px; color: var(--color-muted); margin-top: 2px; overflow-wrap: anywhere; }
-.dsk-detail-desc { font-size: 11.5px; color: var(--color-muted); margin-top: 4px; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+.dsk-detail-desc { font-size: 11.5px; color: var(--color-muted); margin-top: 4px; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
 .dsk-detail-stats { display: flex; align-items: center; gap: 10px; margin-top: 5px; font-family: var(--font-mono); font-size: 9.5px; color: var(--color-muted); flex-wrap: wrap; }
 .dsk-detail-stats span { display: inline-flex; align-items: center; gap: 3px; }
 .dsk-detail-stats .icon { width: 11px; height: 11px; }

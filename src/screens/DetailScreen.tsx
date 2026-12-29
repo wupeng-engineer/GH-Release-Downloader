@@ -7,6 +7,7 @@ import { formatBytes, timeAgo, formatDate } from '../lib/format';
 import { platformMatches } from '../lib/platform';
 import { formatDigestLines } from '../lib/verify';
 import { CodeBrowser } from '../ui/CodeBrowser';
+import { RepoDescription } from '../ui/RepoDescription';
 
 const PLATFORM_CHIPS: { value: AccountPlatform; label: string }[] = [
   { value: 'all', label: '全部平台' },
@@ -249,7 +250,7 @@ export default function DetailScreen() {
             </div>
             {repo.latestVersion && repo.latestVersion !== '—' && <span className="rr-ver" style={{ fontFamily: 'var(--font-mono)', fontSize: 10.5, paddingTop: 4 }}>{repo.latestVersion}</span>}
           </div>
-          <div className="hero-desc">{repo.desc || '暂无描述'}</div>
+          <RepoDescription text={repo.desc} className="hero-desc" />
           <div className="hero-stats">
             <span><Icon name="star" /> <strong>{repo.starsText}</strong></span>
             <span><Icon name="code" />{repo.language || '—'}</span>
