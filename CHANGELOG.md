@@ -2,6 +2,21 @@
 
 本文件记录 GH Release Downloader 的重要功能、修复与安全改动，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [3.0.4] - 2026-12-29
+
+### 新增
+
+- 官网与 App 新增「Release 调度台」动态首屏：官网首页票据加入线路与校验章动画；App 按版本首次启动时播放票据、线路和校验章动画，首页增加可折叠 Release Sheet，桌面端与折叠屏空详情面板展示同一票据；支持减少动态效果和跳过动画。
+
+### 修复
+
+- 修复官网移动端菜单按钮未右对齐导致菜单弹层超出屏幕左侧的问题，并限制弹层高度与内部滚动。
+
+### 变更
+
+- 重构 README；官网移除过时的签名、WebDAV 与平台说明，补充 WebP 截图、JSON-LD、sitemap 日期自动更新和 CSS/JS 版本缓存参数。
+- 新增本地验证、发版准备与状态检查、镜像探测脚本，`version:sync` 同步更新 Cargo.lock。
+
 ## [3.0.3] - 2026-12-29
 
 ### 修复
