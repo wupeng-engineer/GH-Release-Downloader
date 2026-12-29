@@ -60,6 +60,14 @@ def main():
     ico_sizes = [16, 24, 32, 48, 64, 128, 256]
     master.save(build / "icon.ico", format="ICO", sizes=[(s, s) for s in ico_sizes])
 
+    tauri = ROOT / "src-tauri" / "icons"
+    tauri.mkdir(parents=True, exist_ok=True)
+    master.resize((32, 32), Image.LANCZOS).save(tauri / "32x32.png")
+    master.resize((128, 128), Image.LANCZOS).save(tauri / "128x128.png")
+    master.resize((256, 256), Image.LANCZOS).save(tauri / "128x128@2x.png")
+    master.save(tauri / "icon.png")
+    master.save(tauri / "icon.ico", format="ICO", sizes=[(s, s) for s in ico_sizes])
+
     densities = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
     for name, legacy in densities.items():
         folder = ROOT / "android" / "app" / "src" / "main" / "res" / f"mipmap-{name}"

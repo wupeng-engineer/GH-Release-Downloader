@@ -52,7 +52,7 @@ function cleanCredentials(value: Partial<StoredTokens> | null | undefined): Stor
 export function loadCredentials(): StoredTokens {
   const legacy = cleanCredentials(loadStored<Partial<StoredTokens>>('ghrd.credentials', {}));
   const bridge = getBridge();
-  if (bridge.isElectron && bridge.readSecrets) {
+  if (bridge.isDesktop && bridge.readSecrets) {
     const secure = bridge.readSecrets();
     if (secure && secure.available) {
       const current = cleanCredentials(secure);
@@ -78,9 +78,22 @@ export function loadCredentials(): StoredTokens {
 export function saveCredentials(settings: Pick<Settings, 'githubToken' | 'giteeToken' | 'webdavPassword'>): void {
   const data: StoredTokens = cleanCredentials(settings);
   const bridge = getBridge();
-  if (bridge.isElectron && bridge.writeSecrets && bridge.writeSecrets(data)) {
-    removeStored('ghrd.credentials');
-    return;
+  if (bridge.isDesktop && bridge.writeSecrets) {
+    const result = bridge.writeSecrets(data);
+    if (result === true) {
+      removeStored('ghrd.credentials');
+      return;
+    }
+    if (result instanceof Promise) {
+      // 原生密钥写回是异步的：先保留本地副本，写入成功后再移除，失败时不丢令牌。
+      saveStored('ghrd.credentials', data);
+      void result
+        .then((ok) => {
+          if (ok) removeStored('ghrd.credentials');
+        })
+        .catch(() => undefined);
+      return;
+    }
   }
   saveStored('ghrd.credentials', data);
 }

@@ -7,6 +7,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const pkgPath = path.join(root, 'package.json');
 const versionTsPath = path.join(root, 'src', 'lib', 'version.ts');
 const gradlePath = path.join(root, 'android', 'app', 'build.gradle');
+const tauriConfPath = path.join(root, 'src-tauri', 'tauri.conf.json');
+const cargoPath = path.join(root, 'src-tauri', 'Cargo.toml');
 const rawArgs = process.argv.slice(2);
 const flags = new Set(rawArgs);
 const checkOnly = flags.has('--check');
@@ -19,7 +21,7 @@ function fail(message) {
 
 if (flags.has('--help') || flags.has('-h')) {
   console.log(`用法:
-  node scripts/sync-version.mjs           以 package.json 为准同步 src/lib/version.ts
+  node scripts/sync-version.mjs           以 package.json 为准同步 src/lib/version.ts、src-tauri/tauri.conf.json 与 src-tauri/Cargo.toml
   node scripts/sync-version.mjs --check   校验生成文件是否已同步（CI 使用）
   node scripts/sync-version.mjs --tag     同步后按 package.json 版本创建 v<version> git tag
 
@@ -65,11 +67,33 @@ if (existsSync(gradlePath)) {
   fail('缺少 android/app/build.gradle');
 }
 
+const tauriConfBefore = existsSync(tauriConfPath) ? readFileSync(tauriConfPath, 'utf8') : null;
+const tauriConfPattern = /("version":\s*")[^"]*(")/;
+if (tauriConfBefore !== null && !tauriConfPattern.test(tauriConfBefore)) {
+  fail('src-tauri/tauri.conf.json 缺少 version 字段');
+}
+const tauriConfAfter = tauriConfBefore === null
+  ? null
+  : tauriConfBefore.replace(tauriConfPattern, `$1${version}$2`);
+
+const cargoBefore = existsSync(cargoPath) ? readFileSync(cargoPath, 'utf8') : null;
+const cargoPattern = /(\[package\][\s\S]*?\nversion = ")[^"]*(")/;
+if (cargoBefore !== null && !cargoPattern.test(cargoBefore)) {
+  fail('src-tauri/Cargo.toml 缺少 [package] version');
+}
+const cargoAfter = cargoBefore === null ? null : cargoBefore.replace(cargoPattern, `$1${version}$2`);
+
 const tag = `v${version}`;
 
 if (checkOnly) {
   if (synced !== current) {
     fail(`src/lib/version.ts 与 package.json 不一致。请先运行: pnpm version:sync`);
+  }
+  if (tauriConfAfter !== tauriConfBefore) {
+    fail('src-tauri/tauri.conf.json 与 package.json 版本不一致。请先运行: pnpm version:sync');
+  }
+  if (cargoAfter !== cargoBefore) {
+    fail('src-tauri/Cargo.toml 与 package.json 版本不一致。请先运行: pnpm version:sync');
   }
   console.log(`[version] 版本一致: ${tag} (Android versionCode ${versionCode})`);
   process.exit(0);
@@ -80,6 +104,15 @@ if (synced !== current) {
   console.log(`[version] 已同步 src/lib/version.ts → ${tag} (Android versionCode ${versionCode})`);
 } else {
   console.log(`[version] src/lib/version.ts 已是最新: ${tag} (Android versionCode ${versionCode})`);
+}
+
+if (tauriConfAfter !== null && tauriConfAfter !== tauriConfBefore) {
+  writeFileSync(tauriConfPath, tauriConfAfter, 'utf8');
+  console.log(`[version] 已同步 src-tauri/tauri.conf.json → ${version}`);
+}
+if (cargoAfter !== null && cargoAfter !== cargoBefore) {
+  writeFileSync(cargoPath, cargoAfter, 'utf8');
+  console.log(`[version] 已同步 src-tauri/Cargo.toml → ${version}`);
 }
 
 if (!tagMode) {

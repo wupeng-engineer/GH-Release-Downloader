@@ -18,6 +18,7 @@ import {
   formatTime,
 } from '../lib/format';
 import { parseRepoInput, planSearch, repoKey } from '../lib/parse';
+import { backupFileName, exportBackupJson } from '../lib/backup';
 import { loadStored, saveStored } from '../lib/storage';
 import type {
   AccountPlatform,
@@ -1682,7 +1683,7 @@ export class Store {
         directory: this.state.settings.downloadDir,
         blob,
       });
-      if (result.saved && (bridge.isElectron || bridge.isCapacitor)) {
+      if (result.saved && (bridge.isDesktop || bridge.isCapacitor)) {
         this.pushToast(`日志已保存${result.path ? `：${result.path}` : ''}`);
       } else {
         this.pushToast('日志已开始下载，请查看浏览器下载目录');
@@ -1882,6 +1883,32 @@ export class Store {
     this.applyTheme(settings.theme);
   }
 
+  /** Tauri 的原生密钥存储是异步的：首屏渲染前用最新值覆盖启动快照里的旧令牌。 */
+  async hydrateDesktopCredentials(): Promise<void> {
+    const bridge = getBridge();
+    if (!bridge.isDesktop || !bridge.readSecretsAsync) return;
+    try {
+      const secure = await bridge.readSecretsAsync();
+      if (!secure || !secure.available) return;
+      const current = this.state.settings;
+      const merged = {
+        githubToken: secure.githubToken || current.githubToken,
+        giteeToken: secure.giteeToken || current.giteeToken,
+        webdavPassword: secure.webdavPassword || current.webdavPassword,
+      };
+      if (
+        merged.githubToken === current.githubToken
+        && merged.giteeToken === current.giteeToken
+        && merged.webdavPassword === current.webdavPassword
+      ) {
+        return;
+      }
+      this.updateSettings(merged);
+    } catch {
+      // 原生密钥不可用时继续使用本地存储的令牌
+    }
+  }
+
   private applyTheme(theme: Settings['theme']): void {
     if (typeof document === 'undefined') return;
     const resolved =
@@ -2059,7 +2086,7 @@ export class Store {
         directory: this.state.settings.downloadDir,
         blob,
       });
-      if (result.saved && (bridge.isElectron || bridge.isCapacitor)) {
+      if (result.saved && (bridge.isDesktop || bridge.isCapacitor)) {
         this.pushToast(`镜像列表已导出${result.path ? `：${result.path}` : ''}`, 'ok');
       } else {
         this.pushToast('镜像列表已开始下载，请查看浏览器下载目录', 'ok');
@@ -2067,6 +2094,42 @@ export class Store {
       this.addLog('i', 'MirrorPool', '已导出镜像列表', `${fileName} · ${this.getMirrors().length} 条`);
     } catch {
       this.pushToast('导出镜像列表失败', 'error');
+    }
+  }
+
+  /** Export settings, favorites and subscriptions as a local JSON backup (credentials excluded). */
+  async exportBackup(): Promise<void> {
+    const text = exportBackupJson({
+      settings: this.state.settings,
+      favorites: this.state.favorites,
+      subscriptions: this.state.subscriptions,
+    });
+    const fileName = backupFileName();
+    const summary = `${fileName} · 收藏 ${this.state.favorites.length} 条 · 订阅 ${this.state.subscriptions.length} 条`;
+    try {
+      const { getBridge } = await import('../platform/bridge');
+      const bridge = getBridge();
+      if (bridge.isCapacitor && bridge.saveLog) {
+        const saved = await bridge.saveLog(text, fileName);
+        this.pushToast(saved.path ? `本地备份已导出到 ${saved.path}` : '本地备份已导出', 'ok');
+        this.addLog('i', 'Backup', '已导出本地备份', summary);
+        return;
+      }
+      const blob = new Blob([text], { type: 'application/json;charset=utf-8' });
+      const result = await bridge.saveBlob({
+        fileName,
+        relativePath: fileName,
+        directory: this.state.settings.downloadDir,
+        blob,
+      });
+      if (result.saved && (bridge.isDesktop || bridge.isCapacitor)) {
+        this.pushToast(`本地备份已导出${result.path ? `：${result.path}` : ''}`, 'ok');
+      } else {
+        this.pushToast('本地备份已开始下载，请查看浏览器下载目录', 'ok');
+      }
+      this.addLog('i', 'Backup', '已导出本地备份', summary);
+    } catch {
+      this.pushToast('导出本地备份失败', 'error');
     }
   }
 
@@ -2264,14 +2327,14 @@ export class Store {
     const mode: UpdateMode =
       bridge.platform === 'android' && bridge.isCapacitor
         ? 'android'
-        : bridge.isElectron
+        : bridge.isDesktop
           ? (bridge.getUpdateMode?.() ?? 'full')
           : 'web';
     const currentVersion = bridge.getVersion?.() || APP_VERSION;
     this.patchUpdate({ mode, currentVersion });
     if (!this.updateEventsBound) {
       this.updateEventsBound = true;
-      if (bridge.isElectron && bridge.onDesktopUpdateEvent) {
+      if (bridge.isDesktop && bridge.onDesktopUpdateEvent) {
         bridge.onDesktopUpdateEvent((event) => this.handleDesktopUpdateEvent(event));
       }
       if (mode === 'android' && bridge.onAndroidUpdateEvent) {

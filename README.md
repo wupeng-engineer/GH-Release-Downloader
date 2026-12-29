@@ -3,9 +3,9 @@
 [![CI](https://github.com/wupeng-engineer/GH-Release-Downloader/actions/workflows/ci.yml/badge.svg)](https://github.com/wupeng-engineer/GH-Release-Downloader/actions/workflows/ci.yml)
 [![Build & Release](https://github.com/wupeng-engineer/GH-Release-Downloader/actions/workflows/release.yml/badge.svg)](https://github.com/wupeng-engineer/GH-Release-Downloader/actions/workflows/release.yml)
 
-一个使用同一套代码覆盖 **移动端 / 折叠屏 / 桌面端** 的 GitHub / Gitee Release 查询与下载工具。支持 Windows 桌面（Electron）与 Android（Capacitor），并保留可直接运行的 Web 开发模式。
+一个使用同一套代码覆盖 **移动端 / 折叠屏 / 桌面端** 的 GitHub / Gitee Release 查询与下载工具。支持 Windows 桌面（Tauri，Rust 后端）与 Android（Capacitor），并保留可直接运行的 Web 开发模式。
 
-> 项目协议：GPL-3.0-only · 当前版本：v2.7.0
+> 项目协议：GPL-3.0-only · 当前版本：v2.7.3
 >
 > 详细变更记录见 [CHANGELOG.md](CHANGELOG.md)。
 
@@ -35,11 +35,12 @@
 - 订阅跟踪仓库最新 Release 与资产元数据，支持检查更新、忽略此版本、移除订阅。
 - 设置项覆盖下载目录、默认平台、资产类型、并发任务数、分段数、仅 Wi-Fi 下载、自动校验、Android APK 安装、镜像源、主题（浅色 / 深色 / 跟随系统）、大屏双栏等。
 - 令牌与授权：GitHub 个人令牌、设备码 OAuth（需配置 Client ID）、Gitee 私人令牌；令牌仅保存在本机。
+- 本地 JSON 备份：在设置 → 备份与同步中导出配置、收藏与订阅（`format: ghrd-backup`，不含 GitHub / Gitee 令牌与 WebDAV 密码），Web、桌面与 Android 均可导出。
 - 支持浅色 / 深色主题、动态布局（手机 / 折叠屏双栏 / 桌面三栏）。
 
 ### 应用内更新
 - 从 GitHub Releases 自动检查新版本，在「设置 → 关于」中手动检查、查看版本并开启/关闭自动检查与自动下载更新包。
-- 桌面端：NSIS 安装版优先使用 `electron-updater` 增量更新；便携版 / zip 版下载完整安装包并启动安装程序。
+- 桌面端（Tauri）：下载完整安装包并启动安装程序（不再提供 NSIS 增量更新）。
 - Android：下载 APK 并通过系统安装器安装，缺少“安装未知应用”权限时自动引导授权。
 - Web 端：跳转到 GitHub Releases 页面手动下载。
 - 更新弹窗展示版本信息、安装包大小、更新日志（Markdown）、下载进度与错误重试。
@@ -48,11 +49,11 @@
 
 | 平台 | 形态 | 状态 |
 | --- | --- | --- |
-| Windows 10/11 x64 | Electron NSIS 安装版 + 便携版 `.exe` + `.zip` | 支持（GitHub Actions 构建；NSIS 支持增量自动更新） |
+| Windows 10/11 x64 | Tauri NSIS 安装版 + 便携版 `.exe` + `.zip` | 支持（GitHub Actions 构建；需 WebView2 运行时） |
 | Android 7.0+（minSdk 23） | Capacitor WebView APK | 支持（release 签名，未配置 keystore 时回退 debug） |
 | 折叠屏 / 平板 | Web 响应式双栏布局 | 支持 |
 | Web | Vite 开发 / 静态构建 | 支持（开发与调试） |
-| macOS / Linux 桌面 | Electron | 已配置 electron-builder 目标，可按需启用 |
+| macOS / Linux 桌面 | Tauri | 可按需启用（需自行配置对应 bundle 目标） |
 
 ## 应用截图
 
@@ -83,7 +84,7 @@
 ## 技术栈
 
 - React 19 + TypeScript 5.8 + Vite 6
-- Electron 45 + electron-builder 26（Windows 桌面打包）
+- Tauri 2（Rust 后端，系统 WebView2）+ NSIS（Windows 桌面打包）
 - Capacitor 7（Android 容器，`@capacitor/filesystem`、`@capacitor/share`）
 - marked + DOMPurify（Markdown 渲染与净化）
 - Vitest 5（单元测试）
@@ -93,8 +94,9 @@
 环境要求：
 - Node.js 22+
 - pnpm 11+
+- Windows 桌面构建额外需要：Rust stable（含 MSVC 工具链）
+- Linux 下开发 / 检查 Rust 后端额外需要：WebKitGTK 4.1、GTK 3 等 Tauri 系统依赖（见 CI 工作流）
 - Android 构建额外需要：JDK 21、Android SDK（Platform 35、Build-Tools 35.0.0）
-- Windows 桌面构建在本机执行即可，无需额外依赖
 
 ```bash
 pnpm install
@@ -102,13 +104,16 @@ pnpm install
 # Web 开发（默认 http://127.0.0.1:5173）
 pnpm dev
 
-# 桌面开发（Vite + Electron）
+# 桌面开发（Vite + Tauri）
 pnpm desktop:dev
 
 # 检查 / 构建
 pnpm typecheck
 pnpm test
 pnpm build
+
+# 仅检查 Rust 后端（需先 pnpm build 生成 dist）
+pnpm desktop:check
 ```
 
 ### 环境变量
@@ -127,15 +132,17 @@ VITE_GITHUB_CLIENT_ID=你的GitHubOAuthAppClientID
 
 ```bash
 pnpm desktop:build
+pnpm desktop:package
 ```
 
-产物输出到 `release/desktop/`：
-- `GHRD-<version>-windows-x64-setup.exe`（NSIS 安装版，支持自动更新）
-- `GHRD-<version>-windows-x64-portable.exe`（portable 免安装）
-- `GHRD-<version>-windows-x64.zip`（压缩包）
-- `latest.yml`、`GHRD-<version>-windows-x64-setup.exe.blockmap`（`electron-updater` 更新元数据）
+`pnpm desktop:build` 由 Tauri CLI 完成：先执行 `pnpm build` 生成 Web 资源，再用 Rust 编译桌面程序并生成 NSIS 安装包；`pnpm desktop:package` 把产物整理到 `release/desktop/`：
+- `GHRD-<version>-windows-x64-setup.exe`（NSIS 安装版，安装时会按需引导下载 WebView2）
+- `GHRD-<version>-windows-x64-portable.exe`（免安装，需系统已有 WebView2）
+- `GHRD-<version>-windows-x64.zip`（压缩包，需系统已有 WebView2）
 
 > 当前未配置代码签名证书，Windows SmartScreen 可能提示未知发布者。
+>
+> 从 Electron 版本升级到 Tauri 版本后，WebView 本地存储（设置、收藏、订阅、日志）与系统密钥库不互通，需要重新配置；旧版下载目录中的文件不受影响。
 
 ### Android
 
@@ -176,6 +183,7 @@ keyPassword=******
    pnpm version:sync
    ```
    - `src/lib/version.ts` 的 `APP_VERSION` 与 `APP_VERSION_CODE` 会自动更新；
+   - `src-tauri/tauri.conf.json` 与 `src-tauri/Cargo.toml` 的版本号会同步更新；
    - Android `versionName` 直接读取 `package.json`，`versionCode` 由 `android/app/build.gradle` 自动计算为 `MAJOR * 10000 + MINOR * 100 + PATCH`（例如 `2.7.0` → `20700`）；
    - `pnpm build` / `pnpm desktop:build` / `pnpm android:build` 也会在构建前自动执行同步。
 3. 提交版本改动后创建并推送 tag：
@@ -194,9 +202,9 @@ keyPassword=******
 
 | 工作流 | 触发条件 | 内容 |
 | --- | --- | --- |
-| [CI](.github/workflows/ci.yml) | push 到 `master` / `main`、PR | 安装依赖、类型检查、单元测试、生产构建 |
+| [CI](.github/workflows/ci.yml) | push 到 `master` / `main`、PR | 安装依赖、类型检查、单元测试、生产构建；Linux 上的 Rust 检查 / 单元测试与 Windows 上的 Rust 检查 |
 | [Build & Release](.github/workflows/release.yml) | push 标签 `v*`、手动触发 | 并行构建 Windows 桌面端与 Android APK；标签构建自动创建 GitHub Release |
-| 产物 | Actions artifacts | `GHRD-windows-x64`（setup exe + portable exe + zip + latest.yml）、`GHRD-android`（release apk） |
+| 产物 | Actions artifacts | `GHRD-windows-x64`（setup exe + portable exe + zip）、`GHRD-android`（release apk） |
 
 ### 手动触发下载构建产物
 
@@ -210,18 +218,18 @@ keyPassword=******
 .
 ├─ src/                    # 应用源码
 │  ├─ api/                 # GitHub / Gitee / HTTP API
-│  ├─ downloads/           # 下载引擎（Web fetch + Electron）
+│  ├─ downloads/           # 下载引擎（Web fetch + Tauri 原生）
 │  ├─ lib/                 # 解析、镜像、校验、Markdown、文件预览、存储、OAuth
-│  ├─ platform/            # Web / Electron / Capacitor 平台桥
+│  ├─ platform/            # Web / Tauri / Capacitor 平台桥
 │  ├─ screens/             # 手机 / 折叠屏 / 桌面页面
 │  ├─ state/               # 全局 store 与设置
 │  ├─ styles/              # 设计令牌与响应式样式
 │  └─ ui/                  # 通用组件（代码浏览器、镜像编辑、导航等）
-├─ electron/               # Electron 主进程与 preload
+├─ src-tauri/              # Tauri (Rust) 桌面后端、配置与图标
 ├─ android/                # Capacitor Android 工程
 ├─ build/                  # 桌面 / 应用图标
 ├─ public/                 # 静态资源（图标 sprite、favicon）
-├─ scripts/                # 启动、图标生成、Android 构建脚本
+├─ scripts/                # 图标生成、Android 构建、桌面产物整理脚本
 ├─ docs/                   # 文档与设计稿
 ├─ .github/workflows/      # GitHub Actions 工作流
 ├─ capacitor.config.ts
@@ -237,12 +245,14 @@ keyPassword=******
 - 公共镜像线路可用性会随时间变化，可在设置页测速、增删改源或恢复默认。
 - Android 发布包在未配置 release keystore 时会回退为 debug 签名；正式分发前请配置上述签名信息。
 - 桌面端当前未签名，Windows SmartScreen 可能提示未知发布者。
-- 桌面增量自动更新仅支持已安装的 NSIS 版本；便携版与 zip 版会下载完整安装包后再运行安装程序。
+- 桌面端更新统一下载完整安装包后再运行安装程序，不再支持 NSIS 增量更新。
+- 免安装的便携版与 ZIP 依赖系统已安装 WebView2 运行时；NSIS 安装版会按需引导安装 WebView2。
+- Tauri 版本的本地设置/收藏/订阅/日志与旧 Electron 版本不互通（WebView 存储隔离）。
 
 ## 安全说明
 
-- Electron 渲染进程启用 `sandbox`、禁用 `webviewTag`，生产包内置 CSP 内容安全策略；导航、新窗口与外部链接仅允许 `http/https`。
-- GitHub / Gitee / WebDAV 令牌在 Electron 中通过 `safeStorage` 加密保存到独立凭据文件，Web 端保存在浏览器本地存储。
+- Tauri 2 使用系统 WebView（Windows 为 WebView2）加载前端，前端不暴露 Node.js 能力；Rust 后端通过白名单 IPC 命令提供下载、文件、更新等能力，生产包内置 CSP 内容安全策略；导航与外部链接仅允许 `https` / `http`。
+- GitHub / Gitee / WebDAV 令牌在桌面端通过系统凭据库（`keyring`：Windows Credential Manager / macOS Keychain / Linux Secret Service）加密保存，Web 端保存在浏览器本地存储。
 - 下载与本地文件操作限制在已授权目录内；Gitee 令牌通过请求头发送，日志与错误信息不输出令牌内容。
 - GitHub Actions 使用固定提交 SHA 的官方 Action，发布作业仅授予 `contents: write`，Android 发布构建支持 keystore 签名。
 - OAuth 设备码默认申请 `public_repo` 权限；需要访问私有仓库时请在个人令牌创建页自行添加 `repo` 权限。

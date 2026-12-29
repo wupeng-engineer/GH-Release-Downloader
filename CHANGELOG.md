@@ -2,6 +2,25 @@
 
 本文件记录 GH Release Downloader 的重要功能、修复与安全改动，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased]
+
+### 新增
+
+- 设置 → 备份与同步新增「导出本地 JSON」：将应用配置、收藏与订阅导出为 `ghrd-backup` JSON 文件，文件名带时间戳（`ghrd-backup-YYYYMMDD-HHmm.json`）；导出内容不包含 GitHub / Gitee 令牌与 WebDAV 密码，Web 端走浏览器下载，桌面端保存到下载目录，Android 保存到文档目录。
+
+### 变更
+
+- 桌面端由 Electron 迁移到 Tauri 2（Rust 后端）：复用现有 React 前端，新增 `src-tauri/` 实现窗口创建、下载（流式落盘、Range 续传、暂停 / 取消 / 事件回传）、应用内更新（完整安装包）、密钥（系统凭据库）、日志、OAuth、目录选择、文件打开、通知与窗口控制。
+- 前端平台桥新增 Tauri 实现（`window.__GHRD_BOOT__` 启动快照 + 异步密钥刷新），把 `isElectron` 能力判断更名为通用的 `isDesktop`；桌面标题栏改用 `data-tauri-drag-region` 拖拽。
+- Windows 构建改为 Tauri NSIS + `scripts/package-desktop.mjs` 整理产物；CI 新增 Linux Rust `cargo check` / 单元测试与 Windows `cargo check`，发布工作流安装 Rust stable 并缓存 Cargo 构建。
+- README、架构文档与官网文案同步改为 Tauri / WebView2，并说明更新模式与数据迁移差异。
+
+### 说明
+
+- Tauri 版本不再提供 NSIS 增量更新，桌面端统一下载完整安装包后启动安装程序。
+- 便携版与 ZIP 依赖系统已安装 WebView2；NSIS 安装版会按需引导安装 WebView2。
+- 与旧 Electron 版本的本地设置 / 收藏 / 订阅 / 日志及系统密钥库不互通，升级后需要重新配置；下载目录中的已有文件不受影响。
+
 ## [2.7.3] - 2026-12-23
 
 ### 修复

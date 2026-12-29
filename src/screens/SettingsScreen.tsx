@@ -11,7 +11,7 @@ function tokenTail(token: string): string {
 }
 
 export default function SettingsScreen() {
-  const { settings, subscriptions, logs, rate } = useAppState();
+  const { settings, favorites, subscriptions, logs, rate } = useAppState();
   const [editing, setEditing] = useState<'github' | 'gitee' | null>(null);
   const [tokenInput, setTokenInput] = useState('');
   const [showWebdav, setShowWebdav] = useState(false);
@@ -159,6 +159,12 @@ export default function SettingsScreen() {
             <span className="set-value">{settings.webdavUrl ? '已配置' : '未配置'}</span>
             <Icon name="chevron-right" size={24} className="icon set-chev" />
           </button>
+          <button className="set-row" type="button" onClick={() => void store.exportBackup()}>
+            <span className="set-glyph"><Icon name="download" size={24} /></span>
+            <span className="set-main"><span className="set-title">导出本地 JSON</span><span className="set-sub">配置 · 收藏 {favorites.length} · 订阅 {subscriptions.length} · 不含令牌与密码</span></span>
+            <span className="set-value">导出</span>
+            <Icon name="chevron-right" size={24} className="icon set-chev" />
+          </button>
         </section>
 
         <section className="card settings-group" aria-label="日志与诊断">
@@ -179,7 +185,7 @@ export default function SettingsScreen() {
           </div>
           <button className="set-row" type="button" onClick={() => store.navigate('/settings/about')}>
             <span className="set-glyph"><AppLogo size={24} /></span>
-            <span className="set-main"><span className="set-title">GH Release Downloader</span><span className="set-sub">React · Electron · Capacitor · 开源协议 GPL-3.0</span></span>
+            <span className="set-main"><span className="set-title">GH Release Downloader</span><span className="set-sub">React · Tauri · Capacitor · 开源协议 GPL-3.0</span></span>
             <span className="set-value">v{APP_VERSION}</span>
             <Icon name="chevron-right" size={24} className="icon set-chev" />
           </button>
@@ -212,7 +218,7 @@ export default function SettingsScreen() {
                 <label className="field-label" htmlFor="wd-pass">应用密码</label>
                 <input className="input" id="wd-pass" type="password" autoComplete="off" value={webdavDraft.password} onChange={(e) => setWebdavDraft({ ...webdavDraft, password: e.target.value })} />
               </div>
-              <p className="dsk-note-line">当前版本仅保存 WebDAV 连接信息，配置导出与恢复在桌面端执行。</p>
+              <p className="dsk-note-line">WebDAV 自动同步尚未启用；可先用「导出本地 JSON」备份配置、收藏与订阅。</p>
             </div>
             <div className="sheet-foot">
               <button className="btn btn--ghost" type="button" onClick={() => { setWebdavDraft({ url: '', user: '', password: '' }); store.updateSettings({ webdavUrl: '', webdavUser: '', webdavPassword: '' }); store.pushToast('已清除 WebDAV 配置'); setShowWebdav(false); }}>清除</button>

@@ -1,10 +1,12 @@
 import { registerPlugin } from '@capacitor/core';
+import { invoke as tauriInvoke } from '@tauri-apps/api/core';
+import { listen as tauriListen } from '@tauri-apps/api/event';
 import { APP_VERSION } from '../lib/version';
 import type { UpdateMode } from '../lib/types';
 
 export type RuntimePlatform = 'windows' | 'macos' | 'linux' | 'android' | 'ios' | 'web';
 
-export interface ElectronDownloadOptions {
+export interface NativeDownloadOptions {
   taskId: string;
   url: string;
   fileName: string;
@@ -19,7 +21,7 @@ export interface StoredCredentials {
   webdavPassword: string;
 }
 
-export interface ElectronDownloadEvent {
+export interface NativeDownloadEvent {
   taskId: string;
   type: 'progress' | 'done' | 'error' | 'paused' | 'cancelled';
   received?: number;
@@ -51,6 +53,13 @@ export interface AndroidUpdateEvent {
   path?: string;
 }
 
+interface TauriBootData {
+  version: string;
+  updateMode: UpdateMode;
+  platform: RuntimePlatform;
+  secrets: StoredCredentials & { available?: boolean };
+}
+
 interface NativeAppUpdaterPlugin {
   download(options: { url: string; fileName: string; version: string }): Promise<{ path: string }>;
   install(options: { path: string }): Promise<{ needsPermission?: boolean }>;
@@ -70,15 +79,16 @@ interface NativeFileSaverPlugin {
 }
 
 export interface GhdrBridge {
-  isElectron: boolean;
+  /** 桌面壳（Tauri）。保留统一接口供下载/密钥/更新等原生能力判断。 */
+  isDesktop: boolean;
   isCapacitor: boolean;
   platform: RuntimePlatform;
   openExternal(url: string): Promise<void>;
   pickDirectory(current: string): Promise<string | null>;
-  downloadStart?(options: ElectronDownloadOptions): Promise<void>;
+  downloadStart?(options: NativeDownloadOptions): Promise<void>;
   downloadPause?(taskId: string): Promise<void>;
   downloadCancel?(taskId: string): Promise<void>;
-  onDownloadEvent?(cb: (event: ElectronDownloadEvent) => void): () => void;
+  onDownloadEvent?(cb: (event: NativeDownloadEvent) => void): () => void;
   /** 由主进程代发 GitHub OAuth 请求，避免渲染进程受 CORS 限制。 */
   oauthGithubDeviceCode?(clientId: string, scope: string): Promise<Record<string, unknown>>;
   oauthGithubAccessToken?(clientId: string, deviceCode: string): Promise<Record<string, unknown>>;
@@ -101,9 +111,10 @@ export interface GhdrBridge {
   showItemInFolder?(path: string): Promise<void>;
   shareFile?(path: string): Promise<void>;
   readSecrets?(): (StoredCredentials & { available?: boolean });
-  writeSecrets?(credentials: StoredCredentials): boolean;
+  readSecretsAsync?(): Promise<StoredCredentials & { available?: boolean }>;
+  writeSecrets?(credentials: StoredCredentials): boolean | Promise<boolean>;
   getVersion(): string;
-  /** 桌面端由主进程判断是否支持 NSIS 增量更新；否则返回 full/web。 */
+  /** 桌面端由原生壳返回更新模式（当前为完整安装包）；Web 返回 web。 */
   getUpdateMode?(): UpdateMode;
   desktopUpdateDownload?(options: { mode: 'incremental' | 'full'; url?: string; fileName?: string }): Promise<void>;
   desktopUpdateInstall?(): Promise<void>;
@@ -111,6 +122,12 @@ export interface GhdrBridge {
   androidUpdateDownload?(options: { url: string; fileName: string; version: string }): Promise<{ path: string }>;
   androidUpdateInstall?(path: string): Promise<{ needsPermission?: boolean }>;
   onAndroidUpdateEvent?(cb: (event: AndroidUpdateEvent) => void): () => void;
+  window?: {
+    minimize(): void;
+    maximize(): void;
+    close(): void;
+    isMaximized(): boolean | Promise<boolean>;
+  };
 }
 
 function detectWebPlatform(): RuntimePlatform {
@@ -129,6 +146,78 @@ function getCapacitor(): {
   getPlatform?: () => string;
 } | undefined {
   return (globalThis as { Capacitor?: { isNativePlatform?: () => boolean; getPlatform?: () => string } }).Capacitor;
+}
+
+function createTauriBridge(boot: TauriBootData): GhdrBridge {
+  const subscribe = <T>(event: string, cb: (payload: T) => void): (() => void) => {
+    let disposed = false;
+    let unlisten: (() => void) | null = null;
+    void tauriListen<T>(event, (payload) => cb(payload.payload))
+      .then((stop) => {
+        if (disposed) stop();
+        else unlisten = stop;
+      })
+      .catch(() => undefined);
+    return () => {
+      disposed = true;
+      if (unlisten) {
+        unlisten();
+        unlisten = null;
+      }
+    };
+  };
+
+  return {
+    isDesktop: true,
+    isCapacitor: false,
+    platform: boot.platform,
+    async openExternal(url) {
+      await tauriInvoke('shell_open_external', { url });
+    },
+    async pickDirectory(current) {
+      return tauriInvoke<string | null>('dialog_pick_directory', { current });
+    },
+    downloadStart: (options) => tauriInvoke<void>('download_start', { options }),
+    downloadPause: (taskId) => tauriInvoke<void>('download_pause', { taskId }),
+    downloadCancel: (taskId) => tauriInvoke<void>('download_cancel', { taskId }),
+    onDownloadEvent: (cb) => subscribe<NativeDownloadEvent>('download:event', cb),
+    oauthGithubDeviceCode: (clientId, scope) =>
+      tauriInvoke<Record<string, unknown>>('oauth_github_device_code', { clientId, scope }),
+    oauthGithubAccessToken: (clientId, deviceCode) =>
+      tauriInvoke<Record<string, unknown>>('oauth_github_access_token', { clientId, deviceCode }),
+    async saveBlob({ fileName, relativePath, directory, blob }) {
+      const data = await blobToBase64(blob);
+      return tauriInvoke<{ saved: boolean; path?: string }>('file_save_blob', {
+        payload: { fileName, relativePath, directory, data },
+      });
+    },
+    notify: (title, body) => tauriInvoke<void>('app_notify', { title, body }),
+    appendNativeLog: (line) => tauriInvoke<void>('log_append', { line }),
+    readNativeLogs: () => tauriInvoke<string>('log_read'),
+    clearNativeLogs: () => tauriInvoke<void>('log_clear'),
+    openFile: (target) => tauriInvoke<void>('shell_open_file', { target }),
+    showItemInFolder: (target) => tauriInvoke<void>('shell_show_in_folder', { target }),
+    readSecrets: () => boot.secrets,
+    readSecretsAsync: () => tauriInvoke('secrets_get'),
+    writeSecrets: (credentials) => tauriInvoke<boolean>('secrets_set', { credentials }),
+    getVersion: () => boot.version,
+    getUpdateMode: () => boot.updateMode,
+    desktopUpdateDownload: (options) => tauriInvoke<void>('update_download', { options }),
+    desktopUpdateInstall: () => tauriInvoke<void>('update_install'),
+    onDesktopUpdateEvent: (cb) => subscribe<DesktopUpdateEvent>('update:event', cb),
+    window: {
+      minimize: () => {
+        void tauriInvoke('window_minimize').catch(() => undefined);
+      },
+      maximize: () => {
+        void tauriInvoke('window_toggle_maximize').catch(() => undefined);
+      },
+      close: () => {
+        void tauriInvoke('window_close').catch(() => undefined);
+      },
+      isMaximized: () => tauriInvoke<boolean>('window_is_maximized'),
+    },
+  };
 }
 
 function blobToBase64(blob: Blob): Promise<string> {
@@ -245,10 +334,13 @@ function getNativeUpdater(): NativeAppUpdaterPlugin {
 
 export function getBridge(): GhdrBridge {
   if (cachedBridge) return cachedBridge;
-  const electronBridge = (globalThis as { ghrd?: GhdrBridge }).ghrd;
-  if (electronBridge) {
-    cachedBridge = electronBridge;
-    return electronBridge;
+  const tauriBoot = (globalThis as { __GHRD_BOOT__?: TauriBootData }).__GHRD_BOOT__;
+  if (tauriBoot && typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
+    const tauriBridge = createTauriBridge(tauriBoot);
+    // DesktopShell 通过 window.ghrd.window 调用最小化/最大化/关闭。
+    (globalThis as { ghrd?: GhdrBridge }).ghrd = tauriBridge;
+    cachedBridge = tauriBridge;
+    return tauriBridge;
   }
   const cap = getCapacitor();
   const isCapacitor = Boolean(cap?.isNativePlatform?.());
@@ -263,7 +355,7 @@ export function getBridge(): GhdrBridge {
     : null;
 
   const bridge: GhdrBridge = {
-    isElectron: false,
+    isDesktop: false,
     isCapacitor,
     platform,
     async openExternal(url: string) {
@@ -343,5 +435,5 @@ export function getBridge(): GhdrBridge {
 
 export function isBrowserRuntime(): boolean {
   const b = getBridge();
-  return !b.isElectron && !b.isCapacitor;
+  return !b.isDesktop && !b.isCapacitor;
 }

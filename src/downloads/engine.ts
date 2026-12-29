@@ -3,7 +3,7 @@ import { DEFAULT_MIRRORS, buildRouteOrder, mirrorById, rewriteUrl } from '../lib
 import { percentOf, sanitizeFilename } from '../lib/format';
 import { deletePartial, loadPartial, savePartial, type PartialRecord, type PartialSegment } from '../lib/storage';
 import { parseChecksumFile, sha256OfBlob, verifyDigest } from '../lib/verify';
-import { getBridge, type ElectronDownloadEvent } from '../platform/bridge';
+import { getBridge, type NativeDownloadEvent } from '../platform/bridge';
 
 export interface EngineEvents {
   update(taskId: string, patch: Partial<DownloadTask>): void;
@@ -68,8 +68,8 @@ export class DownloadEngine {
   private settings: Settings;
   private events: EngineEvents;
   private getTask: (id: string) => DownloadTask | undefined;
-  private unsubElectron: (() => void) | null = null;
-  private electronWaiters = new Map<string, (ev: ElectronDownloadEvent) => void>();
+  private unsubNative: (() => void) | null = null;
+  private nativeWaiters = new Map<string, (ev: NativeDownloadEvent) => void>();
   private wifiListenerBound = false;
   private pendingVerifies = new Set<string>();
 
@@ -78,19 +78,19 @@ export class DownloadEngine {
     this.settings = settings;
     this.getTask = getTask;
     const bridge = getBridge();
-    if (bridge.isElectron && bridge.onDownloadEvent) {
-      this.unsubElectron = bridge.onDownloadEvent((ev) => {
-        const waiter = this.electronWaiters.get(ev.taskId);
+    if (bridge.isDesktop && bridge.onDownloadEvent) {
+      this.unsubNative = bridge.onDownloadEvent((ev) => {
+        const waiter = this.nativeWaiters.get(ev.taskId);
         if (waiter) waiter(ev);
-        else this.handleElectronIdle(ev);
+        else this.handleNativeIdle(ev);
       });
     }
     this.bindWifiWatch();
   }
 
   dispose(): void {
-    if (this.unsubElectron) this.unsubElectron();
-    this.unsubElectron = null;
+    if (this.unsubNative) this.unsubNative();
+    this.unsubNative = null;
     if (typeof window !== 'undefined') window.removeEventListener('online', this.onOnline);
     for (const run of this.runs.values()) {
       if (run.timer !== null) window.clearInterval(run.timer);
@@ -131,9 +131,9 @@ export class DownloadEngine {
       return;
     }
     const bridge = getBridge();
-    if (bridge.isElectron && bridge.downloadPause) {
+    if (bridge.isDesktop && bridge.downloadPause) {
       void bridge.downloadPause(taskId);
-      const waiter = this.electronWaiters.get(taskId);
+      const waiter = this.nativeWaiters.get(taskId);
       waiter?.({ taskId, type: 'paused' });
       this.events.update(taskId, { status: 'paused', speedBps: 0 });
       return;
@@ -153,7 +153,7 @@ export class DownloadEngine {
     if (!task || task.demo) return;
     if (this.runs.has(taskId) || this.queue.includes(taskId)) return;
     const bridge = getBridge();
-    if (bridge.isElectron && bridge.downloadStart) {
+    if (bridge.isDesktop && bridge.downloadStart) {
       this.events.update(taskId, { status: 'queued' as TaskStatus });
       this.queue.push(taskId);
       this.scheduleQueue();
@@ -176,9 +176,9 @@ export class DownloadEngine {
       this.runs.delete(taskId);
     }
     const bridge = getBridge();
-    if (bridge.isElectron && bridge.downloadCancel) {
+    if (bridge.isDesktop && bridge.downloadCancel) {
       void bridge.downloadCancel(taskId);
-      const waiter = this.electronWaiters.get(taskId);
+      const waiter = this.nativeWaiters.get(taskId);
       waiter?.({ taskId, type: 'cancelled' });
     }
     void deletePartial(taskId);
@@ -311,8 +311,8 @@ export class DownloadEngine {
     }
     const bridge = getBridge();
     try {
-      if (bridge.isElectron && bridge.downloadStart) {
-        await this.runElectron(task);
+      if (bridge.isDesktop && bridge.downloadStart) {
+        await this.runNative(task);
       } else {
         await this.runFetch(task);
       }
@@ -814,11 +814,11 @@ export class DownloadEngine {
   }
 
   // ---------------------------------------------------------------------------
-  // Electron main-process delegated downloads (streaming to disk, Range resume)
+  // Desktop shell (Tauri) delegated downloads (streaming to disk, Range resume)
   // ---------------------------------------------------------------------------
-  private async runElectron(task: DownloadTask): Promise<void> {
+  private async runNative(task: DownloadTask): Promise<void> {
     const bridge = getBridge();
-    if (!bridge.isElectron || !bridge.downloadStart) {
+    if (!bridge.isDesktop || !bridge.downloadStart) {
       await this.runFetch(task);
       return;
     }
@@ -847,7 +847,7 @@ export class DownloadEngine {
         const relativePath = this.relativeDir(task.host, task.owner, task.repo, task.tag);
         const current = this.getTask(task.id);
         const expected = current?.expectedDigest;
-        const event = await this.callElectronDownload({
+        const event = await this.callNativeDownload({
           taskId: task.id,
           url,
           fileName,
@@ -929,10 +929,10 @@ export class DownloadEngine {
     this.events.log('e', 'DownloadManager', '任务失败，已尝试全部候选线路', `${task.assetName} · ${lastError}`);
   }
 
-  private callElectronDownload(options: Parameters<NonNullable<ReturnType<typeof getBridge>['downloadStart']>>[0]): Promise<ElectronDownloadEvent> {
+  private callNativeDownload(options: Parameters<NonNullable<ReturnType<typeof getBridge>['downloadStart']>>[0]): Promise<NativeDownloadEvent> {
     const bridge = getBridge();
     return new Promise((resolve, reject) => {
-      this.electronWaiters.set(options.taskId, (ev) => {
+      this.nativeWaiters.set(options.taskId, (ev) => {
         if (ev.type === 'progress') {
           this.events.update(options.taskId, {
             receivedBytes: ev.received,
@@ -945,32 +945,32 @@ export class DownloadEngine {
         }
         if (ev.type === 'paused') {
           reject(new Error('__paused__'));
-          this.electronWaiters.delete(options.taskId);
+          this.nativeWaiters.delete(options.taskId);
           return;
         }
         if (ev.type === 'done') {
           resolve(ev);
-          this.electronWaiters.delete(options.taskId);
+          this.nativeWaiters.delete(options.taskId);
           return;
         }
         if (ev.type === 'cancelled') {
           reject(new Error('已取消'));
-          this.electronWaiters.delete(options.taskId);
+          this.nativeWaiters.delete(options.taskId);
           return;
         }
         if (ev.type === 'error') {
           reject(new Error(ev.message || '主进程下载失败'));
-          this.electronWaiters.delete(options.taskId);
+          this.nativeWaiters.delete(options.taskId);
         }
       });
       bridge.downloadStart?.(options).catch((err) => {
-        this.electronWaiters.delete(options.taskId);
+        this.nativeWaiters.delete(options.taskId);
         reject(err);
       });
     });
   }
 
-  private handleElectronIdle(ev: ElectronDownloadEvent): void {
+  private handleNativeIdle(ev: NativeDownloadEvent): void {
     if (ev.type === 'progress') {
       this.events.update(ev.taskId, {
         receivedBytes: ev.received,

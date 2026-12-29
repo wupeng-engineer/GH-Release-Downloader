@@ -115,7 +115,7 @@
           </div>
           <p class="download-hero__note">
             <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ic-tabler-circle-check-outline"></use></svg>
-            <span>Windows 安装版与便携版功能一致；安装版支持增量更新，便携版与 ZIP 会下载完整安装包更新。</span>
+            <span>Windows 安装版与便携版功能一致；三者都通过下载完整安装包更新，便携版与 ZIP 需要系统已安装 WebView2。</span>
           </p>
         </div>
 
@@ -170,14 +170,14 @@
               <span class="tag tag--green">推荐</span>
             </div>
 
-            <p class="download-card__lead">NSIS 安装版，自动写入安装目录与开始菜单；之后的版本可以走应用内增量更新。</p>
+            <p class="download-card__lead">NSIS 安装版，自动写入安装目录与开始菜单；更新时会下载完整安装包并启动安装程序。</p>
 
             <div class="asset-list">
               <div class="asset-item">
                 <div class="asset-item__main">
                   <span class="asset-item__kind">推荐</span>
                   <strong>GHRD-2.7.3-windows-x64-setup.exe</strong>
-                  <span>NSIS 安装版 · 支持应用内增量更新</span>
+                  <span>NSIS 安装版 · 支持应用内更新</span>
                 </div>
                 <a class="asset-item__link" href="https://github.com/wupeng-engineer/GH-Release-Downloader/releases/download/v2.7.3/GHRD-2.7.3-windows-x64-setup.exe" target="_blank" rel="noopener noreferrer">
                   下载
@@ -210,7 +210,7 @@
 
             <p class="download-card__facts">
               <span><b>系统</b>Windows 10 / 11 · x64</span>
-              <span><b>更新</b>NSIS 安装版支持增量更新</span>
+              <span><b>更新</b>下载完整安装包更新</span>
               <span><b>未签名</b>首次运行可能有 SmartScreen 提示</span>
             </p>
 
@@ -227,7 +227,7 @@
 
             <p class="download-card__note">
               <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ic-tabler-alert-triangle-outline"></use></svg>
-              <span>安装包尚未做 Windows 代码签名，首次运行可能触发 SmartScreen。应用内增量更新仅支持 NSIS 安装版，便携版与 ZIP 会下载完整安装包。</span>
+              <span>安装包尚未做 Windows 代码签名，首次运行可能触发 SmartScreen。桌面端更新统一下载完整安装包后启动安装程序；便携版与 ZIP 需要系统已安装 WebView2。</span>
             </p>
           </article>
 
@@ -420,7 +420,7 @@ Get-FileHash $file -Algorithm SHA256 |
               Windows 安装版、便携版和 ZIP 怎么选？
               <span class="faq-item__icon"><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ic-tabler-plus-outline"></use></svg></span>
             </summary>
-            <p class="faq-item__body">NSIS Setup 会写入安装目录与开始菜单，并支持应用内增量更新；便携版不写注册表，ZIP 适合解压或批量分发。后两者更新时会下载完整安装包并启动安装程序，不走增量更新。</p>
+            <p class="faq-item__body">NSIS Setup 会写入安装目录与开始菜单；便携版不写注册表，ZIP 适合解压或批量分发。三者更新时都会下载完整安装包并启动安装程序。便携版与 ZIP 需要系统已安装 WebView2。</p>
           </details>
 
           <details class="faq-item">
@@ -444,7 +444,7 @@ Get-FileHash $file -Algorithm SHA256 |
               macOS / Linux 有安装包吗？
               <span class="faq-item__icon"><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ic-tabler-plus-outline"></use></svg></span>
             </summary>
-            <p class="faq-item__body">macOS / Linux 的 Electron 构建目标已经配置，但目前没有正式安装包。源码和构建脚本都在 GitHub 仓库里，可以自行构建。</p>
+            <p class="faq-item__body">macOS / Linux 的 Tauri 构建目标可按需启用，但目前没有正式安装包。源码和构建脚本都在 GitHub 仓库里，可以自行构建。</p>
           </details>
         </div>
       </div>

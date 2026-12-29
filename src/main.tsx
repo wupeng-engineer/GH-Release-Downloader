@@ -29,8 +29,18 @@ window.addEventListener('unhandledrejection', (event) => {
   store.addLog('e', 'Crash', `未处理的 Promise 拒绝 · ${message}`, stack);
 });
 
-createRoot(document.getElementById('root') as HTMLElement).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+async function boot(): Promise<void> {
+  // Tauri 的密钥读取是异步的：在首屏渲染前刷新一次原生存储里的令牌。
+  try {
+    await store.hydrateDesktopCredentials();
+  } catch {
+    // 原生密钥不可用时继续使用本地设置
+  }
+  createRoot(document.getElementById('root') as HTMLElement).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  );
+}
+
+void boot();

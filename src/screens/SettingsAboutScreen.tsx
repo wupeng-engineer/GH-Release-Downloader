@@ -31,7 +31,7 @@ export default function SettingsAboutScreen() {
             <p className="dsk-note-line">跨平台 GitHub / Gitee Release 搜索与断点续传下载器，支持 Android、折叠屏与桌面端。</p>
             <div className="dsk-info-strip">
               <div><span>协议</span><strong>GPL-3.0</strong></div>
-              <div><span>技术栈</span><strong>React · Electron · Capacitor</strong></div>
+              <div><span>技术栈</span><strong>React · Tauri · Capacitor</strong></div>
               <div><span>线路池</span><strong>{latestTest ? `${formatDateTime(latestTest)} 测速` : '尚未测速'}</strong></div>
             </div>
           </div>

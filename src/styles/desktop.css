@@ -37,7 +37,7 @@
 .dsk-brand-ver { font-family: var(--font-mono); font-size: 9.5px; color: var(--color-muted); padding: 1px 5px; border-radius: 4px; background: var(--color-surface-2); }
 .dsk-crumb { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 11.5px; color: var(--color-muted); white-space: nowrap; overflow: hidden; padding: 0 12px; }
 .dsk-crumb > span { overflow: hidden; text-overflow: ellipsis; }
-.dsk-back { flex: none; width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 6px; background: transparent; color: var(--color-muted); cursor: pointer; -webkit-app-region: no-drag; }
+.dsk-back { flex: none; width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 6px; background: transparent; color: var(--color-muted); cursor: pointer; }
 .dsk-back:hover { background: var(--color-surface-2); color: var(--color-text); }
 .winctl { margin-left: auto; display: flex; height: 100%; flex: none; }
 .wctl { width: 46px; height: 100%; border: 0; background: transparent; cursor: pointer; position: relative; color: var(--color-muted); transition: background-color var(--dur-fast) var(--ease); }
@@ -684,8 +684,7 @@ html[data-state="subs"] .dsk-pop { position: relative; top: auto; left: auto; ma
 .dsk-changelog-head { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
 
 /* ---------- 桌面窗口与平台适配 ---------- */
-.dsk-titlebar { -webkit-app-region: drag; user-select: none; }
-.dsk-titlebar button, .dsk-titlebar a { -webkit-app-region: no-drag; }
+.dsk-titlebar { user-select: none; }
 html[data-platform="windows"] .dsk-titlebar,
 html[data-platform="linux"] .dsk-titlebar { padding-left: 12px; }
 html[data-platform="macos"] .dsk-titlebar .winctl { display: none; }

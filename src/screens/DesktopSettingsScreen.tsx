@@ -25,7 +25,7 @@ const SECTION_META: Record<SettingsSection, { title: string; desc: string }> = {
   download: { title: '下载与镜像', desc: '线路池、并发连接与校验策略 · 设置项变更即时保存' },
   theme: { title: '主题与显示', desc: '外观主题、大屏双栏与界面偏好' },
   subscription: { title: '订阅', desc: '仓库 Release 订阅与通知策略' },
-  backup: { title: '备份与同步', desc: 'WebDAV 远端备份 · 配置、收藏与订阅' },
+  backup: { title: '备份与同步', desc: '本地 JSON 备份与 WebDAV 同步 · 配置、收藏与订阅' },
   logs: { title: '日志与诊断', desc: '运行日志、环形缓冲与诊断导出' },
   about: { title: '关于', desc: '应用版本、协议与致谢' },
 };
@@ -86,7 +86,7 @@ function mirrorBarValue(m: Mirror): number {
 }
 
 export default function DesktopSettingsScreen() {
-  const { settings, settingsSection, logs, subscriptions, rate, update, mirrorTesting } = useAppState();
+  const { settings, settingsSection, favorites, logs, subscriptions, rate, update, mirrorTesting } = useAppState();
   const [editor, setEditor] = useState<{ mirror: Mirror | null } | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
@@ -477,10 +477,28 @@ export default function DesktopSettingsScreen() {
                           <input className="dsk-input mono" id="dsk-webdav-pass" type="password" autoComplete="off" value={settings.webdavPassword} onChange={(e) => store.updateSettings({ webdavPassword: e.target.value })} />
                         </div>
                       </div>
-                      <p className="dsk-note-line">配置仅保存在本机；配置导出与恢复将在桌面端连接可用时执行。</p>
+                      <p className="dsk-note-line">配置仅保存在本机；WebDAV 自动同步尚未启用，可先用下方本地 JSON 备份导出。</p>
                       <div className="dsk-row-between">
                         <span className="dsk-note-line" style={{ marginTop: 0 }}>移除已保存的 WebDAV 连接信息</span>
                         <button className="btn btn--sm btn--ghost" type="button" onClick={() => { store.updateSettings({ webdavUrl: '', webdavUser: '', webdavPassword: '' }); store.pushToast('已清除 WebDAV 配置'); }}>清除配置</button>
+                      </div>
+                    </div>
+                  </section>
+                )}
+
+                {section === 'backup' && (
+                  <section className="dsk-card">
+                    <div className="dsk-card-head">
+                      <div className="dsk-card-title"><Icon name="download" />本地 JSON 备份</div>
+                      <span className="dsk-card-sub">配置 · 收藏 · 订阅</span>
+                    </div>
+                    <div className="dsk-card-body">
+                      <div className="dsk-row-between">
+                        <div>
+                          <div className="dsk-label">导出本地 JSON</div>
+                          <div className="dsk-note-line">{favorites.length} 个收藏 · {subscriptions.length} 条订阅 · 不含 GitHub / Gitee 令牌与 WebDAV 密码</div>
+                        </div>
+                        <button className="btn btn--sm btn--primary" type="button" onClick={() => void store.exportBackup()}><Icon name="download" />导出 JSON</button>
                       </div>
                     </div>
                   </section>
@@ -533,7 +551,7 @@ export default function DesktopSettingsScreen() {
                           <Switch on={settings.autoCheckUpdates} label="自动检查更新" onClick={() => store.updateSettings({ autoCheckUpdates: !settings.autoCheckUpdates })} />
                         </div>
                         <div className="dsk-row-between">
-                          <div><div className="dsk-label">自动下载更新</div><div className="dsk-note-line">发现新版本后立即下载：桌面优先增量，其次完整安装包；Android 下载 APK</div></div>
+                          <div><div className="dsk-label">自动下载更新</div><div className="dsk-note-line">发现新版本后立即下载：桌面下载完整安装包；Android 下载 APK</div></div>
                           <Switch on={settings.autoDownloadUpdates} label="自动下载更新" onClick={() => store.updateSettings({ autoDownloadUpdates: !settings.autoDownloadUpdates })} />
                         </div>
                         <div className="dsk-row-between">

@@ -20,7 +20,7 @@ function getWindowBridge(): WindowBridge | undefined {
 export function DskTitlebar({ crumb, back }: { crumb: string; back?: { label?: string; onClick: () => void } }) {
   const win = getWindowBridge();
   return (
-    <header className="dsk-titlebar">
+    <header className="dsk-titlebar" data-tauri-drag-region="deep">
       <div className="dsk-brand">
         <span className="dsk-brand-mark" aria-hidden="true"><AppLogo size={22} /></span>
         <span className="dsk-brand-name">GH Release Downloader</span>

@@ -182,13 +182,13 @@
                   <span>3</span>
                   <div>
                     <strong>打开应用，确认版本</strong>
-                    <p>启动后应显示 v2.7.3，之后可在应用内检查更新并走增量更新。</p>
+                    <p>启动后应显示 v2.7.3，之后可在应用内检查更新并下载完整安装包。</p>
                   </div>
                 </li>
               </ol>
               <p class="guide-callout">
                 <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ic-tabler-alert-triangle-outline"></use></svg>
-                <span>便携版与 ZIP 不走增量更新；它们更新时会下载完整安装包并启动安装程序。</span>
+                <span>便携版与 ZIP 更新时同样下载完整安装包并启动安装程序（需要系统已安装 WebView2）。</span>
               </p>
             </article>
 
@@ -394,7 +394,7 @@
               应用内更新支持哪些平台？
               <span class="faq-item__icon"><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ic-tabler-plus-outline"></use></svg></span>
             </summary>
-            <p class="faq-item__body">NSIS 安装版优先使用 electron-updater 增量更新；便携版与 ZIP 版会下载完整安装包并启动安装程序。Android 下载 APK 后交给系统安装器；Web 端会跳转到 GitHub Releases 手动下载。</p>
+            <p class="faq-item__body">桌面端会下载完整安装包并启动安装程序。Android 下载 APK 后交给系统安装器；Web 端会跳转到 GitHub Releases 手动下载。</p>
           </details>
 
           <details class="faq-item">
@@ -402,7 +402,7 @@
               macOS / Linux 可以用吗？
               <span class="faq-item__icon"><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ic-tabler-plus-outline"></use></svg></span>
             </summary>
-            <p class="faq-item__body">macOS / Linux 的 Electron 构建目标已经配置，但目前没有正式安装包。源码和构建脚本都在 GitHub 仓库里，可以自行构建。</p>
+            <p class="faq-item__body">macOS / Linux 的 Tauri 构建目标可按需启用，但目前没有正式安装包。源码和构建脚本都在 GitHub 仓库里，可以自行构建。</p>
           </details>
         </div>
       </div>
