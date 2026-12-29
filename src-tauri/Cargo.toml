@@ -1,6 +1,6 @@
 [package]
 name = "ghrd"
-version = "3.0.7"
+version = "3.0.8"
 description = "GH Release Downloader desktop shell"
 authors = ["GHRD"]
 license = "GPL-3.0-only"

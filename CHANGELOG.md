@@ -2,6 +2,13 @@
 
 本文件记录 GH Release Downloader 的重要功能、修复与安全改动，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [3.0.8] - 2026-12-29
+
+### 新增
+
+- 仓库详情说明最多显示 5 行，超出部分省略；点击说明可在手机端、桌面端与收藏 / 订阅内联详情中打开完整内容弹窗。
+- 说明弹窗限制宽度和高度，内容过长时在弹窗内滚动，支持右上角关闭、点击遮罩关闭和按 `Esc` 关闭。
+
 ## [3.0.7] - 2026-12-29
 
 ### 变更

@@ -5,11 +5,11 @@
 
 一个统一的 GitHub / Gitee Release 查询与下载工具：同一套 React 代码运行在 Windows（Tauri）、Android（Capacitor）和 Web 上。
 
-> GPL-3.0-only · 当前版本 v3.0.7 · [更新日志](CHANGELOG.md) · [下载最新版](https://github.com/wupeng-engineer/GH-Release-Downloader/releases)
+> GPL-3.0-only · 当前版本 v3.0.8 · [更新日志](CHANGELOG.md) · [下载最新版](https://github.com/wupeng-engineer/GH-Release-Downloader/releases)
 
 ## 功能
 
-- **仓库与 Release**：GitHub / Gitee 仓库名、用户、关键词和链接搜索；Release 分页、平台筛选、资产多选；仅有预发布版本时自动回退展示；详情页可 Star / 取消 Star 到仓库平台账号（需令牌）。
+- **仓库与 Release**：GitHub / Gitee 仓库名、用户、关键词和链接搜索；Release 分页、平台筛选、资产多选；仅有预发布版本时自动回退展示；详情页可 Star / 取消 Star 到仓库平台账号（需令牌）；仓库说明最多 5 行，点击查看完整弹窗。
 - **代码与文件预览**：分支文件树；Markdown、表格、代码、图片、PDF、音视频等文件预览。
 - **下载**：队列、并发分段、断点续传、暂停 / 继续 / 取消 / 重试；SHA-256 校验优先读取 Release digest；内置镜像池测速、自动选路与手动换源。
 - **Release 调度台**：官网与 App 的动态首屏，以票据、线路与校验章展示当前版本状态；App 首启播放一次，首页保留可折叠 Release Sheet。
