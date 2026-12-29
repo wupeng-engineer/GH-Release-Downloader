@@ -3,6 +3,7 @@ import { store, useAppState } from '../state/store';
 import type { Host, Scope } from '../lib/types';
 import { AppNav, AppStatusBar, AppTopBar, EmptyHint, RepoRow } from '../ui/Shell';
 import { Icon } from '../ui/Icon';
+import { ReleaseDispatch } from '../ui/ReleaseDispatch';
 import { formatNumber } from '../lib/format';
 
 const SCOPE_LABELS: { scope: Scope; label: string }[] = [
@@ -44,6 +45,7 @@ export default function HomeScreen() {
       />
 
       <main className="content">
+        <ReleaseDispatch />
         <section className="lookup" aria-label="仓库搜索">
           <div className="lookup-top">
             <span className="eyebrow">搜索台 · Repo lookup</span>

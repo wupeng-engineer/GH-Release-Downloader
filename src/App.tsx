@@ -18,6 +18,7 @@ import SubscriptionsScreen from './screens/SubscriptionsScreen';
 import DesktopFavoritesScreen from './screens/DesktopFavoritesScreen';
 import DesktopSubscriptionsScreen from './screens/DesktopSubscriptionsScreen';
 import UpdateModal from './ui/UpdateModal';
+import { ReleaseDispatchIntro } from './ui/ReleaseDispatch';
 
 function DesktopLogsRedirect() {
   useEffect(() => {
@@ -105,6 +106,7 @@ export default function App() {
       <SelectedScreen />
       <UpdateModal />
       <ToastLayer />
+      <ReleaseDispatchIntro />
     </>
   );
 }

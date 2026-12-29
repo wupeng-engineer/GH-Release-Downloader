@@ -69,4 +69,28 @@
       }, 1800);
     });
   });
+
+  // 首页 Release 票据：出票、线路切换与校验章动画
+  const waybillStage = document.querySelector(".waybill-stage");
+  if (waybillStage) {
+    const mirrorNode = waybillStage.querySelector("[data-wb-dispatch-mirror]");
+    const stateNode = waybillStage.querySelector("[data-wb-dispatch-state]");
+    const noteNode = waybillStage.querySelector("[data-wb-dispatch-note]");
+    const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (mirrorNode && stateNode && noteNode && !reduceMotion) {
+      waybillStage.classList.add("is-live");
+      const steps = [
+        ["gh.monlor.com", "备用线路", "线路示意 · 主线路不可用时切换"],
+        ["直连", "直连回退", "线路示意 · 直接连接 GitHub"],
+        ["gh-proxy.org", "自动选路", "线路示意 · 实际以应用内测速为准"],
+      ];
+      steps.forEach(([mirror, state, note], index) => {
+        window.setTimeout(() => {
+          mirrorNode.textContent = mirror;
+          stateNode.textContent = state;
+          noteNode.textContent = note;
+        }, 1150 + index * 1050);
+      });
+    }
+  }
 })();

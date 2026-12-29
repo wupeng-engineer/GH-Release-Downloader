@@ -7,6 +7,7 @@ import { Icon } from '../ui/Icon';
 import { DskSidebar, DskStatusbar, DskTitlebar } from '../ui/DesktopShell';
 import { EmptyHint } from '../ui/Shell';
 import { CodeBrowser } from '../ui/CodeBrowser';
+import { ReleaseDispatchHero } from '../ui/ReleaseDispatch';
 
 const PLATFORM_OPTIONS: { value: AccountPlatform; label: string }[] = [
   { value: 'all', label: '全部平台' },
@@ -396,10 +397,9 @@ export default function DesktopHomeScreen() {
                   {params.owner && params.name ? `正在加载 ${params.owner}/${params.name}…` : '正在加载仓库详情…'}
                 </div>
               ) : !repo ? (
-                <div className="dsk-detail-empty">
-                  <Icon name="package" size={32} />
-                  <strong>还没有选中仓库</strong>
-                  <span>在左侧搜索并选择一个仓库，查看版本与资产。</span>
+                <div className="dsk-detail-dispatch">
+                  <ReleaseDispatchHero />
+                  <span>从左侧搜索并选择仓库，查看版本与资产。</span>
                 </div>
               ) : (
                 <>

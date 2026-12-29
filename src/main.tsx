@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import './styles/tokens.css';
 import './styles/app.css';
 import './styles/desktop.css';
+import './styles/dispatch.css';
 import App from './App';
 import { getBridge } from './platform/bridge';
 import { store } from './state/store';

@@ -4,6 +4,7 @@ import type { AccountPlatform, Asset } from '../lib/types';
 import { formatBytes, timeAgo } from '../lib/format';
 import { AppLogo, Icon } from '../ui/Icon';
 import { RepoRow } from '../ui/Shell';
+import { ReleaseDispatchHero } from '../ui/ReleaseDispatch';
 
 function assetGlyph(asset: Asset): string {
   if (asset.kind === 'checksum') return 'shield';
@@ -114,6 +115,12 @@ export default function FoldScreen() {
         </section>
 
         <section className="fold-detail" aria-label="仓库详情">
+          {!detail.loading && !detail.error && !repo && (
+            <div className="dsk-detail-dispatch fold-detail-dispatch">
+              <ReleaseDispatchHero />
+              <span>从左侧选择仓库，查看版本与资产。</span>
+            </div>
+          )}
           {detail.loading && !repo && <div className="section-meta" style={{ padding: 28 }}>正在加载仓库详情…</div>}
           {detail.error && !repo && (
             <div className="section-meta" style={{ padding: 28 }}>
