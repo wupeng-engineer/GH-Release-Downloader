@@ -1353,7 +1353,7 @@ dependencies = [
 
 [[package]]
 name = "ghrd"
-version = "2.7.3"
+version = "3.0.0"
 dependencies = [
  "base64 0.22.1",
  "futures-util",
