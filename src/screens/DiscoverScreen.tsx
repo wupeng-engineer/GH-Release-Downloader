@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { store, useAppState } from '../state/store';
-import type { Repo } from '../lib/types';
+import type { Host, Repo } from '../lib/types';
 import { AppNav, AppStatusBar, AppTopBar, EmptyHint, RepoRow } from '../ui/Shell';
 import { Icon } from '../ui/Icon';
 
@@ -30,10 +30,13 @@ function rankRepo(repo: Repo | undefined, owner: string, name: string, delta: st
 }
 
 export default function DiscoverScreen() {
-  const { rankLists, activeRankKey, rankLoading, rankErrors, discoverLoading, discoverError } = useAppState();
+  const { host, rankLists, activeRankKey, rankLoading, rankErrors, discoverLoading, discoverError } = useAppState();
   useEffect(() => {
     void store.loadDiscover();
-  }, []);
+  }, [host]);
+  const switchHost = (next: Host) => {
+    if (next !== host) store.setHost(next);
+  };
   const activeList = rankLists.find((list) => list.key === activeRankKey) ?? rankLists[0] ?? null;
   const loadingMore = activeList ? Boolean(rankLoading[activeList.key]) : false;
   const loadMoreError = activeList ? rankErrors[activeList.key] : '';
@@ -53,9 +56,13 @@ export default function DiscoverScreen() {
       <main className="content">
         <section className="discover-lead">
           <div>
-            <span className="eyebrow">Today&apos;s pick · 09:20 更新</span>
+            <span className="eyebrow">{host === 'github' ? 'GITHUB' : 'GITEE'} · DISCOVER</span>
             <h1>发现榜单</h1>
-            <p>四组榜单，按下载热度与更新频率选取。点开直达仓库，挑版本下资产。</p>
+            <p>{host === 'gitee' ? '按主题整理的 Gitee 精选项目。点开直达仓库，挑版本下资产。' : '四组榜单，按下载热度与更新频率选取。点开直达仓库，挑版本下资产。'}</p>
+            <div className="seg seg--dark discover-host-switch" role="group" aria-label="发现来源">
+              <button type="button" className={host === 'github' ? 'is-on' : ''} onClick={() => switchHost('github')}>GitHub</button>
+              <button type="button" className={host === 'gitee' ? 'is-on' : ''} onClick={() => switchHost('gitee')}>Gitee</button>
+            </div>
           </div>
           <span className="lead-mark" aria-hidden="true"><Icon name="compass" size={24} /></span>
         </section>
@@ -107,7 +114,7 @@ export default function DiscoverScreen() {
         )}
 
         {!discoverLoading && !discoverError && rankLists.length === 0 && (
-          <EmptyHint icon="compass" title="还没有榜单" text="点击右上角刷新，从 GitHub 获取热门开源项目。" />
+          <EmptyHint icon="compass" title="还没有榜单" text={`点击右上角刷新，从 ${host === 'github' ? 'GitHub' : 'Gitee'} 获取开源项目。`} />
         )}
 
         {activeList && (

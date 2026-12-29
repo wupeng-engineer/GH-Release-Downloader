@@ -12,9 +12,17 @@ const SCOPE_LABELS: { scope: Scope; label: string }[] = [
   { scope: 'user', label: '用户' },
   { scope: 'content', label: '内容' },
 ];
+const GITEE_SCOPE_LABELS = SCOPE_LABELS.filter((item) => item.scope === 'all' || item.scope === 'user');
 
 export default function HomeScreen() {
-  const { query, scope, host, results, total, elapsedMs, searchLoading, searchError, searchDone, activeQuery, recent, favorites, rate } = useAppState();
+  const { query, scope, host, results, total, elapsedMs, searchLoading, searchError, searchDone, activeQuery, recent, favorites, rate, settings } = useAppState();
+  const scopeLabels = host === 'gitee' ? GITEE_SCOPE_LABELS : SCOPE_LABELS;
+  const giteeNeedsToken = host === 'gitee' && !settings.giteeToken.trim() && scope !== 'user';
+  const rateText = rate && rate.remaining !== null && rate.limit !== null
+    ? `API 剩余 ${formatNumber(rate.remaining)} / ${formatNumber(rate.limit)}`
+    : host === 'gitee'
+      ? 'Gitee 未提供配额'
+      : 'API 配额未知';
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -22,7 +30,10 @@ export default function HomeScreen() {
   };
 
   const switchHost = (h: Host) => {
+    if (h === host) return;
     store.setHost(h);
+    const next = store.getState();
+    if (!next.searchDone && next.query.trim()) void store.search(next.query);
   };
 
   return (
@@ -61,12 +72,12 @@ export default function HomeScreen() {
               value={query}
               onChange={(e) => store.setQuery(e.target.value)}
               aria-label="仓库名、链接或关键词"
-              placeholder="仓库名 / owner/repo / 粘贴 GitHub 链接"
+              placeholder={host === 'gitee' ? 'Gitee 仓库名 / 用户名 / 粘贴 Gitee 链接' : '仓库名 / owner/repo / 粘贴 GitHub 链接'}
             />
             <button className="lookup-go" type="submit" disabled={searchLoading}>{searchLoading ? '搜索中' : '搜索'}</button>
           </form>
           <div className="lookup-scopes" role="group" aria-label="搜索维度">
-            {SCOPE_LABELS.map((s) => (
+            {scopeLabels.map((s) => (
               <button
                 key={s.scope}
                 type="button"
@@ -81,7 +92,7 @@ export default function HomeScreen() {
             ))}
           </div>
           <div className="lookup-foot">
-            <span className="rate"><i />API 剩余 {formatNumber(rate?.remaining ?? 0)} / {formatNumber(rate?.limit ?? 0)}</span>
+            <span className="rate"><i />{rateText}</span>
             <span>{elapsedMs} ms · GH-Proxy</span>
           </div>
         </section>
@@ -96,7 +107,11 @@ export default function HomeScreen() {
                   type="button"
                   className="history-chip"
                   title={r.query}
-                  onClick={() => { store.setQuery(r.query); void store.search(r.query); }}
+                  onClick={() => {
+                    if (r.host !== host) store.setHost(r.host);
+                    store.setQuery(r.query);
+                    void store.search(r.query);
+                  }}
                 >
                   {i === 0 ? <Icon name="clock" size={24} /> : null}
                   <span className="history-chip-text">{r.query}</span>
@@ -160,11 +175,20 @@ export default function HomeScreen() {
         )}
 
         {!searchDone && !searchLoading && results.length === 0 && !searchError && (
-          <EmptyHint
-            icon="search"
-            title="搜索需要的 Release"
-            text="输入仓库名、owner/repo 或粘贴仓库链接，直接找到安装包并校验 SHA-256。"
-          />
+          giteeNeedsToken ? (
+            <EmptyHint
+              icon="key"
+              title="需要配置 Gitee 令牌"
+              text="Gitee 全部仓库搜索需要个人访问令牌；切换到「用户」维度可匿名查看某个用户的公开仓库。"
+              action={<button className="btn btn--primary" type="button" onClick={() => store.openSettingsSection('account')}>配置 Gitee 令牌</button>}
+            />
+          ) : (
+            <EmptyHint
+              icon="search"
+              title="搜索需要的 Release"
+              text="输入仓库名、owner/repo 或粘贴仓库链接，直接找到安装包并校验 SHA-256。"
+            />
+          )
         )}
 
         {searchError && (

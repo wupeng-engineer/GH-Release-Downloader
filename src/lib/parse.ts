@@ -121,14 +121,10 @@ export function buildGithubQuery(query: string, scope: Scope): string {
 }
 
 export function buildGiteeQuery(query: string, scope: Scope): string {
-  const q = query.trim();
-  if (!q) return '';
-  switch (scope) {
-    case 'repo':
-      return `${q} in:name`;
-    default:
-      return q;
-  }
+  // Gitee's repository search accepts a plain keyword (plus separate owner /
+  // language filters); GitHub-style `in:name` qualifiers make it return empty.
+  void scope;
+  return query.trim();
 }
 
 export function repoKey(host: Host, owner: string, name: string): string {

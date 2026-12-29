@@ -54,6 +54,13 @@ function authHeaders(token?: string): Record<string, string> | undefined {
   return value ? { Authorization: `token ${value}` } : undefined;
 }
 
+function headerNumber(headers: Headers, name: string): number | null {
+  const raw = headers.get(name);
+  if (raw == null || raw.trim() === '') return null;
+  const value = Number(raw);
+  return Number.isFinite(value) && value >= 0 ? value : null;
+}
+
 function isAllowedGiteeDownloadUrl(raw: string): boolean {
   try {
     const url = new URL(raw);
@@ -146,10 +153,45 @@ export async function searchGiteeRepos(
   token?: string,
   signal?: AbortSignal,
 ): Promise<{ items: Repo[]; total: number; incomplete: boolean }> {
+  if (!token?.trim()) {
+    throw new ApiError('Gitee 仓库搜索需要配置个人访问令牌', 'auth', 401);
+  }
   const url = buildUrl(BASE, '/search/repositories', { q, page, per_page: perPage });
-  const data = await requestJson<GiteeRepoRaw[]>(url, { signal, headers: authHeaders(token) });
+  let total: number | null = null;
+  const data = await requestJson<GiteeRepoRaw[]>(url, {
+    signal,
+    headers: authHeaders(token),
+    onHeaders: (headers) => {
+      total = headerNumber(headers, 'total_count') ?? headerNumber(headers, 'x-total-count');
+    },
+  });
   const items = (Array.isArray(data) ? data : []).map(mapGiteeRepo);
-  return { items, total: items.length, incomplete: false };
+  return { items, total: total ?? items.length, incomplete: false };
+}
+
+/** List the public repositories of a Gitee user for the "user" search scope. */
+export async function listGiteeUserRepos(
+  username: string,
+  page: number,
+  perPage: number,
+  token?: string,
+  signal?: AbortSignal,
+): Promise<{ items: Repo[]; total: number; incomplete: boolean }> {
+  const url = buildUrl(
+    BASE,
+    `/users/${encodeURIComponent(username)}/repos`,
+    { page, per_page: perPage },
+  );
+  let total: number | null = null;
+  const data = await requestJson<GiteeRepoRaw[]>(url, {
+    signal,
+    headers: authHeaders(token),
+    onHeaders: (headers) => {
+      total = headerNumber(headers, 'total_count') ?? headerNumber(headers, 'x-total-count');
+    },
+  });
+  const items = (Array.isArray(data) ? data : []).map(mapGiteeRepo);
+  return { items, total: total ?? items.length, incomplete: false };
 }
 
 export async function getGiteeReleases(owner: string, name: string, token?: string, signal?: AbortSignal): Promise<Release[]> {
@@ -396,6 +438,7 @@ export async function getGiteeFileContent(
   };
 }
 
+/** Gitee exposes total_count but not X-RateLimit-* headers to browser CORS requests. */
 export async function getGiteeRateLimit(): Promise<RateInfo> {
   return { remaining: null, limit: null };
 }

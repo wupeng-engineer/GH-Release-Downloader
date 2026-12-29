@@ -18,6 +18,8 @@ export interface RequestOptions {
   timeoutMs?: number;
   /** return raw text instead of JSON */
   text?: boolean;
+  /** Inspect response headers, e.g. Gitee's exposed total_count. */
+  onHeaders?: (headers: Headers) => void;
 }
 
 export interface BinaryResponse {
@@ -44,6 +46,7 @@ export async function requestText(url: string, options: RequestOptions = {}): Pr
       headers: options.headers,
       signal: controller.signal,
     });
+    options.onHeaders?.(res.headers);
     if (!res.ok) {
       throw await toApiError(res);
     }

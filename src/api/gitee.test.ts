@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getGiteeReleases, getGiteeStarred, setGiteeStarred } from './gitee';
+import {
+  getGiteeReleases,
+  getGiteeStarred,
+  listGiteeUserRepos,
+  searchGiteeRepos,
+  setGiteeStarred,
+} from './gitee';
 
 function rawRelease(id: number) {
   return {
@@ -71,5 +77,64 @@ describe('gitee repository star', () => {
 
     await setGiteeStarred('owner', 'repo', true, 'gitee-token');
     expect(requests[2].method).toBe('PUT');
+  });
+});
+
+describe('gitee repository search', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('requires a token for repository search', async () => {
+    await expect(searchGiteeRepos('react', 1, 20, undefined))
+      .rejects.toThrow('Gitee 仓库搜索需要配置个人访问令牌');
+  });
+
+  it('reads total_count and sends the plain keyword with the token', async () => {
+    const requests: Array<{ url: URL; auth: string }> = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input));
+      requests.push({ url, auth: new Headers(init?.headers).get('Authorization') ?? '' });
+      return new Response(JSON.stringify([{
+        id: 1,
+        full_name: 'owner/repo',
+        name: 'repo',
+        owner: { login: 'owner' },
+        description: 'demo',
+        stargazers_count: 12,
+        language: 'TypeScript',
+      }]), {
+        status: 200,
+        headers: { 'content-type': 'application/json', total_count: '42' },
+      });
+    }));
+
+    const result = await searchGiteeRepos('react', 1, 20, 'gitee-token');
+    expect(result.total).toBe(42);
+    expect(result.items[0].owner).toBe('owner');
+    expect(requests[0].url.searchParams.get('q')).toBe('react');
+    expect(requests[0].auth).toBe('token gitee-token');
+  });
+
+  it('lists a user public repositories without exposing the access token in the URL', async () => {
+    const requests: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      requests.push(url.toString());
+      return new Response(JSON.stringify([{
+        id: 2,
+        full_name: 'owner/repo',
+        name: 'repo',
+        owner: { login: 'owner' },
+      }]), {
+        status: 200,
+        headers: { 'content-type': 'application/json', total_count: '3' },
+      });
+    }));
+
+    const result = await listGiteeUserRepos('owner', 1, 20);
+    expect(result.total).toBe(3);
+    expect(requests[0]).toContain('/api/v5/users/owner/repos');
+    expect(requests[0]).not.toContain('access_token');
   });
 });

@@ -84,8 +84,11 @@ export async function searchRepos(
   ctx: Omit<ApiContext, 'host'>,
 ): Promise<SearchResult> {
   const started = performance.now();
-  const q = host === 'gitee' ? buildGiteeQuery(query, scope) : buildGithubQuery(query, scope);
-  const res = host === 'gitee' ? await gt.searchGiteeRepos(q, page, perPage, ctx.token, ctx.signal) : await gh.searchGithubRepos(q, page, perPage, ctx.token, ctx.signal);
+  const res = host === 'gitee' && scope === 'user'
+    ? await gt.listGiteeUserRepos(query, page, perPage, ctx.token, ctx.signal)
+    : await (host === 'gitee'
+      ? gt.searchGiteeRepos(buildGiteeQuery(query, scope), page, perPage, ctx.token, ctx.signal)
+      : gh.searchGithubRepos(buildGithubQuery(query, scope), page, perPage, ctx.token, ctx.signal));
   return {
     total: res.total,
     items: res.items,

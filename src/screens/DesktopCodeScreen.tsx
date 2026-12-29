@@ -4,7 +4,7 @@ import { CodeBrowser } from '../ui/CodeBrowser';
 import { DskSidebar, DskStatusbar, DskTitlebar } from '../ui/DesktopShell';
 
 export default function DesktopCodeScreen() {
-  const { detail, host, params } = useAppState();
+  const { detail, params } = useAppState();
   const repo = detail.repo;
   const owner = repo?.owner ?? params.owner ?? '';
   const name = repo?.name ?? params.name ?? '';
@@ -12,7 +12,7 @@ export default function DesktopCodeScreen() {
   const avatarText = (repo?.name ?? '?').slice(0, 2).toUpperCase();
 
   const retry = () => {
-    if (owner && name) store.openRepo(repo?.host ?? host, owner, name, 'code');
+    if (owner && name) store.openRepo(repo?.host ?? params.repoHost, owner, name, 'code');
   };
 
   const openReleases = () => {

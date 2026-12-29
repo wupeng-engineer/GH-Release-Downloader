@@ -31,6 +31,11 @@ const SCOPE_TABS: { value: Scope; label: string }[] = [
   { value: 'content', label: '内容' },
 ];
 
+const GITEE_SCOPE_TABS: { value: Scope; label: string }[] = [
+  { value: 'all', label: '全部' },
+  { value: 'user', label: '用户' },
+];
+
 function repoIcon(repo: Pick<Repo, 'icon'>): string {
   return repo.icon || 'package';
 }
@@ -52,7 +57,7 @@ function assetIcon(asset: Asset): string {
 
 export default function DesktopHomeScreen() {
   const app = useAppState();
-  const { route, host, query, scope, results, total, elapsedMs, searchLoading, searchDone, activeQuery, recent, rate, settings, detail, overlay, rankLists, activeRankKey, favorites, subscriptions, discoverLoading, discoverError, rankLoading, rankErrors, params } = app;
+  const { route, host, query, scope, results, total, elapsedMs, searchLoading, searchDone, searchError, activeQuery, recent, rate, settings, detail, overlay, rankLists, activeRankKey, favorites, subscriptions, discoverLoading, discoverError, rankLoading, rankErrors, params } = app;
 
   const [q, setQ] = useState(query);
   const [platform, setPlatform] = useState<AccountPlatform>('all');
@@ -75,6 +80,11 @@ export default function DesktopHomeScreen() {
   }, [query]);
 
   useEffect(() => {
+    setPlatform('all');
+    setPlatformOpen(false);
+  }, [host]);
+
+  useEffect(() => {
     if (rankScrollRef.current) rankScrollRef.current.scrollTop = 0;
   }, [activeRankKey]);
 
@@ -90,12 +100,12 @@ export default function DesktopHomeScreen() {
   }, []);
 
   useEffect(() => {
-    if (route === 'home' && query && !searchDone) void store.search(query);
-  }, [route, searchDone, query]);
+    if (route === 'home' && query && !searchDone && !searchLoading) void store.search(query);
+  }, [route, searchDone, searchLoading, query]);
 
   useEffect(() => {
     if (isDiscover) void store.loadDiscover();
-  }, [isDiscover]);
+  }, [isDiscover, host]);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -109,7 +119,8 @@ export default function DesktopHomeScreen() {
     if (searchDone && activeQuery) void store.search(undefined, { scope: next, forceKeyword: true });
   };
 
-  const pickRecent = (value: string) => {
+  const pickRecent = (value: string, recentHost: 'github' | 'gitee') => {
+    if (recentHost !== host) store.setHost(recentHost);
     setQ(value);
     store.setQuery(value);
     void store.search(value);
@@ -125,7 +136,7 @@ export default function DesktopHomeScreen() {
     if (detail.assetPlatformFilter !== 'all' && a.platform !== detail.assetPlatformFilter) return false;
     return a.kind !== 'source' || settings.includeSource;
   });
-  const filteredResults = results.filter((r) => platform === 'all' || r.platforms.includes(platform));
+  const filteredResults = results.filter((r) => host === 'gitee' || platform === 'all' || r.platforms.includes(platform));
   const activeRankList = rankLists.find((list) => list.key === activeRankKey) ?? rankLists[0] ?? null;
   const selectedInRelease = assets.filter((a) => selectedIds.has(a.id));
   const selectedTotal = selectedInRelease.reduce((sum, a) => sum + a.size, 0);
@@ -137,12 +148,29 @@ export default function DesktopHomeScreen() {
   const selectedRepoHost = repo?.host ?? params.repoHost;
   const selectedOwner = repo?.owner ?? params.owner;
   const selectedName = repo?.name ?? params.name;
-  const rateRemaining = rate?.remaining ?? 4812;
-  const rateLimit = rate?.limit ?? 5000;
+  const rateKnown = Boolean(rate && rate.remaining !== null && rate.limit !== null);
+  const rateRemaining = rateKnown ? (rate?.remaining ?? 0) : null;
+  const rateLimit = rateKnown ? (rate?.limit ?? 0) : null;
+  const rateLabel = rateRemaining !== null && rateLimit !== null
+    ? `API ${formatNumber(rateRemaining)} / ${formatNumber(rateLimit)}`
+    : host === 'gitee'
+      ? 'API 配额未提供'
+      : 'API 配额未知';
+  const rateBarWidth = rateRemaining !== null && rateLimit !== null
+    ? Math.min(100, Math.round((rateRemaining / Math.max(1, rateLimit)) * 100))
+    : 0;
   const hostLabel = host === 'github' ? 'GitHub' : 'Gitee';
+  const giteeNeedsToken = host === 'gitee' && !settings.giteeToken.trim() && scope !== 'user';
+  const scopeTabs = host === 'gitee' ? GITEE_SCOPE_TABS : SCOPE_TABS;
 
   const openRepo = (r: { host: 'github' | 'gitee'; owner: string; name: string }) => {
     store.openRepo(r.host, r.owner, r.name, 'releases');
+  };
+
+  const switchHost = (next: 'github' | 'gitee') => {
+    if (next === host) return;
+    store.setHost(next);
+    store.pushToast(`已切换到 ${next === 'github' ? 'GitHub' : 'Gitee'} 主机`, 'info');
   };
 
   return (
@@ -163,7 +191,7 @@ export default function DesktopHomeScreen() {
                         <div className="dsk-h1">搜索台</div>
                         <div className="dsk-sub">{hostLabel.toUpperCase()} LOOKUP · {elapsedMs || 112} MS</div>
                       </div>
-                      <div className="dsk-drop-wrap">
+                      {host === 'github' && <div className="dsk-drop-wrap">
                         <button
                           className="dsk-drop"
                           type="button"
@@ -198,7 +226,7 @@ export default function DesktopHomeScreen() {
                             })}
                           </div>
                         )}
-                      </div>
+                      </div>}
                     </div>
                     <form className="dsk-search-row" onSubmit={submit}>
                       <label className="ds-search">
@@ -218,11 +246,11 @@ export default function DesktopHomeScreen() {
                       </button>
                     </form>
                     <div className="dsk-tabs">
-                      {SCOPE_TABS.map((s) => (
+                      {scopeTabs.map((s) => (
                         <button
                           key={s.value}
                           type="button"
-                          className={scope === s.value || (scope === 'all' && s.value === 'repo') ? 'is-on' : ''}
+                          className={scope === s.value || (host === 'github' && scope === 'all' && s.value === 'repo') ? 'is-on' : ''}
                           onClick={() => switchScope(s.value)}
                         >{s.label}</button>
                       ))}
@@ -232,14 +260,14 @@ export default function DesktopHomeScreen() {
                         <Icon name="filter" size={14} />全部结果<Icon name="chevron-down" size={12} />
                       </button>
                       <span className="dsk-rate">
-                        <i />API {formatNumber(rateRemaining)} / {formatNumber(rateLimit)}
-                        <span className="dsk-rate-bar"><b style={{ width: `${Math.min(100, Math.round((rateRemaining / Math.max(1, rateLimit)) * 100))}%` }} /></span>
+                        <i />{rateLabel}
+                        <span className="dsk-rate-bar"><b style={{ width: `${rateBarWidth}%` }} /></span>
                       </span>
                     </div>
                     <div className="dsk-history">
                       <span>最近</span>
                       {recent.slice(0, 3).map((r) => (
-                        <a key={`${r.host}-${r.query}`} href="#/home" onClick={(e) => { e.preventDefault(); pickRecent(r.query); }}>{r.query}</a>
+                        <a key={`${r.host}-${r.query}`} href="#/home" onClick={(e) => { e.preventDefault(); pickRecent(r.query, r.host); }}>{r.query}</a>
                       ))}
                     </div>
                   </div>
@@ -272,11 +300,30 @@ export default function DesktopHomeScreen() {
                         );
                       })}
                     </div>
-                    {filteredResults.length === 0 && searchDone && (
+                    {filteredResults.length === 0 && searchError && (
+                      <EmptyHint
+                        compact
+                        icon="alert-triangle"
+                        title="搜索未完成"
+                        text={searchError}
+                        action={<button className="btn btn--sm btn--primary" type="button" onClick={() => void store.search(activeQuery)}>重试</button>}
+                      />
+                    )}
+                    {filteredResults.length === 0 && searchDone && !searchError && (
                       <EmptyHint compact icon="search" title="没有找到匹配的仓库" text={`没有找到「${activeQuery}」相关的仓库，换个关键词或平台试试。`} />
                     )}
-                    {filteredResults.length === 0 && !searchDone && !searchLoading && (
-                      <EmptyHint compact icon="search" title="搜索需要的 Release" text="输入仓库名、owner/repo 或粘贴仓库链接，找到安装包并校验 SHA-256。" />
+                    {filteredResults.length === 0 && !searchDone && !searchLoading && !searchError && (
+                      giteeNeedsToken ? (
+                        <EmptyHint
+                          compact
+                          icon="key"
+                          title="需要配置 Gitee 令牌"
+                          text="Gitee 全部仓库搜索需要个人访问令牌；切换到「用户」维度可匿名查看某个用户的公开仓库。"
+                          action={<button className="btn btn--sm btn--primary" type="button" onClick={() => store.openSettingsSection('account')}>配置令牌</button>}
+                        />
+                      ) : (
+                        <EmptyHint compact icon="search" title="搜索需要的 Release" text="输入仓库名、owner/repo 或粘贴仓库链接，找到安装包并校验 SHA-256。" />
+                      )
                     )}
                     <div className="dsk-list-foot">
                       <span>
@@ -297,9 +344,28 @@ export default function DesktopHomeScreen() {
                       <div>
                         <div className="dsk-h1">发现榜单</div>
                         <div className="dsk-sub">DISCOVER · {rankLists.length} 个榜</div>
-                        <p>按星标、最近活跃与平台构建整理的热门开源工具。</p>
+                        <p>{host === 'gitee' ? '按主题整理的 Gitee 精选开源项目，点开直达仓库。' : '按星标、最近活跃与平台构建整理的热门开源工具。'}</p>
                       </div>
                       <span className="dsk-disc-mark" aria-hidden="true"><Icon name="compass" size={24} /></span>
+                    </div>
+                    <div className="dsk-host">
+                      <span className="dsk-host-label">发现来源</span>
+                      <span className="seg dsk-seg" role="group" aria-label="发现来源">
+                        <span
+                          className={host === 'github' ? 'is-on' : ''}
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => switchHost('github')}
+                          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') switchHost('github'); }}
+                        >GitHub</span>
+                        <span
+                          className={host === 'gitee' ? 'is-on' : ''}
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => switchHost('gitee')}
+                          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') switchHost('gitee'); }}
+                        >Gitee</span>
+                      </span>
                     </div>
                     <div className="dsk-tabs">
                       {rankLists.map((list) => (
@@ -611,7 +677,7 @@ export default function DesktopHomeScreen() {
       </div>
 
       <DskStatusbar
-        left={`就绪 · ${hostLabel} API ${formatNumber(rateRemaining)} / ${formatNumber(rateLimit)} · 线路 ${mirrorStatus}`}
+        left={`就绪 · ${hostLabel} · ${rateLabel} · 线路 ${mirrorStatus}`}
         right="SHA-256 校验已开启"
       />
     </div>

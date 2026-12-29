@@ -26,7 +26,7 @@ describe('search query builders', () => {
     expect(buildGithubQuery('2dust', 'user')).toBe('user:2dust');
     expect(buildGithubQuery('xray', 'content')).toBe('xray in:readme');
     expect(buildGithubQuery('xray', 'all')).toBe('xray');
-    expect(buildGiteeQuery('v2ray', 'repo')).toBe('v2ray in:name');
+    expect(buildGiteeQuery('v2ray', 'repo')).toBe('v2ray');
     expect(buildGithubQuery('   ', 'repo')).toBe('');
   });
 });

@@ -93,7 +93,7 @@ export default function SettingsScreen() {
           )}
           <button className="set-row" type="button" onClick={() => { setEditing(editing === 'gitee' ? null : 'gitee'); setTokenInput(settings.giteeToken); }}>
             <span className="set-glyph"><Icon name="key" size={24} /></span>
-            <span className="set-main"><span className="set-title">Gitee 令牌</span><span className="set-sub">仅公开仓库 · 未配置时使用匿名配额</span></span>
+            <span className="set-main"><span className="set-title">Gitee 令牌</span><span className="set-sub">公开仓库 · 仓库搜索需要令牌</span></span>
             <span className="set-value">{settings.giteeToken ? tokenTail(settings.giteeToken) : '未设置'}</span>
             <Icon name="chevron-right" size={24} className="icon set-chev" />
           </button>

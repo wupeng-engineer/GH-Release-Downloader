@@ -10,6 +10,7 @@
 ## 功能
 
 - **仓库与 Release**：GitHub / Gitee 仓库名、用户、关键词和链接搜索；Release 分页、平台筛选、资产多选；仅有预发布版本时自动回退展示；详情页可 Star / 取消 Star 到仓库平台账号（需令牌）；仓库说明最多 5 行，点击查看完整弹窗。
+- **发现与缓存**：发现页支持 GitHub / Gitee 切换，GitHub 动态榜单与 Gitee 精选榜单；搜索和发现页切换页面后保留当前内容。Gitee 全部仓库搜索需配置个人访问令牌，按用户维度可匿名浏览。
 - **代码与文件预览**：分支文件树；Markdown、表格、代码、图片、PDF、音视频等文件预览。
 - **下载**：队列、并发分段、断点续传、暂停 / 继续 / 取消 / 重试；SHA-256 校验优先读取 Release digest；内置镜像池测速、自动选路与手动换源。
 - **Release 调度台**：官网与 App 的动态首屏，以票据、线路与校验章展示当前版本状态；App 首启播放一次，首页保留可折叠 Release Sheet。
@@ -67,6 +68,8 @@ pnpm desktop:package
 
 产物位于 `release/desktop/`：NSIS 安装版、便携 exe 和 zip。当前未配置代码签名证书；便携版与 zip 需要系统已安装 WebView2。
 
+NSIS 安装器使用 [src-tauri/windows/installer.nsi](src-tauri/windows/installer.nsi) 模板。升级时直接覆盖旧版本，不运行旧版卸载器，避免删除 WebView2 中的收藏、订阅和本地设置。
+
 ### Android
 
 ```bash
@@ -108,6 +111,7 @@ React 19 + TypeScript + Vite 6 · Tauri 2（Rust）· Capacitor 7 · marked + DO
 - 便携版与 zip 依赖系统已安装的 WebView2；NSIS 安装版会按需引导安装。
 - 桌面端仅提供完整安装包更新，不支持增量更新。
 - Android tag 发布需要完整的 release keystore secrets；本地或手动构建的 debug 签名仅用于测试。
+- Gitee 全部仓库搜索需要个人访问令牌；Gitee 接口不暴露可读取的配额响应头，界面显示「未提供配额」。
 
 ## 安全说明
 
@@ -120,4 +124,4 @@ React 19 + TypeScript + Vite 6 · Tauri 2（Rust）· Capacitor 7 · marked + DO
 ## 许可
 
 本项目基于 [GPL-3.0-only](LICENSE) 许可发布，完整条款见 [LICENSE](LICENSE)。
-第三方图标（Tabler Icons，MIT）的许可说明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+第三方图标（Tabler Icons，MIT）与 NSIS 模板（Tauri，MIT OR Apache-2.0）的许可说明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

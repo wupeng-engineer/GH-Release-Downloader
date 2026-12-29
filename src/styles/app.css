@@ -350,6 +350,7 @@ html[data-state="fav"] .content { visibility: hidden; }
 .discover-lead { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding: 2px 2px 0; }
 .discover-lead h1 { font-size: 26px; line-height: 1.15; font-weight: 700; letter-spacing: -.03em; text-wrap: balance; }
 .discover-lead p { font-size: 12px; color: var(--color-muted); margin-top: 6px; max-width: 230px; }
+.discover-host-switch { margin-top: 10px; }
 .lead-mark { flex: none; width: 64px; height: 64px; border-radius: 18px; background: var(--color-text); color: var(--color-primary); display: grid; place-items: center; transform: rotate(3deg); box-shadow: var(--shadow-md); }
 .lead-mark .icon { width: 32px; height: 32px; }
 .rank-card { padding: 4px 0; overflow: hidden; }

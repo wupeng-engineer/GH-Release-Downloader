@@ -302,10 +302,14 @@ function parseLocation(): {
   overlay: OverlayName;
   query: string;
   stateParam: string;
+  hasHostParam: boolean;
+  hasQueryParam: boolean;
 } {
   const rawHash = typeof window !== 'undefined' ? window.location.hash.replace(/^#/, '') : '';
   const [rawPath, rawQuery = ''] = rawHash.split('?');
   const searchParams = new URLSearchParams(rawQuery);
+  const hasHostParam = searchParams.has('host');
+  const hasQueryParam = searchParams.has('q');
   const path = rawPath || '/home';
   const stateParam = searchParams.get('state') ?? '';
   const tabParam = searchParams.get('tab');
@@ -377,7 +381,7 @@ function parseLocation(): {
       base.tab = parseDetailTab(tabParam, 'releases');
     }
   }
-  return { route, host, params: base, overlay, query, stateParam };
+  return { route, host, params: base, overlay, query, stateParam, hasHostParam, hasQueryParam };
 }
 
 export function sectionFromHash(raw: string): SettingsSection | null {
@@ -473,16 +477,75 @@ interface DiscoverDef {
   sub: string;
   glyph: string;
   glyphTone?: 'green' | 'ink';
-  query: string;
+  query?: string;
+  repos?: string[];
   footLeft: string;
 }
 
-const DISCOVER_DEFS: DiscoverDef[] = [
+const GITHUB_DISCOVER_DEFS: DiscoverDef[] = [
   { key: 'trending', title: '热门项目', sub: 'TRENDING · 近 24 小时', glyph: 'star', query: 'stars:>10000', footLeft: '30 天发布 · 下载热度加权' },
   { key: 'android', title: 'Android 工具', sub: 'DROID · 21 个应用', glyph: 'device-mobile', glyphTone: 'green', query: 'topic:android stars:>1000', footLeft: '近 7 天更新 · Android 构建优先' },
   { key: 'kmp', title: 'KMP & Compose', sub: 'KOTLIN · 跨平台 UI', glyph: 'code', glyphTone: 'ink', query: 'topic:kotlin-multiplatform stars:>300', footLeft: '星标增长 · 近 30 天更新' },
   { key: 'chinese', title: '中文项目', sub: 'CHINESE · 中文文档', glyph: 'terminal', query: 'topic:chinese stars:>500', footLeft: '中文文档优先 · 近期活跃' },
 ];
+
+const GITEE_DISCOVER_DEFS: DiscoverDef[] = [
+  {
+    key: 'base',
+    title: '国产基础软件',
+    sub: 'OPEN SOURCE · 基础软件',
+    glyph: 'server',
+    glyphTone: 'green',
+    repos: ['openeuler/kernel', 'openharmony/kernel_liteos_a', 'opengauss/openGauss-server', 'openharmony/docs'],
+    footLeft: 'Gitee 精选 · 基础软件',
+  },
+  {
+    key: 'ai',
+    title: 'AI 与大模型',
+    sub: 'MINDSPORE · PADDLE',
+    glyph: 'code',
+    glyphTone: 'ink',
+    repos: ['mindspore/mindspore', 'mindspore/mindquantum', 'paddlepaddle/Paddle', 'paddlepaddle/PaddleOCR'],
+    footLeft: 'Gitee 精选 · AI',
+  },
+  {
+    key: 'java',
+    title: 'Java 生态',
+    sub: 'HUTOOL · MYBATIS',
+    glyph: 'terminal',
+    repos: ['chinabugotech/hutool', 'dromara/sa-token', 'baomidou/mybatis-plus', 'macrozheng/mall'],
+    footLeft: 'Gitee 精选 · Java',
+  },
+  {
+    key: 'cloud',
+    title: '云原生与中间件',
+    sub: 'SOFA · DUBBO · DROMARA',
+    glyph: 'server',
+    glyphTone: 'green',
+    repos: ['sofastack/sofa-boot', 'apache/dubbo', 'dromara/dynamic-tp', 'dromara/lamp-cloud'],
+    footLeft: 'Gitee 精选 · 中间件',
+  },
+];
+
+const DISCOVER_DEFS: Record<Host, DiscoverDef[]> = {
+  github: GITHUB_DISCOVER_DEFS,
+  gitee: GITEE_DISCOVER_DEFS,
+};
+
+interface SearchSnapshot {
+  query: string;
+  scope: Scope;
+  results: Repo[];
+  total: number;
+  elapsedMs: number;
+  resultsIncomplete: boolean;
+  resultsSource: 'demo' | 'live';
+  searchError: string | null;
+  searchDone: boolean;
+  searchPage: number;
+  activeQuery: string;
+  offlineDemo: boolean;
+}
 
 const DISCOVER_PAGE_SIZE = 5;
 
@@ -504,6 +567,13 @@ export class Store {
   private nativeLogQueue: Promise<void> = Promise.resolve();
   private routeBusy = false;
   private discoverSeq = 0;
+  private discoverCache: Partial<Record<Host, {
+    rankLists: RankList[];
+    activeRankKey: string | null;
+    rankPages: Record<string, number>;
+  }>> = {};
+  private searchCache: Partial<Record<Host, SearchSnapshot>> = {};
+  private rateSeq = 0;
   private updateSeq = 0;
   private updateTimer: number | null = null;
   private updateEventsBound = false;
@@ -684,10 +754,10 @@ export class Store {
     const loc = parseLocation();
     this.setState({
       route: loc.route,
-      host: loc.host,
+      host: loc.hasHostParam ? loc.host : this.state.host,
       params: loc.params,
       overlay: loc.overlay,
-      query: loc.route === 'home' ? loc.query : this.state.query,
+      query: loc.route === 'home' && loc.hasQueryParam ? loc.query : this.state.query,
       settingsSection: loc.params.section,
     });
     this.applyHtmlState();
@@ -767,7 +837,6 @@ export class Store {
           : `/home?repo=${host}/${encodeURIComponent(owner)}/${encodeURIComponent(name)}&tab=${tab}`;
       this.setState({
         route: baseRoute,
-        host,
         params: { ...this.state.params, repoHost: host, owner, name, tab },
         overlay: 'none',
       });
@@ -1068,9 +1137,12 @@ export class Store {
   }
 
   async refreshRate(host: Host = this.state.host): Promise<void> {
+    if (host !== this.state.host) return;
+    const seq = ++this.rateSeq;
     const token = host === 'github' ? this.state.settings.githubToken : this.state.settings.giteeToken;
     try {
       const rate = await fetchRate(host, token);
+      if (seq !== this.rateSeq || this.state.host !== host) return;
       if (rate.limit != null) this.setState({ rate });
     } catch {
       /* rate is optional */
@@ -1137,8 +1209,76 @@ export class Store {
   }
 
   setHost(host: Host): void {
-    this.setState({ host });
+    if (host === this.state.host) return;
+    this.searchAbort?.abort();
+    this.searchAbort = null;
+    this.searchCache[this.state.host] = {
+      query: this.state.query,
+      scope: this.state.scope,
+      results: this.state.results,
+      total: this.state.total,
+      elapsedMs: this.state.elapsedMs,
+      resultsIncomplete: this.state.resultsIncomplete,
+      resultsSource: this.state.resultsSource,
+      searchError: this.state.searchError,
+      searchDone: this.state.searchDone,
+      searchPage: this.state.searchPage,
+      activeQuery: this.state.activeQuery,
+      offlineDemo: this.state.offlineDemo,
+    };
+    this.discoverCache[this.state.host] = {
+      rankLists: this.state.rankLists,
+      activeRankKey: this.state.activeRankKey,
+      rankPages: this.state.rankPages,
+    };
+    ++this.discoverSeq;
+    const cachedDiscover = this.discoverCache[host];
+    const freshScope = host === 'gitee' && (this.state.scope === 'repo' || this.state.scope === 'content')
+      ? 'all'
+      : this.state.scope;
+    const nextSearch: SearchSnapshot = this.searchCache[host] ?? {
+      query: this.state.query,
+      scope: freshScope,
+      results: [],
+      total: 0,
+      elapsedMs: 0,
+      resultsIncomplete: false,
+      resultsSource: 'live',
+      searchError: null,
+      searchDone: false,
+      searchPage: 1,
+      activeQuery: '',
+      offlineDemo: false,
+    };
+    this.setState({
+      host,
+      rate: null,
+      query: nextSearch.query,
+      scope: nextSearch.scope,
+      results: nextSearch.results,
+      total: nextSearch.total,
+      elapsedMs: nextSearch.elapsedMs,
+      resultsIncomplete: nextSearch.resultsIncomplete,
+      resultsSource: nextSearch.resultsSource,
+      searchLoading: false,
+      searchError: nextSearch.searchError,
+      searchDone: nextSearch.searchDone,
+      searchPage: nextSearch.searchPage,
+      activeQuery: nextSearch.activeQuery,
+      offlineDemo: nextSearch.offlineDemo,
+      overlay: 'none',
+      rankLists: cachedDiscover?.rankLists ?? [],
+      activeRankKey: cachedDiscover?.activeRankKey ?? null,
+      rankPages: cachedDiscover?.rankPages ?? {},
+      rankLoading: {},
+      rankErrors: {},
+      discoverLoading: false,
+      discoverError: null,
+    });
     void this.refreshRate(host);
+    if (this.state.route === 'discover' && (cachedDiscover?.rankLists.length ?? 0) === 0) {
+      void this.loadDiscover();
+    }
   }
 
   setQuery(query: string): void {
@@ -1198,6 +1338,28 @@ export class Store {
       });
       return;
     }
+    const token = host === 'github' ? this.state.settings.githubToken : this.state.settings.giteeToken;
+    if (host === 'gitee' && scope !== 'user' && !token.trim()) {
+      this.searchAbort?.abort();
+      this.searchAbort = null;
+      this.setState({
+        results: [],
+        total: 0,
+        elapsedMs: 0,
+        resultsIncomplete: false,
+        resultsSource: 'live',
+        searchLoading: false,
+        searchDone: false,
+        searchError: null,
+        offlineDemo: false,
+        overlay: 'none',
+        query: raw,
+        activeQuery: query,
+        scope,
+        searchPage: 1,
+      });
+      return;
+    }
     if (this.state.route !== 'home' && this.state.viewport === 'mobile') {
       this.navigate('/home');
     }
@@ -1216,7 +1378,6 @@ export class Store {
       searchPage: page,
     });
     this.applyHtmlState();
-    const token = host === 'github' ? this.state.settings.githubToken : this.state.settings.giteeToken;
     const started = performance.now();
     try {
       const res = await searchRepos(host, query, scope, page, 20, { token, signal: abort.signal });
@@ -2296,13 +2457,45 @@ export class Store {
   async loadDiscover(force = false): Promise<void> {
     if (this.state.discoverLoading) return;
     if (!force && this.state.rankLists.length > 0) return;
+    const host = this.state.host;
+    const definitions = DISCOVER_DEFS[host];
     const seq = ++this.discoverSeq;
     this.setState({ discoverLoading: true, discoverError: null, rankErrors: {} });
-    const token = this.state.settings.githubToken;
+    const token = host === 'github' ? this.state.settings.githubToken : this.state.settings.giteeToken;
     try {
       const lists: RankList[] = await Promise.all(
-        DISCOVER_DEFS.map(async (d) => {
-          const res = await searchRepos('github', d.query, 'all', 1, DISCOVER_PAGE_SIZE, { token });
+        definitions.map(async (d) => {
+          if (d.repos) {
+            const settled = await Promise.allSettled(
+              d.repos.map(async (slug) => {
+                const [owner, name] = slug.split('/');
+                if (!owner || !name) throw new Error(`无效仓库 ${slug}`);
+                return fetchRepo(host, owner, name, { token });
+              }),
+            );
+            const repos = settled
+              .filter((item): item is PromiseFulfilledResult<Repo> => item.status === 'fulfilled')
+              .map((item) => item.value)
+              .sort((a, b) => b.stars - a.stars);
+            return {
+              key: d.key,
+              title: d.title,
+              sub: d.sub,
+              glyph: d.glyph,
+              glyphTone: d.glyphTone,
+              allCount: repos.length,
+              footLeft: d.footLeft,
+              footRight: 'GITEE / CURATED',
+              items: repos.map((repo) => ({
+                owner: repo.owner,
+                name: repo.name,
+                delta: `+${repo.starsText}`,
+                version: repo.latestVersion,
+                repo,
+              })),
+            };
+          }
+          const res = await searchRepos(host, d.query ?? '', 'all', 1, DISCOVER_PAGE_SIZE, { token });
           return {
             key: d.key,
             title: d.title,
@@ -2322,7 +2515,10 @@ export class Store {
           };
         }),
       );
-      if (seq !== this.discoverSeq) return;
+      if (seq !== this.discoverSeq || host !== this.state.host) return;
+      if (host === 'gitee' && lists.every((list) => list.items.length === 0)) {
+        throw new Error('Gitee 精选项目加载失败');
+      }
       const prevKey = this.state.activeRankKey;
       const activeKey = lists.some((list) => list.key === prevKey) ? prevKey : (lists[0]?.key ?? null);
       this.setState({
@@ -2335,7 +2531,7 @@ export class Store {
         rankErrors: {},
       });
     } catch (err) {
-      if (seq !== this.discoverSeq) return;
+      if (seq !== this.discoverSeq || host !== this.state.host) return;
       const message = err instanceof Error ? err.message : String(err);
       this.setState({
         discoverLoading: false,
@@ -2423,18 +2619,20 @@ export class Store {
 
   async loadMoreRank(key = this.state.activeRankKey ?? undefined): Promise<void> {
     if (!key) return;
-    const def = DISCOVER_DEFS.find((item) => item.key === key);
+    const host = this.state.host;
+    const def = DISCOVER_DEFS[host].find((item) => item.key === key);
     const list = this.state.rankLists.find((item) => item.key === key);
-    if (!def || !list || this.state.rankLoading[key]) return;
+    if (!def?.query || !list || this.state.rankLoading[key]) return;
     if (list.items.length >= list.allCount) return;
     const page = (this.state.rankPages[key] ?? 1) + 1;
     this.setState({
       rankLoading: { ...this.state.rankLoading, [key]: true },
       rankErrors: { ...this.state.rankErrors, [key]: null },
     });
-    const token = this.state.settings.githubToken;
+    const token = host === 'github' ? this.state.settings.githubToken : this.state.settings.giteeToken;
     try {
-      const res = await searchRepos('github', def.query, 'all', page, DISCOVER_PAGE_SIZE, { token });
+      const res = await searchRepos(host, def.query, 'all', page, DISCOVER_PAGE_SIZE, { token });
+      if (host !== this.state.host) return;
       const seen = new Set(list.items.map((item) => `${item.owner}/${item.name}`.toLowerCase()));
       const fresh = res.items
         .filter((repo) => {
@@ -2458,6 +2656,7 @@ export class Store {
         rankLoading: { ...this.state.rankLoading, [key]: false },
       });
     } catch (err) {
+      if (host !== this.state.host) return;
       const message = err instanceof Error ? err.message : String(err);
       this.setState({
         rankLoading: { ...this.state.rankLoading, [key]: false },
