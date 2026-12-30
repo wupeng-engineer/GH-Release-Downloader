@@ -2,6 +2,15 @@
 
 本文件记录 GH Release Downloader 的重要功能、修复与安全改动，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [3.0.12] - 2026-12-30
+
+### 修复
+
+- 修正 Gitee 列表接口的 `owner.login` 与仓库真实命名空间不一致导致的详情页 404；仓库 owner / name 和详情路由统一以 `full_name` 为准。
+- Gitee 公开仓库读取在令牌鉴权失败或 404 时匿名重试；仓库没有 Release 时也能正常打开详情。
+- 复制日志现在包含子详情（是否携带令牌、权限校验结果和原始错误）；详情加载失败会记录仓库路径。
+- Gitee 搜索请求改为按 `stars_count` 降序尝试；结果为空时明确提示可能是 Gitee 上游搜索接口返回空，并突出 Gitee 网页搜索入口。
+
 ## [3.0.11] - 2026-12-30
 
 ### 修复
