@@ -2,6 +2,17 @@
 
 本文件记录 GH Release Downloader 的重要功能、修复与安全改动，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [3.0.13] - 2026-12-30
+
+### 修复
+
+- Gitee 关键词搜索改用 Gitee 网页搜索背后的公开索引；无需令牌即可获取仓库列表，支持分页，单次搜索最多约 200 条。
+- 公开索引不可用时回退开放 API；搜索日志会标明检索来源，空结果提示不再误报为权限问题。
+
+### 变更
+
+- Gitee 搜索不再要求配置令牌；令牌继续用于 Star 与开放 API 兜底，界面与文档说明已同步。
+
 ## [3.0.12] - 2026-12-30
 
 ### 修复
