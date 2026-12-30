@@ -5,7 +5,7 @@
 
 一个统一的 GitHub / Gitee Release 查询与下载工具：同一套 React 代码运行在 Windows（Tauri）、Android（Capacitor）和 Web 上。
 
-> GPL-3.0-only · 当前版本 v3.0.10 · [更新日志](CHANGELOG.md) · [下载最新版](https://github.com/wupeng-engineer/GH-Release-Downloader/releases)
+> GPL-3.0-only · 当前版本 v3.0.11 · [更新日志](CHANGELOG.md) · [下载最新版](https://github.com/wupeng-engineer/GH-Release-Downloader/releases)
 
 ## 功能
 
