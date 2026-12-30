@@ -2,6 +2,7 @@ import type { Host, ReadmeDoc, Release, RepoFileData, RepoTree, RateInfo, Repo, 
 import { buildGithubQuery, buildGiteeQuery } from '../lib/parse';
 import * as gh from './github';
 import * as gt from './gitee';
+import { ApiError } from './http';
 
 export interface ApiContext {
   host: Host;
@@ -84,11 +85,22 @@ export async function searchRepos(
   ctx: Omit<ApiContext, 'host'>,
 ): Promise<SearchResult> {
   const started = performance.now();
-  const res = host === 'gitee' && scope === 'user'
-    ? await gt.listGiteeUserRepos(query, page, perPage, ctx.token, ctx.signal)
-    : await (host === 'gitee'
+  let res: { items: Repo[]; total: number; incomplete: boolean };
+  if (host === 'gitee' && scope === 'user') {
+    try {
+      res = await gt.listGiteeUserRepos(query, page, perPage, ctx.token, ctx.signal);
+    } catch (error) {
+      if (ctx.token?.trim() && error instanceof ApiError && error.kind === 'auth') {
+        res = await gt.listGiteeUserRepos(query, page, perPage, undefined, ctx.signal);
+      } else {
+        throw error;
+      }
+    }
+  } else {
+    res = await (host === 'gitee'
       ? gt.searchGiteeRepos(buildGiteeQuery(query, scope), page, perPage, ctx.token, ctx.signal)
       : gh.searchGithubRepos(buildGithubQuery(query, scope), page, perPage, ctx.token, ctx.signal));
+  }
   return {
     total: res.total,
     items: res.items,

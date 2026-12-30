@@ -232,6 +232,24 @@ export async function listGiteeOrgRepos(
   );
 }
 
+/** Check whether a token can read repository data (requires the projects scope). */
+export async function verifyGiteeRepoAccess(token: string, signal?: AbortSignal): Promise<boolean> {
+  const value = token.trim();
+  if (!value) return false;
+  const url = buildUrl(BASE, '/user/repos', {
+    page: 1,
+    per_page: 1,
+    access_token: value,
+  });
+  try {
+    await requestJson<GiteeRepoRaw[]>(url, { signal, headers: authHeaders(value) });
+    return true;
+  } catch (error) {
+    if (error instanceof ApiError && error.kind === 'auth') return false;
+    throw error;
+  }
+}
+
 export async function getGiteeReleases(owner: string, name: string, token?: string, signal?: AbortSignal): Promise<Release[]> {
   const releases: Release[] = [];
   const seen = new Set<string>();

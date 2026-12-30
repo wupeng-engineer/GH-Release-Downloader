@@ -140,6 +140,13 @@ function ReleaseCard({ release, active }: { release: Release; active: boolean })
 export default function DetailScreen() {
   const { detail, params, settings, viewport } = useAppState();
   const { repo, loading, error, releases, platformFilter, selectedAssets, assetPlatformFilter, starred, starLoading } = detail;
+  const backLabel = params.origin === 'discover'
+    ? '返回发现'
+    : params.origin === 'favorites'
+      ? '返回收藏'
+      : params.origin === 'subscriptions'
+        ? '返回订阅'
+        : '返回搜索台';
 
   const selected = selectedAssets;
   const selectedInfos = useMemo(() => {
@@ -154,8 +161,8 @@ export default function DetailScreen() {
       <div className="screen">
         <AppStatusBar />
         <div className="detail-bar">
-          <button className="icon-btn" type="button" aria-label="返回" onClick={() => store.navigate('/home')}><Icon name="chevron-left" size={24} /></button>
-          <div className="detail-title"><h1>加载仓库…</h1><div className="eyebrow">GITHUB · RELEASE DETAIL</div></div>
+          <button className="icon-btn" type="button" aria-label={backLabel} onClick={() => store.returnFromDetail()}><Icon name="chevron-left" size={24} /></button>
+          <div className="detail-title"><h1>加载仓库…</h1><div className="eyebrow">{params.repoHost === 'gitee' ? 'GITEE' : 'GITHUB'} · RELEASE DETAIL</div></div>
         </div>
       <main className="content detail-content">
         <div className="loading-state">
@@ -180,11 +187,11 @@ export default function DetailScreen() {
       <div className="screen">
         <AppStatusBar />
         <div className="detail-bar">
-          <button className="icon-btn" type="button" aria-label="返回" onClick={() => store.navigate('/home')}><Icon name="chevron-left" size={24} /></button>
+          <button className="icon-btn" type="button" aria-label={backLabel} onClick={() => store.returnFromDetail()}><Icon name="chevron-left" size={24} /></button>
           <div className="detail-title"><h1>仓库详情</h1><div className="eyebrow">RELEASE DETAIL</div></div>
         </div>
         <main className="content detail-content">
-          <EmptyHint icon="alert-triangle" title="无法打开该仓库" text={error ?? '请检查 owner/repo 是否正确。'} action={<button className="btn btn--primary" type="button" onClick={() => store.navigate('/home')}>返回搜索台</button>} />
+          <EmptyHint icon="alert-triangle" title="无法打开该仓库" text={error ?? '请检查 owner/repo 是否正确。'} action={<button className="btn btn--primary" type="button" onClick={() => store.returnFromDetail()}>{backLabel}</button>} />
         </main>
       </div>
     );
@@ -220,7 +227,7 @@ export default function DetailScreen() {
     <div className="screen">
       <AppStatusBar />
       <div className="detail-bar">
-        <button className="icon-btn" type="button" aria-label="返回搜索台" onClick={() => store.navigate('/home')}><Icon name="chevron-left" size={24} /></button>
+        <button className="icon-btn" type="button" aria-label={backLabel} onClick={() => store.returnFromDetail()}><Icon name="chevron-left" size={24} /></button>
         <div className="detail-title">
           <h1>{repo.owner} / {repo.name}</h1>
           <div className="eyebrow">{repo.host === 'gitee' ? 'GITEE' : 'GITHUB'} · RELEASE DETAIL</div>

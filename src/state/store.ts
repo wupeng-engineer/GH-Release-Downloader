@@ -10,7 +10,7 @@ import {
   searchRepos,
   setRepoStarred,
 } from '../api';
-import { listGiteeOrgRepos, listGiteeUserRepos } from '../api/gitee';
+import { listGiteeOrgRepos, listGiteeUserRepos, verifyGiteeRepoAccess } from '../api/gitee';
 import { ApiError } from '../api/http';
 import {
   DEFAULT_MIRRORS,
@@ -121,6 +121,7 @@ export interface AppState {
     name: string;
     tab: DetailTab;
     section: SettingsSection;
+    origin?: 'home' | 'discover' | 'favorites' | 'subscriptions';
   };
   overlay: OverlayName;
   viewport: ViewportMode;
@@ -350,6 +351,10 @@ function parseLocation(): {
     base.name = decodeURIComponent(segments[3] ?? '');
     const tab = tabParam ?? stateParam;
     base.tab = parseDetailTab(tab, 'releases');
+    const from = searchParams.get('from');
+    if (from === 'home' || from === 'discover' || from === 'favorites' || from === 'subscriptions') {
+      base.origin = from;
+    }
   } else if (segments[0] === 'downloads') {
     route = 'downloads';
     if (stateParam === 'batch') overlay = 'batch';
@@ -386,6 +391,7 @@ function parseLocation(): {
       base.owner = decodeURIComponent(parts[1]);
       base.name = decodeURIComponent(parts[2]);
       base.tab = parseDetailTab(tabParam, 'releases');
+      base.origin = route;
     }
   }
   return { route, host, params: base, overlay, query, stateParam, hasHostParam, hasQueryParam };
@@ -523,10 +529,6 @@ const GITEE_DISCOVER_DEFS: DiscoverDef[] = [
       'opengauss/debezium',
       'openeuler/community',
       'openharmony/applications_app_samples',
-      'openkylin/ukui-desktop-environment',
-      'openkylin/kylin-ai-subsystem',
-      'anolis/cloud-kernel',
-      'anolis/sysom',
     ],
     sources: [
       { kind: 'org', name: 'openkylin' },
@@ -949,7 +951,13 @@ export class Store {
       void this.loadDetail(host, owner, name, tab);
       return;
     }
-    this.navigate(`/repo/${host}/${encodeURIComponent(owner)}/${encodeURIComponent(name)}?tab=${tab}`);
+    const origin = currentRoute === 'home'
+      || currentRoute === 'discover'
+      || currentRoute === 'favorites'
+      || currentRoute === 'subscriptions'
+      ? currentRoute
+      : undefined;
+    this.navigate(`/repo/${host}/${encodeURIComponent(owner)}/${encodeURIComponent(name)}?tab=${tab}${origin ? `&from=${origin}` : ''}`);
   }
 
   /** 在收藏/订阅等自有路由内加载仓库详情，不修改当前路由或地址栏。 */
@@ -962,6 +970,19 @@ export class Store {
     this.detailKey = '';
     ++this.starSeq;
     this.setState({ detail: emptyDetail('releases'), detailDemo: false });
+  }
+
+  returnFromDetail(): void {
+    const origin = this.state.params.origin;
+    this.navigate(
+      origin === 'discover'
+        ? '/discover'
+        : origin === 'favorites'
+          ? '/favorites'
+          : origin === 'subscriptions'
+            ? '/subscriptions'
+            : '/home',
+    );
   }
 
   private async loadDetail(host: Host, owner: string, name: string, tab: DetailTab): Promise<void> {
@@ -981,7 +1002,7 @@ export class Store {
     });
     this.applyHtmlState();
 
-    const applyBundle = (repo: Repo, releases: Release[]) => {
+    const applyBundle = (repo: Repo, releases: Release[], releaseError?: string) => {
       if (seq !== this.detailSeq) return;
       const { releases: filtered, prereleaseFallback } = resolveVisibleReleases(
         releases,
@@ -1000,6 +1021,7 @@ export class Store {
         selectedTag: selected?.tag ?? null,
         expandedTag: selected?.tag ?? null,
         loading: false,
+        error: releaseError ?? null,
         selectedAssets: [],
       };
       this.detailDemo = false;
@@ -1034,11 +1056,30 @@ export class Store {
 
     try {
       const ctx = { token, signal: undefined as AbortSignal | undefined };
-      const [repo, releases] = await Promise.all([
-        fetchRepo(host, owner, name, ctx),
-        fetchReleases(host, owner, name, { ...ctx, includeSource: this.state.settings.includeSource }),
-      ]);
-      applyBundle(repo, releases);
+      const repo = await this.readWithGiteeFallback(
+        host,
+        token,
+        (value) => fetchRepo(host, owner, name, { token: value, signal: ctx.signal }),
+      );
+      let releases: Release[] = [];
+      let releaseError: string | undefined;
+      try {
+        releases = await this.readWithGiteeFallback(host, token, (value) => fetchReleases(host, owner, name, {
+          token: value,
+          signal: ctx.signal,
+          includeSource: this.state.settings.includeSource,
+        }));
+      } catch (releaseErr) {
+        if (seq !== this.detailSeq) return;
+        if (releaseErr instanceof ApiError && releaseErr.kind === 'not-found') {
+          releases = [];
+        } else {
+          const releaseMessage = releaseErr instanceof Error ? releaseErr.message : String(releaseErr);
+          releaseError = this.describeError(releaseMessage);
+          this.addLog('w', 'Detail', `Release 加载失败 ${owner}/${name}`, releaseMessage);
+        }
+      }
+      applyBundle(repo, releases, releaseError);
     } catch (err) {
       if (seq !== this.detailSeq) return;
       const message = err instanceof Error ? err.message : String(err);
@@ -1094,7 +1135,8 @@ export class Store {
           : '/home';
     const repoParam = encodeURIComponent(owner) + '/' + encodeURIComponent(name);
     if (base === '/repo') {
-      this.replaceLocation(`/repo/${repoHost}/${repoParam}?tab=${tab}`);
+      const from = this.state.params.origin ? `&from=${this.state.params.origin}` : '';
+      this.replaceLocation(`/repo/${repoHost}/${repoParam}?tab=${tab}${from}`);
     } else {
       this.replaceLocation(`${base}?repo=${repoHost}/${repoParam}&tab=${tab}`);
     }
@@ -1145,7 +1187,11 @@ export class Store {
       },
     });
     try {
-      const res = await fetchTree(host, owner, name, repo.defaultBranch, { token });
+      const res = await this.readWithGiteeFallback(
+        host,
+        token,
+        (value) => fetchTree(host, owner, name, repo.defaultBranch, { token: value }),
+      );
       if (seq !== this.codeTreeSeq) return;
       if (this.state.params.repoHost !== host || this.state.params.owner !== owner || this.state.params.name !== name) return;
       this.setState({
@@ -1213,7 +1259,14 @@ export class Store {
       },
     });
     try {
-      const file = await fetchFileContent(host, owner, name, path, branch, { token, maxBytes: 8 * 1024 * 1024 });
+      const file = await this.readWithGiteeFallback(
+        host,
+        token,
+        (value) => fetchFileContent(host, owner, name, path, branch, {
+          token: value,
+          maxBytes: 8 * 1024 * 1024,
+        }),
+      );
       if (seq !== this.codeFileSeq) return;
       if (this.state.params.repoHost !== host || this.state.params.owner !== owner || this.state.params.name !== name) return;
       if (this.state.detail.codePath !== path) return;
@@ -1462,6 +1515,12 @@ export class Store {
         scope,
         searchPage: 1,
       });
+      this.addLog(
+        'w',
+        'Search',
+        'Gitee 搜索缺少访问令牌',
+        `q=${query} · ${scopeLabelText(scope)} · 请在「设置 → 账户与令牌」配置 Gitee 令牌`,
+      );
       return;
     }
     if (this.state.route !== 'home' && this.state.viewport === 'mobile') {
@@ -1483,10 +1542,27 @@ export class Store {
     });
     this.applyHtmlState();
     const started = performance.now();
+    if (host === 'gitee') {
+      this.addLog(
+        'i',
+        'Search',
+        '开始 Gitee 搜索',
+        `q=${query} · ${scopeLabelText(scope)} · access_token=${token.trim() ? '已携带' : '未配置'}`,
+      );
+    }
     try {
       const res = await searchRepos(host, query, scope, page, 20, { token, signal: abort.signal });
       if (abort.signal.aborted) return;
       const items = append ? [...this.state.results, ...res.items] : res.items;
+      const giteeEmpty = host === 'gitee' && res.items.length === 0;
+      let giteeAccess: boolean | null = null;
+      if (giteeEmpty && !append && token.trim() && scope !== 'user') {
+        giteeAccess = await this.giteeTokenCanRead(token, abort.signal);
+        if (abort.signal.aborted) return;
+      }
+      const permissionError = giteeEmpty && !append && giteeAccess === false
+        ? 'Gitee 令牌缺少 projects 权限或无法读取仓库；请重新创建令牌并勾选 projects 后重试。'
+        : null;
       this.setState({
         results: items,
         total: res.total,
@@ -1496,13 +1572,42 @@ export class Store {
         searchLoading: false,
         searchDone: true,
         offlineDemo: false,
-        searchError: null,
+        searchError: permissionError,
       });
+      if (permissionError) {
+        this.addLog(
+          'w',
+          'Search',
+          'Gitee 令牌权限不足',
+          `q=${query} · /user/repos 校验失败；请确认令牌已勾选 projects 权限`,
+        );
+        this.pushToast('Gitee 令牌缺少 projects 权限或已失效', 'warn');
+        return;
+      }
       this.recordRecent(host, raw);
-      this.addLog('i', 'Search', `搜索 ${raw} · ${res.total} 匹配`, `${host === 'github' ? 'GitHub' : 'Gitee'} · ${scopeLabelText(scope)} · ${res.elapsedMs} ms`);
+      this.addLog(
+        'i',
+        'Search',
+        `搜索 ${raw} · ${res.total} 匹配`,
+        `${host === 'github' ? 'GitHub' : 'Gitee'} · ${scopeLabelText(scope)} · access_token=${token.trim() ? '已携带' : '未配置'} · ${res.elapsedMs} ms`,
+      );
+      if (giteeEmpty) {
+        this.addLog(
+          'w',
+          'Search',
+          'Gitee 搜索返回空结果',
+          giteeAccess === true
+            ? `q=${query} · 令牌仓库权限正常，可能是关键词无结果或 Gitee 搜索接口返回空`
+            : `q=${query} · 未能确认令牌仓库权限，可能是关键词无结果或 Gitee 搜索接口返回空`,
+        );
+      }
     } catch (err) {
       if (abort.signal.aborted) return;
       const message = err instanceof Error ? err.message : String(err);
+      const giteeAuthError = host === 'gitee' && err instanceof ApiError && err.kind === 'auth';
+      const readable = giteeAuthError
+        ? 'Gitee 令牌无效、已过期或缺少 projects 权限；请在「设置 → 账户与令牌」更新后重试。'
+        : this.describeError(message);
       this.setState({
         results: append ? this.state.results : [],
         total: append ? this.state.total : 0,
@@ -1510,11 +1615,16 @@ export class Store {
         resultsIncomplete: false,
         searchLoading: false,
         searchDone: true,
-        searchError: this.describeError(message),
+        searchError: readable,
         resultsSource: 'live',
         offlineDemo: false,
       });
-      this.addLog('e', 'Search', `搜索 ${raw} 失败`, this.describeError(message));
+      this.addLog(
+        'e',
+        'Search',
+        `搜索 ${raw} 失败`,
+        `${host === 'github' ? 'GitHub' : 'Gitee'} · ${scopeLabelText(scope)} · ${message}`,
+      );
       this.pushToast('搜索失败，请检查网络或访问令牌', 'error');
     }
   }
@@ -1549,6 +1659,10 @@ export class Store {
       return true;
     }
     const { route, params } = this.state;
+    if (route === 'detail') {
+      this.returnFromDetail();
+      return true;
+    }
     if (
       (route === 'home' || route === 'discover' || route === 'favorites' || route === 'subscriptions') &&
       params.owner &&
@@ -1590,7 +1704,6 @@ export class Store {
     this.setState({
       batch: { ...this.state.batch, scanning: true, scanned: 0, total, items: [], notFound: [], error: null },
     });
-    const token = host === 'github' ? this.state.settings.githubToken : this.state.settings.giteeToken;
     const items: BatchScanItem[] = [];
     const notFound: string[] = [];
     for (let i = 0; i < lines.length; i += 1) {
@@ -1600,9 +1713,22 @@ export class Store {
         notFound.push(line);
       } else {
         try {
+          const parsedToken = parsed.host === 'github'
+            ? this.state.settings.githubToken
+            : this.state.settings.giteeToken;
           const [repo, releases] = await Promise.all([
-            fetchRepo(parsed.host, parsed.owner, parsed.name, { token }),
-            fetchReleases(parsed.host, parsed.owner, parsed.name, { token, includeSource: this.state.settings.includeSource }),
+            this.readWithGiteeFallback(parsed.host, parsedToken, (value) => fetchRepo(
+              parsed.host,
+              parsed.owner,
+              parsed.name,
+              { token: value },
+            )),
+            this.readWithGiteeFallback(parsed.host, parsedToken, (value) => fetchReleases(
+              parsed.host,
+              parsed.owner,
+              parsed.name,
+              { token: value, includeSource: this.state.settings.includeSource },
+            )),
           ]);
           const latest = resolveVisibleReleases(releases, this.state.settings.includePrerelease).releases[0];
           if (!latest) {
@@ -2625,6 +2751,31 @@ export class Store {
     }
   }
 
+  private async giteeTokenCanRead(token: string, signal?: AbortSignal): Promise<boolean | null> {
+    const value = token.trim();
+    if (!value) return false;
+    try {
+      return await verifyGiteeRepoAccess(value, signal);
+    } catch {
+      return null;
+    }
+  }
+
+  private async readWithGiteeFallback<T>(
+    host: Host,
+    token: string,
+    read: (token?: string) => Promise<T>,
+  ): Promise<T> {
+    try {
+      return await read(token);
+    } catch (error) {
+      if (host === 'gitee' && token.trim() && error instanceof ApiError && error.kind === 'auth') {
+        return read(undefined);
+      }
+      throw error;
+    }
+  }
+
   private async loadGiteeDiscoverPool(def: DiscoverDef, token?: string): Promise<Repo[]> {
     const [sourceResults, staticResults] = await Promise.all([
       Promise.allSettled((def.sources ?? []).map((source) => this.fetchGiteeSourceRepos(source, token))),
@@ -2663,7 +2814,15 @@ export class Store {
     const definitions = DISCOVER_DEFS[host];
     const seq = ++this.discoverSeq;
     this.setState({ discoverLoading: true, discoverError: null, rankErrors: {} });
-    const token = host === 'github' ? this.state.settings.githubToken : this.state.settings.giteeToken;
+    let token = host === 'github' ? this.state.settings.githubToken : this.state.settings.giteeToken;
+    if (host === 'gitee' && token.trim()) {
+      const canRead = await this.giteeTokenCanRead(token);
+      if (canRead === false) {
+        this.addLog('w', 'Discover', 'Gitee 令牌无法读取仓库，发现页改用匿名接口', '请确认令牌已勾选 projects 权限');
+        token = '';
+      }
+    }
+    if (seq !== this.discoverSeq || host !== this.state.host) return;
     const pools: Record<string, Repo[]> = {};
     try {
       const lists: RankList[] = await Promise.all(

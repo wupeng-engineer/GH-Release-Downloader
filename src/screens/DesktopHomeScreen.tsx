@@ -309,7 +309,17 @@ export default function DesktopHomeScreen() {
                         icon="alert-triangle"
                         title="搜索未完成"
                         text={searchError}
-                        action={<button className="btn btn--sm btn--primary" type="button" onClick={() => void store.search(activeQuery)}>重试</button>}
+                        action={(
+                          <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
+                            <button className="btn btn--sm btn--primary" type="button" onClick={() => void store.search(activeQuery)}>重试</button>
+                            {host === 'gitee' && (
+                              <button className="btn btn--sm btn--ghost" type="button" onClick={() => store.openSettingsSection('account')}>配置令牌</button>
+                            )}
+                            {host === 'gitee' && (
+                              <button className="btn btn--sm btn--ghost" type="button" onClick={() => store.openGiteeSearch(activeQuery)}>网页搜索</button>
+                            )}
+                          </div>
+                        )}
                       />
                     )}
                     {filteredResults.length === 0 && searchDone && !searchError && (

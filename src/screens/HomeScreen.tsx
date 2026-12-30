@@ -206,7 +206,15 @@ export default function HomeScreen() {
             </div>
             <strong>搜索未完成</strong>
             <p>{searchError}</p>
-            <button className="btn btn--primary" type="button" onClick={() => void store.search(activeQuery)}>重试</button>
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
+              <button className="btn btn--primary" type="button" onClick={() => void store.search(activeQuery)}>重试</button>
+              {host === 'gitee' && (
+                <button className="btn btn--ghost" type="button" onClick={() => store.openSettingsSection('account')}>配置 Gitee 令牌</button>
+              )}
+              {host === 'gitee' && (
+                <button className="btn btn--ghost" type="button" onClick={() => store.openGiteeSearch(activeQuery)}>在 Gitee 网页搜索</button>
+              )}
+            </div>
           </div>
         )}
 

@@ -7,6 +7,7 @@ import {
   listGiteeUserRepos,
   searchGiteeRepos,
   setGiteeStarred,
+  verifyGiteeRepoAccess,
 } from './gitee';
 
 function rawRelease(id: number) {
@@ -183,5 +184,19 @@ describe('gitee repository search', () => {
     await getGiteeRepo('owner', 'repo', 'gitee-token');
     expect(requests[0]).toContain('/api/v5/repos/owner/repo');
     expect(requests[0]).toContain('access_token=gitee-token');
+  });
+
+  it('detects whether a token can read repositories', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('[]', {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    })));
+    await expect(verifyGiteeRepoAccess('gitee-token')).resolves.toBe(true);
+
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{"message":"401 Unauthorized"}', {
+      status: 401,
+      headers: { 'content-type': 'application/json' },
+    })));
+    await expect(verifyGiteeRepoAccess('bad-token')).resolves.toBe(false);
   });
 });
