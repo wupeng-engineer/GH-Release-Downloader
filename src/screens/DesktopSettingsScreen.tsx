@@ -93,6 +93,7 @@ export default function DesktopSettingsScreen() {
   const [confirmResetMirrors, setConfirmResetMirrors] = useState(false);
   const [confirmExport, setConfirmExport] = useState(false);
   const importInputRef = useRef<HTMLInputElement | null>(null);
+  const backupInputRef = useRef<HTMLInputElement | null>(null);
   const section = SECTION_META[settingsSection] ? settingsSection : 'download';
   const meta = SECTION_META[section];
   const mirrors = store.getMirrors();
@@ -139,7 +140,7 @@ export default function DesktopSettingsScreen() {
                 <span className="av" aria-hidden="true">{(settings.githubToken || 'W')[0].toUpperCase()}</span>
                 <div>
                   <strong>{settings.githubToken ? 'GitHub 已登录' : '本地访客'}</strong>
-                  <span>GitHub Token · {settings.giteeToken ? 'Gitee 已设置' : 'Gitee 未设置'}</span>
+                  <span>GitHub Token · {settings.githubToken ? '已设置' : '未设置'} · Gitee {settings.giteeToken ? '已设置' : '未设置'}</span>
                 </div>
                 <span className="ok">{settings.githubToken ? '已授权' : '匿名'}</span>
               </div>
@@ -393,7 +394,7 @@ export default function DesktopSettingsScreen() {
                       <div className="dsk-field">
                         <label className="dsk-field-label" htmlFor="dsk-gitee-token">Gitee 私人令牌</label>
                         <input className="dsk-input mono" id="dsk-gitee-token" type="password" autoComplete="off" placeholder="Gitee 私人令牌" value={settings.giteeToken} onChange={(e) => store.updateSettings({ giteeToken: e.target.value.trim() })} />
-                        <p className="dsk-note-line">当前 {tokenTail(settings.giteeToken)} · Gitee 仅支持公开仓库；仓库搜索需要配置个人访问令牌。</p>
+                        <p className="dsk-note-line">当前 {tokenTail(settings.giteeToken)} · Gitee 仅支持公开仓库；仓库搜索需令牌并勾选 projects 权限。</p>
                         <BrowserAuth provider="gitee" onToken={(token) => store.updateSettings({ giteeToken: token })} />
                       </div>
                     </div>
@@ -492,6 +493,28 @@ export default function DesktopSettingsScreen() {
                           <div className="dsk-note-line">{favorites.length} 个收藏 · {subscriptions.length} 条订阅 · 不含 GitHub / Gitee 令牌与 WebDAV 密码</div>
                         </div>
                         <button className="btn btn--sm btn--primary" type="button" onClick={() => setConfirmExport(true)}><Icon name="download" />导出 JSON</button>
+                      </div>
+                      <div className="dsk-row-between">
+                        <div>
+                          <div className="dsk-label">导入本地 JSON</div>
+                          <div className="dsk-note-line">合并收藏与订阅并去重；保留当前设置、令牌与下载目录。</div>
+                        </div>
+                        <button className="btn btn--sm" type="button" onClick={() => backupInputRef.current?.click()}><Icon name="upload" />导入 JSON</button>
+                        <input
+                          ref={backupInputRef}
+                          className="sr-only"
+                          type="file"
+                          accept=".json,application/json"
+                          aria-label="选择本地备份文件"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            e.target.value = '';
+                            if (!file) return;
+                            void file.text()
+                              .then((text) => store.importBackup(text))
+                              .catch(() => store.pushToast('读取备份文件失败，请重试', 'error'));
+                          }}
+                        />
                       </div>
                     </div>
                   </section>

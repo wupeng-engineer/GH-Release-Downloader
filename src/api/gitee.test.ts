@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  getGiteeRepo,
   getGiteeReleases,
   getGiteeStarred,
+  listGiteeOrgRepos,
   listGiteeUserRepos,
   searchGiteeRepos,
   setGiteeStarred,
@@ -113,6 +115,7 @@ describe('gitee repository search', () => {
     expect(result.total).toBe(42);
     expect(result.items[0].owner).toBe('owner');
     expect(requests[0].url.searchParams.get('q')).toBe('react');
+    expect(requests[0].url.searchParams.get('access_token')).toBe('gitee-token');
     expect(requests[0].auth).toBe('token gitee-token');
   });
 
@@ -136,5 +139,49 @@ describe('gitee repository search', () => {
     expect(result.total).toBe(3);
     expect(requests[0]).toContain('/api/v5/users/owner/repos');
     expect(requests[0]).not.toContain('access_token');
+  });
+
+  it('lists organization repositories with the token in the query', async () => {
+    const requests: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      requests.push(url.toString());
+      return new Response(JSON.stringify([{
+        id: 3,
+        full_name: 'dromara/sa-token',
+        name: 'sa-token',
+        owner: { login: 'dromara' },
+        language: 'Java',
+      }]), {
+        status: 200,
+        headers: { 'content-type': 'application/json', total_count: '95' },
+      });
+    }));
+
+    const result = await listGiteeOrgRepos('dromara', 1, 100, 'gitee-token');
+    expect(result.total).toBe(95);
+    expect(requests[0]).toContain('/api/v5/orgs/dromara/repos');
+    expect(requests[0]).toContain('access_token=gitee-token');
+  });
+
+  it('uses the token query for repository detail requests', async () => {
+    const requests: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      requests.push(url.toString());
+      return new Response(JSON.stringify({
+        id: 4,
+        full_name: 'owner/repo',
+        name: 'repo',
+        owner: { login: 'owner' },
+      }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }));
+
+    await getGiteeRepo('owner', 'repo', 'gitee-token');
+    expect(requests[0]).toContain('/api/v5/repos/owner/repo');
+    expect(requests[0]).toContain('access_token=gitee-token');
   });
 });

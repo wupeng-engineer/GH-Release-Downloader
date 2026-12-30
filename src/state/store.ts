@@ -10,6 +10,8 @@ import {
   searchRepos,
   setRepoStarred,
 } from '../api';
+import { listGiteeOrgRepos, listGiteeUserRepos } from '../api/gitee';
+import { ApiError } from '../api/http';
 import {
   DEFAULT_MIRRORS,
   buildMirrorFromDraft,
@@ -28,7 +30,12 @@ import {
   formatTime,
 } from '../lib/format';
 import { parseRepoInput, planSearch, repoKey } from '../lib/parse';
-import { backupFileName, exportBackupJson } from '../lib/backup';
+import {
+  backupFileName,
+  exportBackupJson,
+  mergeBackupData,
+  parseBackupJson,
+} from '../lib/backup';
 import { resolveVisibleReleases } from '../lib/releases';
 import { loadStored, removeStored, saveStored } from '../lib/storage';
 import type {
@@ -479,6 +486,9 @@ interface DiscoverDef {
   glyphTone?: 'green' | 'ink';
   query?: string;
   repos?: string[];
+  sources?: Array<{ kind: 'org' | 'user'; name: string }>;
+  languages?: string[];
+  keywords?: string[];
   footLeft: string;
 }
 
@@ -496,7 +506,32 @@ const GITEE_DISCOVER_DEFS: DiscoverDef[] = [
     sub: 'OPEN SOURCE · 基础软件',
     glyph: 'server',
     glyphTone: 'green',
-    repos: ['openeuler/kernel', 'openharmony/kernel_liteos_a', 'opengauss/openGauss-server', 'openharmony/docs'],
+    repos: [
+      'openeuler/kernel',
+      'openharmony/kernel_liteos_a',
+      'opengauss/openGauss-server',
+      'openharmony/docs',
+      'openeuler/stratovirt',
+      'openeuler/iSulad',
+      'openeuler/bishengjdk-8',
+      'openeuler/A-Tune',
+      'openharmony/kernel_liteos_m',
+      'openharmony/arkui_ace_engine_lite',
+      'opengauss/openGauss-workbench',
+      'opengauss/openGauss-connector-jdbc',
+      'opengauss/openGauss-OM',
+      'opengauss/debezium',
+      'openeuler/community',
+      'openharmony/applications_app_samples',
+      'openkylin/ukui-desktop-environment',
+      'openkylin/kylin-ai-subsystem',
+      'anolis/cloud-kernel',
+      'anolis/sysom',
+    ],
+    sources: [
+      { kind: 'org', name: 'openkylin' },
+      { kind: 'org', name: 'anolis' },
+    ],
     footLeft: 'Gitee 精选 · 基础软件',
   },
   {
@@ -505,7 +540,14 @@ const GITEE_DISCOVER_DEFS: DiscoverDef[] = [
     sub: 'MINDSPORE · PADDLE',
     glyph: 'code',
     glyphTone: 'ink',
-    repos: ['mindspore/mindspore', 'mindspore/mindquantum', 'paddlepaddle/Paddle', 'paddlepaddle/PaddleOCR'],
+    repos: [
+      'mindspore/mindspore',
+      'mindspore/mindformers',
+      'mindspore/mindspore-lite',
+      'mindspore/vllm-mindspore',
+      'mindspore/mindquantum',
+    ],
+    sources: [{ kind: 'org', name: 'paddlepaddle' }],
     footLeft: 'Gitee 精选 · AI',
   },
   {
@@ -513,7 +555,14 @@ const GITEE_DISCOVER_DEFS: DiscoverDef[] = [
     title: 'Java 生态',
     sub: 'HUTOOL · MYBATIS',
     glyph: 'terminal',
-    repos: ['chinabugotech/hutool', 'dromara/sa-token', 'baomidou/mybatis-plus', 'macrozheng/mall'],
+    sources: [
+      { kind: 'org', name: 'dromara' },
+      { kind: 'org', name: 'baomidou' },
+      { kind: 'user', name: 'macrozheng' },
+      { kind: 'user', name: 'chinabugotech' },
+      { kind: 'org', name: 'sofastack' },
+    ],
+    languages: ['Java', 'Kotlin', 'Groovy', 'Scala'],
     footLeft: 'Gitee 精选 · Java',
   },
   {
@@ -522,7 +571,60 @@ const GITEE_DISCOVER_DEFS: DiscoverDef[] = [
     sub: 'SOFA · DUBBO · DROMARA',
     glyph: 'server',
     glyphTone: 'green',
-    repos: ['sofastack/sofa-boot', 'apache/dubbo', 'dromara/dynamic-tp', 'dromara/lamp-cloud'],
+    sources: [
+      { kind: 'org', name: 'apache' },
+      { kind: 'org', name: 'sofastack' },
+      { kind: 'org', name: 'dromara' },
+    ],
+    keywords: [
+      'cloud',
+      'serverless',
+      'rpc',
+      'dubbo',
+      'rocketmq',
+      'kafka',
+      'flink',
+      'iotdb',
+      'hbase',
+      'hive',
+      'nifi',
+      'gateway',
+      'kubernetes',
+      'docker',
+      'container',
+      'microservice',
+      'middleware',
+      'distributed',
+      'spring cloud',
+      'sofa',
+      'service mesh',
+      'jraft',
+      'registry',
+      'message',
+      'mq',
+      'redis',
+      'zookeeper',
+      'shardingsphere',
+      'dynamic',
+      'ops',
+      'jpom',
+      'hmily',
+      'lamp',
+      'open-capacity',
+      'thread pool',
+      'big data',
+      'stream',
+      'database',
+      'sql',
+      'storage',
+      'raft',
+      'monitor',
+      'metrics',
+      'trace',
+      'scheduler',
+      'job',
+      'api gateway',
+    ],
     footLeft: 'Gitee 精选 · 中间件',
   },
 ];
@@ -548,6 +650,7 @@ interface SearchSnapshot {
 }
 
 const DISCOVER_PAGE_SIZE = 5;
+const GITEE_DISCOVER_PAGE_SIZE = 12;
 
 export class Store {
   private state: AppState;
@@ -572,6 +675,7 @@ export class Store {
     activeRankKey: string | null;
     rankPages: Record<string, number>;
   }>> = {};
+  private discoverPools: Partial<Record<Host, Record<string, Repo[]>>> = {};
   private searchCache: Partial<Record<Host, SearchSnapshot>> = {};
   private rateSeq = 0;
   private updateSeq = 0;
@@ -2454,6 +2558,104 @@ export class Store {
     }
   }
 
+  /** Merge favorites and subscriptions from an exported backup; keep local settings and credentials. */
+  importBackup(text: string): boolean {
+    try {
+      const imported = parseBackupJson(text);
+      const merged = mergeBackupData({
+        favorites: this.state.favorites,
+        subscriptions: this.state.subscriptions,
+      }, imported);
+      const added = merged.addedFavorites + merged.addedSubscriptions;
+      const skipped = merged.skippedFavorites + merged.skippedSubscriptions;
+      if (added === 0) {
+        const message = skipped > 0
+          ? `没有新增收藏或订阅，跳过 ${skipped} 条重复或无效数据`
+          : '备份中没有可导入的收藏或订阅';
+        this.pushToast(message, 'info');
+        this.addLog('i', 'Backup', '导入本地备份：无新增', message);
+        return false;
+      }
+      saveStored(APP_KEY.favorites, merged.favorites);
+      saveStored(APP_KEY.subscriptions, merged.subscriptions);
+      this.setState({
+        favorites: merged.favorites,
+        subscriptions: merged.subscriptions,
+      });
+      const summary = `收藏 +${merged.addedFavorites} · 订阅 +${merged.addedSubscriptions}${skipped > 0 ? ` · 跳过 ${skipped} 条` : ''}`;
+      this.pushToast(`已导入本地备份：${summary}`, 'ok');
+      this.addLog('i', 'Backup', '已导入本地备份', summary);
+      return true;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '备份文件无效';
+      this.pushToast(`导入本地备份失败：${message}`, 'error');
+      this.addLog('e', 'Backup', '导入本地备份失败', message);
+      return false;
+    }
+  }
+
+  /** Curated Gitee lists are public; retry anonymously if the saved token is invalid. */
+  private async fetchCuratedRepo(host: Host, slug: string, token?: string): Promise<Repo> {
+    const [owner, name] = slug.split('/');
+    if (!owner || !name) throw new Error(`无效仓库 ${slug}`);
+    try {
+      return await fetchRepo(host, owner, name, { token });
+    } catch (error) {
+      if (host === 'gitee' && token?.trim() && error instanceof ApiError && error.kind === 'auth') {
+        return fetchRepo(host, owner, name, {});
+      }
+      throw error;
+    }
+  }
+
+  private async fetchGiteeSourceRepos(
+    source: { kind: 'org' | 'user'; name: string },
+    token?: string,
+  ): Promise<Repo[]> {
+    const load = (value?: string) => source.kind === 'org'
+      ? listGiteeOrgRepos(source.name, 1, 100, value)
+      : listGiteeUserRepos(source.name, 1, 100, value);
+    try {
+      return (await load(token)).items;
+    } catch (error) {
+      if (token?.trim() && error instanceof ApiError && error.kind === 'auth') {
+        return (await load()).items;
+      }
+      throw error;
+    }
+  }
+
+  private async loadGiteeDiscoverPool(def: DiscoverDef, token?: string): Promise<Repo[]> {
+    const [sourceResults, staticResults] = await Promise.all([
+      Promise.allSettled((def.sources ?? []).map((source) => this.fetchGiteeSourceRepos(source, token))),
+      Promise.allSettled((def.repos ?? []).map((slug) => this.fetchCuratedRepo('gitee', slug, token))),
+    ]);
+    const candidates: Repo[] = [];
+    for (const result of sourceResults) {
+      if (result.status === 'fulfilled') candidates.push(...result.value);
+    }
+    for (const result of staticResults) {
+      if (result.status === 'fulfilled') candidates.push(result.value);
+    }
+    const languages = def.languages
+      ? new Set(def.languages.map((language) => language.toLowerCase()))
+      : null;
+    const keywords = def.keywords?.map((keyword) => keyword.toLowerCase());
+    const seen = new Set<string>();
+    const filtered: Repo[] = [];
+    for (const repo of candidates) {
+      if (seen.has(repo.id)) continue;
+      seen.add(repo.id);
+      if (languages && repo.language !== '—' && !languages.has(repo.language.toLowerCase())) continue;
+      if (keywords?.length) {
+        const haystack = `${repo.owner} ${repo.name} ${repo.desc} ${repo.topics.join(' ')}`.toLowerCase();
+        if (!keywords.some((keyword) => haystack.includes(keyword))) continue;
+      }
+      filtered.push(repo);
+    }
+    return filtered.sort((a, b) => b.stars - a.stars);
+  }
+
   async loadDiscover(force = false): Promise<void> {
     if (this.state.discoverLoading) return;
     if (!force && this.state.rankLists.length > 0) return;
@@ -2462,30 +2664,23 @@ export class Store {
     const seq = ++this.discoverSeq;
     this.setState({ discoverLoading: true, discoverError: null, rankErrors: {} });
     const token = host === 'github' ? this.state.settings.githubToken : this.state.settings.giteeToken;
+    const pools: Record<string, Repo[]> = {};
     try {
       const lists: RankList[] = await Promise.all(
         definitions.map(async (d) => {
-          if (d.repos) {
-            const settled = await Promise.allSettled(
-              d.repos.map(async (slug) => {
-                const [owner, name] = slug.split('/');
-                if (!owner || !name) throw new Error(`无效仓库 ${slug}`);
-                return fetchRepo(host, owner, name, { token });
-              }),
-            );
-            const repos = settled
-              .filter((item): item is PromiseFulfilledResult<Repo> => item.status === 'fulfilled')
-              .map((item) => item.value)
-              .sort((a, b) => b.stars - a.stars);
+          if (host === 'gitee') {
+            const pool = await this.loadGiteeDiscoverPool(d, token);
+            pools[d.key] = pool;
+            const repos = pool.slice(0, GITEE_DISCOVER_PAGE_SIZE);
             return {
               key: d.key,
               title: d.title,
               sub: d.sub,
               glyph: d.glyph,
               glyphTone: d.glyphTone,
-              allCount: repos.length,
+              allCount: pool.length,
               footLeft: d.footLeft,
-              footRight: 'GITEE / CURATED',
+              footRight: 'GITEE / LIVE',
               items: repos.map((repo) => ({
                 owner: repo.owner,
                 name: repo.name,
@@ -2519,6 +2714,7 @@ export class Store {
       if (host === 'gitee' && lists.every((list) => list.items.length === 0)) {
         throw new Error('Gitee 精选项目加载失败');
       }
+      if (host === 'gitee') this.discoverPools[host] = pools;
       const prevKey = this.state.activeRankKey;
       const activeKey = lists.some((list) => list.key === prevKey) ? prevKey : (lists[0]?.key ?? null);
       this.setState({
@@ -2622,7 +2818,7 @@ export class Store {
     const host = this.state.host;
     const def = DISCOVER_DEFS[host].find((item) => item.key === key);
     const list = this.state.rankLists.find((item) => item.key === key);
-    if (!def?.query || !list || this.state.rankLoading[key]) return;
+    if (!def || !list || this.state.rankLoading[key]) return;
     if (list.items.length >= list.allCount) return;
     const page = (this.state.rankPages[key] ?? 1) + 1;
     this.setState({
@@ -2631,6 +2827,26 @@ export class Store {
     });
     const token = host === 'github' ? this.state.settings.githubToken : this.state.settings.giteeToken;
     try {
+      if (host === 'gitee') {
+        const pool = this.discoverPools[host]?.[key];
+        if (!pool) throw new Error('榜单缓存已失效，请点击刷新重试');
+        const items = pool.slice(0, page * GITEE_DISCOVER_PAGE_SIZE).map((repo) => ({
+          owner: repo.owner,
+          name: repo.name,
+          delta: `+${repo.starsText}`,
+          version: repo.latestVersion,
+          repo,
+        }));
+        this.setState({
+          rankLists: this.state.rankLists.map((item) => item.key === key
+            ? { ...item, allCount: pool.length, items }
+            : item),
+          rankPages: { ...this.state.rankPages, [key]: page },
+          rankLoading: { ...this.state.rankLoading, [key]: false },
+        });
+        return;
+      }
+      if (!def.query) return;
       const res = await searchRepos(host, def.query, 'all', page, DISCOVER_PAGE_SIZE, { token });
       if (host !== this.state.host) return;
       const seen = new Set(list.items.map((item) => `${item.owner}/${item.name}`.toLowerCase()));
@@ -3044,6 +3260,16 @@ export class Store {
 
   openUpdatePage(): void {
     const url = this.state.update.latest?.htmlUrl || APP_RELEASE_PAGE_URL;
+    void import('../platform/bridge')
+      .then(({ getBridge }) => getBridge().openExternal(url))
+      .catch(() => {
+        if (typeof window !== 'undefined') window.open(url, '_blank', 'noopener,noreferrer');
+      });
+  }
+
+  openGiteeSearch(query: string): void {
+    const q = encodeURIComponent(query.trim());
+    const url = `https://search.gitee.com/?q=${q}&type=repository`;
     void import('../platform/bridge')
       .then(({ getBridge }) => getBridge().openExternal(url))
       .catch(() => {

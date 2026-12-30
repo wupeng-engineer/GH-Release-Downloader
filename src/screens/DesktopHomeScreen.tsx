@@ -255,6 +255,9 @@ export default function DesktopHomeScreen() {
                         >{s.label}</button>
                       ))}
                     </div>
+                    {host === 'gitee' && (
+                      <p className="dsk-note-line">Gitee 仅支持关键词与用户维度；不提供按仓库名或 README 内容的限定搜索。</p>
+                    )}
                     <div className="dsk-filterbar">
                       <button className="dsk-sort" type="button" onClick={() => store.pushToast(activeQuery ? `当前搜索：${activeQuery}` : '输入关键词开始搜索', 'info')}>
                         <Icon name="filter" size={14} />全部结果<Icon name="chevron-down" size={12} />
@@ -310,7 +313,17 @@ export default function DesktopHomeScreen() {
                       />
                     )}
                     {filteredResults.length === 0 && searchDone && !searchError && (
-                      <EmptyHint compact icon="search" title="没有找到匹配的仓库" text={`没有找到「${activeQuery}」相关的仓库，换个关键词或平台试试。`} />
+                      <EmptyHint
+                        compact
+                        icon="search"
+                        title="没有找到匹配的仓库"
+                        text={host === 'gitee'
+                          ? `没有找到「${activeQuery}」；Gitee API 也可能返回空，可到 Gitee 网页搜索确认。`
+                          : `没有找到「${activeQuery}」相关的仓库，换个关键词或平台试试。`}
+                        action={host === 'gitee'
+                          ? <button className="btn btn--sm" type="button" onClick={() => store.openGiteeSearch(activeQuery)}>在 Gitee 网页搜索</button>
+                          : undefined}
+                      />
                     )}
                     {filteredResults.length === 0 && !searchDone && !searchLoading && !searchError && (
                       giteeNeedsToken ? (
@@ -344,7 +357,7 @@ export default function DesktopHomeScreen() {
                       <div>
                         <div className="dsk-h1">发现榜单</div>
                         <div className="dsk-sub">DISCOVER · {rankLists.length} 个榜</div>
-                        <p>{host === 'gitee' ? '按主题整理的 Gitee 精选开源项目，点开直达仓库。' : '按星标、最近活跃与平台构建整理的热门开源工具。'}</p>
+                        <p>{host === 'gitee' ? '按主题从 Gitee 公开组织与用户仓库实时整理，点开直达仓库。' : '按星标、最近活跃与平台构建整理的热门开源工具。'}</p>
                       </div>
                       <span className="dsk-disc-mark" aria-hidden="true"><Icon name="compass" size={24} /></span>
                     </div>

@@ -58,7 +58,7 @@ export default function DiscoverScreen() {
           <div>
             <span className="eyebrow">{host === 'github' ? 'GITHUB' : 'GITEE'} · DISCOVER</span>
             <h1>发现榜单</h1>
-            <p>{host === 'gitee' ? '按主题整理的 Gitee 精选项目。点开直达仓库，挑版本下资产。' : '四组榜单，按下载热度与更新频率选取。点开直达仓库，挑版本下资产。'}</p>
+            <p>{host === 'gitee' ? '按主题从 Gitee 公开仓库实时整理，可继续加载更多。点开直达仓库，挑版本下资产。' : '四组榜单，按下载热度与更新频率选取。点开直达仓库，挑版本下资产。'}</p>
             <div className="seg seg--dark discover-host-switch" role="group" aria-label="发现来源">
               <button type="button" className={host === 'github' ? 'is-on' : ''} onClick={() => switchHost('github')}>GitHub</button>
               <button type="button" className={host === 'gitee' ? 'is-on' : ''} onClick={() => switchHost('gitee')}>Gitee</button>
@@ -127,7 +127,7 @@ export default function DiscoverScreen() {
                 <div className="rank-title">{activeList.title}</div>
                 <div className="rank-sub">{activeList.sub}</div>
               </div>
-              <span className="rank-total">全部 {activeList.allCount}</span>
+              <span className="rank-total">共 {activeList.allCount}</span>
             </div>
             <div className="list">
               {activeList.items.map((item, i) => (

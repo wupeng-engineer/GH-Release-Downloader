@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { backupFileName, exportBackupJson, stripSettingsSecrets } from './backup';
+import {
+  backupFileName,
+  exportBackupJson,
+  mergeBackupData,
+  parseBackupJson,
+  stripSettingsSecrets,
+} from './backup';
 import { APP_VERSION } from './version';
 import type { Favorite, Settings, Subscription } from './types';
 
@@ -53,5 +59,77 @@ describe('local JSON backup', () => {
 
   it('builds a timestamped backup file name', () => {
     expect(backupFileName(new Date(2026, 11, 29, 8, 9))).toBe('ghrd-backup-20261229-0809.json');
+  });
+
+  it('parses an exported backup without returning settings', () => {
+    const text = exportBackupJson({ settings, favorites, subscriptions });
+    const parsed = parseBackupJson(text);
+    expect(parsed.favorites).toEqual(favorites);
+    expect(parsed.subscriptions).toEqual(subscriptions);
+    expect('settings' in parsed).toBe(false);
+  });
+
+  it('rejects invalid or unsupported backup files', () => {
+    expect(() => parseBackupJson('not json')).toThrow('文件不是有效的 JSON');
+    expect(() => parseBackupJson('{}')).toThrow('不是 GH Release Downloader 的本地备份文件');
+    expect(() => parseBackupJson(JSON.stringify({
+      format: 'ghrd-backup',
+      version: 99,
+      favorites: [],
+      subscriptions: [],
+    }))).toThrow('不支持的备份版本');
+    expect(() => parseBackupJson(JSON.stringify({
+      format: 'ghrd-backup',
+      version: 1,
+      settings: {},
+    }))).toThrow('备份中没有收藏或订阅数据');
+  });
+
+  it('merges new items and deduplicates repositories already present locally', () => {
+    const result = mergeBackupData({ favorites, subscriptions }, {
+      favorites: [
+        { ...favorites[0], version: 'v9.9.9' },
+        { ...favorites[0], owner: 'A', name: 'B' },
+        {
+          id: 'gitee:x/y',
+          host: 'gitee',
+          owner: 'x',
+          name: 'y',
+          version: 'v3.0.0',
+          platforms: '多平台',
+          icon: 'package',
+          addedAt: 2,
+        },
+        { host: 'other', owner: 'bad', name: 'item' },
+      ],
+      subscriptions: [
+        { ...subscriptions[0], trackedTag: 'v9.0.0', latestTag: 'v9.0.0' },
+        { ...subscriptions[0], owner: 'C', name: 'D' },
+        {
+          id: 'gitee:x/y',
+          host: 'gitee',
+          owner: 'x',
+          name: 'y',
+          icon: 'package',
+          trackedTag: 'v1.0.0',
+          latestTag: 'v1.1.0',
+          hasUpdate: true,
+          addedAt: 2,
+        },
+        { host: 'other', owner: 'bad', name: 'item' },
+      ],
+    });
+
+    expect(result.addedFavorites).toBe(1);
+    expect(result.skippedFavorites).toBe(3);
+    expect(result.addedSubscriptions).toBe(1);
+    expect(result.skippedSubscriptions).toBe(3);
+    expect(result.favorites).toHaveLength(2);
+    expect(result.subscriptions).toHaveLength(2);
+    expect(result.favorites[0]).toEqual(favorites[0]);
+    expect(result.subscriptions[0]).toEqual(subscriptions[0]);
+    expect(result.favorites[1].id).toBe('gitee:x/y');
+    expect(result.subscriptions[1].id).toBe('gitee:x/y');
+    expect(result.subscriptions[1].hasUpdate).toBe(true);
   });
 });

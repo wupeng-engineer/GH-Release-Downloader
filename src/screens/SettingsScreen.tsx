@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { store, useAppState } from '../state/store';
 import { AppNav, AppStatusBar, AppTopBar } from '../ui/Shell';
 import { AppLogo, Icon } from '../ui/Icon';
@@ -17,6 +17,7 @@ export default function SettingsScreen() {
   const [tokenInput, setTokenInput] = useState('');
   const [showWebdav, setShowWebdav] = useState(false);
   const [confirmExport, setConfirmExport] = useState(false);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
   const [webdavDraft, setWebdavDraft] = useState({ url: settings.webdavUrl, user: settings.webdavUser, password: settings.webdavPassword });
 
   const subUpdates = subscriptions.filter((s) => s.hasUpdate).length;
@@ -93,7 +94,7 @@ export default function SettingsScreen() {
           )}
           <button className="set-row" type="button" onClick={() => { setEditing(editing === 'gitee' ? null : 'gitee'); setTokenInput(settings.giteeToken); }}>
             <span className="set-glyph"><Icon name="key" size={24} /></span>
-            <span className="set-main"><span className="set-title">Gitee 令牌</span><span className="set-sub">公开仓库 · 仓库搜索需要令牌</span></span>
+            <span className="set-main"><span className="set-title">Gitee 令牌</span><span className="set-sub">公开仓库 · 搜索令牌需勾选 projects</span></span>
             <span className="set-value">{settings.giteeToken ? tokenTail(settings.giteeToken) : '未设置'}</span>
             <Icon name="chevron-right" size={24} className="icon set-chev" />
           </button>
@@ -167,6 +168,27 @@ export default function SettingsScreen() {
             <span className="set-value">导出</span>
             <Icon name="chevron-right" size={24} className="icon set-chev" />
           </button>
+          <button className="set-row" type="button" onClick={() => importInputRef.current?.click()}>
+            <span className="set-glyph"><Icon name="upload" size={24} /></span>
+            <span className="set-main"><span className="set-title">导入本地 JSON</span><span className="set-sub">合并收藏与订阅并去重 · 保留当前设置与令牌</span></span>
+            <span className="set-value">导入</span>
+            <Icon name="chevron-right" size={24} className="icon set-chev" />
+          </button>
+          <input
+            ref={importInputRef}
+            className="sr-only"
+            type="file"
+            accept=".json,application/json"
+            aria-label="选择本地备份文件"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              if (!file) return;
+              void file.text()
+                .then((text) => store.importBackup(text))
+                .catch(() => store.pushToast('读取备份文件失败，请重试', 'error'));
+            }}
+          />
         </section>
 
         <section className="card settings-group" aria-label="日志与诊断">

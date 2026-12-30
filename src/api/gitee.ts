@@ -141,7 +141,9 @@ export function mapGiteeRelease(r: GiteeReleaseRaw): Release {
 }
 
 export async function getGiteeRepo(owner: string, name: string, token?: string, signal?: AbortSignal): Promise<Repo> {
-  const url = buildUrl(BASE, `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`);
+  const url = buildUrl(BASE, `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`, {
+    access_token: token?.trim(),
+  });
   const data = await requestJson<GiteeRepoRaw>(url, { signal, headers: authHeaders(token) });
   return mapGiteeRepo(data);
 }
@@ -156,7 +158,34 @@ export async function searchGiteeRepos(
   if (!token?.trim()) {
     throw new ApiError('Gitee 仓库搜索需要配置个人访问令牌', 'auth', 401);
   }
-  const url = buildUrl(BASE, '/search/repositories', { q, page, per_page: perPage });
+  const url = buildUrl(BASE, '/search/repositories', {
+    q,
+    page,
+    per_page: perPage,
+    // Gitee's search endpoint reads the documented access_token query
+    // parameter; keep the Authorization header as well for compatibility.
+    access_token: token.trim(),
+  });
+  let total: number | null = null;
+  const data = await requestJson<GiteeRepoRaw[]>(url, {
+    signal,
+    headers: authHeaders(token),
+    onHeaders: (headers) => {
+      total = headerNumber(headers, 'total_count') ?? headerNumber(headers, 'x-total-count');
+    },
+  });
+  const items = (Array.isArray(data) ? data : []).map(mapGiteeRepo);
+  return { items, total: total ?? items.length, incomplete: false };
+}
+
+async function listGiteeRepoCollection(
+  path: string,
+  page: number,
+  perPage: number,
+  token?: string,
+  signal?: AbortSignal,
+): Promise<{ items: Repo[]; total: number; incomplete: boolean }> {
+  const url = buildUrl(BASE, path, { page, per_page: perPage, access_token: token?.trim() });
   let total: number | null = null;
   const data = await requestJson<GiteeRepoRaw[]>(url, {
     signal,
@@ -177,21 +206,30 @@ export async function listGiteeUserRepos(
   token?: string,
   signal?: AbortSignal,
 ): Promise<{ items: Repo[]; total: number; incomplete: boolean }> {
-  const url = buildUrl(
-    BASE,
+  return listGiteeRepoCollection(
     `/users/${encodeURIComponent(username)}/repos`,
-    { page, per_page: perPage },
-  );
-  let total: number | null = null;
-  const data = await requestJson<GiteeRepoRaw[]>(url, {
+    page,
+    perPage,
+    token,
     signal,
-    headers: authHeaders(token),
-    onHeaders: (headers) => {
-      total = headerNumber(headers, 'total_count') ?? headerNumber(headers, 'x-total-count');
-    },
-  });
-  const items = (Array.isArray(data) ? data : []).map(mapGiteeRepo);
-  return { items, total: total ?? items.length, incomplete: false };
+  );
+}
+
+/** List an organization's public repositories for discovery and source pools. */
+export async function listGiteeOrgRepos(
+  org: string,
+  page: number,
+  perPage: number,
+  token?: string,
+  signal?: AbortSignal,
+): Promise<{ items: Repo[]; total: number; incomplete: boolean }> {
+  return listGiteeRepoCollection(
+    `/orgs/${encodeURIComponent(org)}/repos`,
+    page,
+    perPage,
+    token,
+    signal,
+  );
 }
 
 export async function getGiteeReleases(owner: string, name: string, token?: string, signal?: AbortSignal): Promise<Release[]> {

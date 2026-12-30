@@ -91,6 +91,9 @@ export default function HomeScreen() {
               </button>
             ))}
           </div>
+          {host === 'gitee' && (
+            <p className="form-hint" style={{ marginTop: 6 }}>Gitee 仅支持关键词与用户维度；不提供按仓库名或 README 内容的限定搜索。</p>
+          )}
           <div className="lookup-foot">
             <span className="rate"><i />{rateText}</span>
             <span>{elapsedMs} ms · GH-Proxy</span>
@@ -210,8 +213,17 @@ export default function HomeScreen() {
         {searchDone && results.length === 0 && !searchError && (
           <EmptyHint
             title="没有找到匹配的仓库"
-            text="换个关键词试试，或直接粘贴 owner/repo 与完整仓库链接。"
-            action={<button className="btn btn--primary" type="button" onClick={() => { store.setQuery(''); store.setScope('all'); store.navigate('/home'); }}>清空搜索</button>}
+            text={host === 'gitee'
+              ? '换个关键词试试；Gitee API 也可能返回空，可到 Gitee 网页搜索确认。'
+              : '换个关键词试试，或直接粘贴 owner/repo 与完整仓库链接。'}
+            action={host === 'gitee' ? (
+              <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
+                <button className="btn btn--ghost" type="button" onClick={() => store.openGiteeSearch(activeQuery)}>在 Gitee 网页搜索</button>
+                <button className="btn btn--primary" type="button" onClick={() => { store.setQuery(''); store.setScope('all'); store.navigate('/home'); }}>清空搜索</button>
+              </div>
+            ) : (
+              <button className="btn btn--primary" type="button" onClick={() => { store.setQuery(''); store.setScope('all'); store.navigate('/home'); }}>清空搜索</button>
+            )}
           />
         )}
       </main>
