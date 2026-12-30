@@ -1091,6 +1091,12 @@ export class Store {
         },
         detailDemo: false,
       });
+      this.addLog(
+        'e',
+        'Detail',
+        `打开 ${owner}/${name} 失败`,
+        `${host === 'gitee' ? 'Gitee' : 'GitHub'} · ${token.trim() ? '已携带令牌' : '未携带令牌'} · ${message}`,
+      );
     } finally {
       if (seq === this.detailSeq) this.setState({ detailLoadingSeq: this.state.detailLoadingSeq + 1 });
     }
@@ -1595,7 +1601,9 @@ export class Store {
         this.addLog(
           'w',
           'Search',
-          'Gitee 搜索返回空结果',
+          giteeAccess === true
+            ? 'Gitee 搜索接口返回空（令牌权限正常）'
+            : 'Gitee 搜索接口返回空（令牌权限校验未完成）',
           giteeAccess === true
             ? `q=${query} · 令牌仓库权限正常，可能是关键词无结果或 Gitee 搜索接口返回空`
             : `q=${query} · 未能确认令牌仓库权限，可能是关键词无结果或 Gitee 搜索接口返回空`,
@@ -2126,7 +2134,9 @@ export class Store {
   }
 
   copyLogs(): void {
-    const text = this.state.logs.map((l) => `${l.time} ${l.tag} ${l.message}`).join('\n');
+    const text = this.state.logs
+      .map((l) => `${l.time} ${l.level.toUpperCase()} [${l.tag}] ${l.message}${l.sub ? `\n  ${l.sub}` : ''}`)
+      .join('\n');
     void navigator.clipboard?.writeText(text).then(
       () => this.pushToast('日志已复制'),
       () => this.pushToast('复制失败，查剪贴板权限', 'warn'),
@@ -2727,7 +2737,12 @@ export class Store {
     try {
       return await fetchRepo(host, owner, name, { token });
     } catch (error) {
-      if (host === 'gitee' && token?.trim() && error instanceof ApiError && error.kind === 'auth') {
+      if (
+        host === 'gitee'
+        && token?.trim()
+        && error instanceof ApiError
+        && (error.kind === 'auth' || error.kind === 'not-found')
+      ) {
         return fetchRepo(host, owner, name, {});
       }
       throw error;
@@ -2744,7 +2759,11 @@ export class Store {
     try {
       return (await load(token)).items;
     } catch (error) {
-      if (token?.trim() && error instanceof ApiError && error.kind === 'auth') {
+      if (
+        token?.trim()
+        && error instanceof ApiError
+        && (error.kind === 'auth' || error.kind === 'not-found')
+      ) {
         return (await load()).items;
       }
       throw error;
@@ -2769,7 +2788,12 @@ export class Store {
     try {
       return await read(token);
     } catch (error) {
-      if (host === 'gitee' && token.trim() && error instanceof ApiError && error.kind === 'auth') {
+      if (
+        host === 'gitee'
+        && token.trim()
+        && error instanceof ApiError
+        && (error.kind === 'auth' || error.kind === 'not-found')
+      ) {
         return read(undefined);
       }
       throw error;

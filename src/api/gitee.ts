@@ -81,8 +81,12 @@ function licenseText(license: GiteeRepoRaw['license']): string {
 
 export function mapGiteeRepo(r: GiteeRepoRaw): Repo {
   const fullName = r.full_name || '';
-  const owner = r.owner?.login || fullName.split('/')[0] || 'unknown';
-  const name = r.name || fullName.split('/')[1] || 'repo';
+  const [fullOwner, fullRepo] = fullName.split('/');
+  // Gitee list endpoints can return an unrelated owner.login for org repos
+  // (for example apache/* lists owner.login "starryc"); full_name is the
+  // namespace users can actually open.
+  const owner = fullOwner || r.owner?.login || r.owner?.name || 'unknown';
+  const name = fullRepo || r.name || 'repo';
   const stars = r.stargazers_count ?? 0;
   const updated = r.updated_at || r.pushed_at || new Date().toISOString();
   const desc = (r.description || '').trim();
@@ -162,6 +166,8 @@ export async function searchGiteeRepos(
     q,
     page,
     per_page: perPage,
+    sort: 'stars_count',
+    order: 'desc',
     // Gitee's search endpoint reads the documented access_token query
     // parameter; keep the Authorization header as well for compatibility.
     access_token: token.trim(),

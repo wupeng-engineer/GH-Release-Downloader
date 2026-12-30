@@ -111,7 +111,7 @@ React 19 + TypeScript + Vite 6 · Tauri 2（Rust）· Capacitor 7 · marked + DO
 - 便携版与 zip 依赖系统已安装的 WebView2；NSIS 安装版会按需引导安装。
 - 桌面端仅提供完整安装包更新，不支持增量更新。
 - Android tag 发布需要完整的 release keystore secrets；本地或手动构建的 debug 签名仅用于测试。
-- Gitee 全部仓库搜索需要个人访问令牌（创建令牌时勾选 `projects` 权限）；Gitee API 只提供关键词与用户维度，不支持按仓库名或 README 内容限定。Gitee 接口不暴露可读取的配额响应头，界面显示「未提供配额」。
+- Gitee 全部仓库搜索需要个人访问令牌（创建令牌时勾选 `projects` 权限）；Gitee API 只提供关键词与用户维度，不支持按仓库名或 README 内容限定。Gitee 接口不暴露可读取的配额响应头，界面显示「未提供配额」。Gitee 仓库搜索接口可能返回空结果，应用会显示权限校验结果并提供 Gitee 网页搜索入口。
 
 ## 安全说明
 

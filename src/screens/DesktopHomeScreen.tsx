@@ -326,12 +326,12 @@ export default function DesktopHomeScreen() {
                       <EmptyHint
                         compact
                         icon="search"
-                        title="没有找到匹配的仓库"
+                        title={host === 'gitee' ? 'Gitee 搜索没有返回结果' : '没有找到匹配的仓库'}
                         text={host === 'gitee'
-                          ? `没有找到「${activeQuery}」；Gitee API 也可能返回空，可到 Gitee 网页搜索确认。`
+                          ? `「${activeQuery}」没有返回结果；若令牌已含 projects 权限仍为空，可能是 Gitee 搜索接口当前返回空，可到 Gitee 网页搜索确认。`
                           : `没有找到「${activeQuery}」相关的仓库，换个关键词或平台试试。`}
                         action={host === 'gitee'
-                          ? <button className="btn btn--sm" type="button" onClick={() => store.openGiteeSearch(activeQuery)}>在 Gitee 网页搜索</button>
+                          ? <button className="btn btn--sm btn--primary" type="button" onClick={() => store.openGiteeSearch(activeQuery)}>在 Gitee 网页搜索</button>
                           : undefined}
                       />
                     )}

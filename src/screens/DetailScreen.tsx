@@ -188,7 +188,7 @@ export default function DetailScreen() {
         <AppStatusBar />
         <div className="detail-bar">
           <button className="icon-btn" type="button" aria-label={backLabel} onClick={() => store.returnFromDetail()}><Icon name="chevron-left" size={24} /></button>
-          <div className="detail-title"><h1>仓库详情</h1><div className="eyebrow">RELEASE DETAIL</div></div>
+          <div className="detail-title"><h1>{params.owner ? `${params.owner} / ${params.name}` : '仓库详情'}</h1><div className="eyebrow">{params.repoHost === 'gitee' ? 'GITEE' : 'GITHUB'} · RELEASE DETAIL</div></div>
         </div>
         <main className="content detail-content">
           <EmptyHint icon="alert-triangle" title="无法打开该仓库" text={error ?? '请检查 owner/repo 是否正确。'} action={<button className="btn btn--primary" type="button" onClick={() => store.returnFromDetail()}>{backLabel}</button>} />

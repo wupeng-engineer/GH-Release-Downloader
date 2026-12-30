@@ -5,6 +5,7 @@ import {
   getGiteeStarred,
   listGiteeOrgRepos,
   listGiteeUserRepos,
+  mapGiteeRepo,
   searchGiteeRepos,
   setGiteeStarred,
   verifyGiteeRepoAccess,
@@ -117,6 +118,8 @@ describe('gitee repository search', () => {
     expect(result.items[0].owner).toBe('owner');
     expect(requests[0].url.searchParams.get('q')).toBe('react');
     expect(requests[0].url.searchParams.get('access_token')).toBe('gitee-token');
+    expect(requests[0].url.searchParams.get('sort')).toBe('stars_count');
+    expect(requests[0].url.searchParams.get('order')).toBe('desc');
     expect(requests[0].auth).toBe('token gitee-token');
   });
 
@@ -198,5 +201,18 @@ describe('gitee repository search', () => {
       headers: { 'content-type': 'application/json' },
     })));
     await expect(verifyGiteeRepoAccess('bad-token')).resolves.toBe(false);
+  });
+
+  it('uses full_name for the repository route when owner.login is unrelated', () => {
+    const repo = mapGiteeRepo({
+      id: 5,
+      full_name: 'apache/dubbo',
+      name: 'Dubbo',
+      owner: { login: 'starryc' },
+      description: 'demo',
+    });
+    expect(repo.owner).toBe('apache');
+    expect(repo.name).toBe('dubbo');
+    expect(repo.id).toBe('gitee:apache/dubbo');
   });
 });
