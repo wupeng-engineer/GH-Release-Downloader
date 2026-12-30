@@ -2,6 +2,20 @@
 
 本文件记录 GH Release Downloader 的重要功能、修复与安全改动，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [3.0.10] - 2026-12-30
+
+### 新增
+
+- Gitee 发现页改为从公开组织 / 用户仓库实时汇总：AI 使用 PaddlePaddle 与 MindSpore，Java 使用 dromara / baomidou / macrozheng / chinabugotech / sofastack，云原生使用 apache / sofastack / dromara，基础软件增加 openKylin / anolis；首屏 12 项，支持继续加载。
+- 本地 JSON 备份新增导入：合并收藏与订阅并按仓库去重，保留当前设置、令牌与下载目录；重复导入不会产生重复项。
+
+### 修复
+
+- Gitee 仓库搜索改为按官方文档使用 `access_token` 查询参数传递令牌，并提示创建令牌时勾选 `projects` 权限；无结果时提供 Gitee 网页搜索入口。
+- 修正 Gitee 发现页固定 16 项后无法继续加载的问题。
+- 修正桌面端账户信息把 GitHub Token 状态误显示为 Gitee 状态的问题。
+- 说明 Gitee API 仅支持关键词与用户维度，不支持按仓库名或 README 内容限定搜索。
+
 ## [3.0.9] - 2026-12-29
 
 ### 新增
