@@ -15,9 +15,8 @@ const SCOPE_LABELS: { scope: Scope; label: string }[] = [
 const GITEE_SCOPE_LABELS = SCOPE_LABELS.filter((item) => item.scope === 'all' || item.scope === 'user');
 
 export default function HomeScreen() {
-  const { query, scope, host, results, total, elapsedMs, searchLoading, searchError, searchDone, activeQuery, recent, favorites, rate, settings } = useAppState();
+  const { query, scope, host, results, total, elapsedMs, searchLoading, searchError, searchDone, activeQuery, recent, favorites, rate } = useAppState();
   const scopeLabels = host === 'gitee' ? GITEE_SCOPE_LABELS : SCOPE_LABELS;
-  const giteeNeedsToken = host === 'gitee' && !settings.giteeToken.trim() && scope !== 'user';
   const rateText = rate && rate.remaining !== null && rate.limit !== null
     ? `API 剩余 ${formatNumber(rate.remaining)} / ${formatNumber(rate.limit)}`
     : host === 'gitee'
@@ -92,7 +91,7 @@ export default function HomeScreen() {
             ))}
           </div>
           {host === 'gitee' && (
-            <p className="form-hint" style={{ marginTop: 6 }}>Gitee 仅支持关键词与用户维度；不提供按仓库名或 README 内容的限定搜索。</p>
+            <p className="form-hint" style={{ marginTop: 6 }}>Gitee 仅支持关键词与用户维度，不支持按仓库名或 README 内容限定；公开搜索无需令牌。</p>
           )}
           <div className="lookup-foot">
             <span className="rate"><i />{rateText}</span>
@@ -178,20 +177,13 @@ export default function HomeScreen() {
         )}
 
         {!searchDone && !searchLoading && results.length === 0 && !searchError && (
-          giteeNeedsToken ? (
-            <EmptyHint
-              icon="key"
-              title="需要配置 Gitee 令牌"
-              text="Gitee 全部仓库搜索需要个人访问令牌；切换到「用户」维度可匿名查看某个用户的公开仓库。"
-              action={<button className="btn btn--primary" type="button" onClick={() => store.openSettingsSection('account')}>配置 Gitee 令牌</button>}
-            />
-          ) : (
-            <EmptyHint
-              icon="search"
-              title="搜索需要的 Release"
-              text="输入仓库名、owner/repo 或粘贴仓库链接，直接找到安装包并校验 SHA-256。"
-            />
-          )
+          <EmptyHint
+            icon="search"
+            title="搜索需要的 Release"
+            text={host === 'gitee'
+              ? '输入仓库名、用户名或关键词；Gitee 公开仓库搜索无需令牌。'
+              : '输入仓库名、owner/repo 或粘贴仓库链接，直接找到安装包并校验 SHA-256。'}
+          />
         )}
 
         {searchError && (
@@ -222,7 +214,7 @@ export default function HomeScreen() {
           <EmptyHint
             title={host === 'gitee' ? 'Gitee 搜索没有返回结果' : '没有找到匹配的仓库'}
             text={host === 'gitee'
-              ? '换个关键词试试；若令牌已含 projects 权限仍为空，可能是 Gitee 搜索接口当前返回空，可到 Gitee 网页搜索确认。'
+              ? '换个关键词试试；Gitee 公开索引没有返回匹配，也可以到 Gitee 网页搜索确认。'
               : '换个关键词试试，或直接粘贴 owner/repo 与完整仓库链接。'}
             action={host === 'gitee' ? (
               <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>

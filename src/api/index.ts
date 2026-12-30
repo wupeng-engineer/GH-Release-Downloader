@@ -86,6 +86,7 @@ export async function searchRepos(
 ): Promise<SearchResult> {
   const started = performance.now();
   let res: { items: Repo[]; total: number; incomplete: boolean };
+  let source: SearchResult['source'];
   if (host === 'gitee' && scope === 'user') {
     try {
       res = await gt.listGiteeUserRepos(query, page, perPage, ctx.token, ctx.signal);
@@ -96,16 +97,26 @@ export async function searchRepos(
         throw error;
       }
     }
+    source = 'gitee-user';
+  } else if (host === 'gitee') {
+    try {
+      res = await gt.searchGiteeIndexRepos(query, page, perPage, ctx.signal);
+      source = 'gitee-index';
+    } catch (error) {
+      if (ctx.signal?.aborted) throw error;
+      res = await gt.searchGiteeRepos(buildGiteeQuery(query, scope), page, perPage, ctx.token, ctx.signal);
+      source = 'gitee-api';
+    }
   } else {
-    res = await (host === 'gitee'
-      ? gt.searchGiteeRepos(buildGiteeQuery(query, scope), page, perPage, ctx.token, ctx.signal)
-      : gh.searchGithubRepos(buildGithubQuery(query, scope), page, perPage, ctx.token, ctx.signal));
+    res = await gh.searchGithubRepos(buildGithubQuery(query, scope), page, perPage, ctx.token, ctx.signal);
+    source = 'github';
   }
   return {
     total: res.total,
     items: res.items,
     incomplete: res.incomplete,
     elapsedMs: Math.max(1, Math.round(performance.now() - started)),
+    source,
   };
 }
 

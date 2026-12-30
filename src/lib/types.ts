@@ -136,6 +136,7 @@ export interface SearchResult {
   items: Repo[];
   incomplete: boolean;
   elapsedMs: number;
+  source?: 'github' | 'gitee-index' | 'gitee-api' | 'gitee-user';
 }
 
 export type LogLevel = 'i' | 'w' | 'e';

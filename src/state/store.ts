@@ -1502,33 +1502,6 @@ export class Store {
       return;
     }
     const token = host === 'github' ? this.state.settings.githubToken : this.state.settings.giteeToken;
-    if (host === 'gitee' && scope !== 'user' && !token.trim()) {
-      this.searchAbort?.abort();
-      this.searchAbort = null;
-      this.setState({
-        results: [],
-        total: 0,
-        elapsedMs: 0,
-        resultsIncomplete: false,
-        resultsSource: 'live',
-        searchLoading: false,
-        searchDone: false,
-        searchError: null,
-        offlineDemo: false,
-        overlay: 'none',
-        query: raw,
-        activeQuery: query,
-        scope,
-        searchPage: 1,
-      });
-      this.addLog(
-        'w',
-        'Search',
-        'Gitee 搜索缺少访问令牌',
-        `q=${query} · ${scopeLabelText(scope)} · 请在「设置 → 账户与令牌」配置 Gitee 令牌`,
-      );
-      return;
-    }
     if (this.state.route !== 'home' && this.state.viewport === 'mobile') {
       this.navigate('/home');
     }
@@ -1553,7 +1526,7 @@ export class Store {
         'i',
         'Search',
         '开始 Gitee 搜索',
-        `q=${query} · ${scopeLabelText(scope)} · access_token=${token.trim() ? '已携带' : '未配置'}`,
+        `q=${query} · ${scopeLabelText(scope)} · 优先 Gitee 公开索引 · access_token=${token.trim() ? '已携带' : '未配置'}`,
       );
     }
     try {
@@ -1561,8 +1534,10 @@ export class Store {
       if (abort.signal.aborted) return;
       const items = append ? [...this.state.results, ...res.items] : res.items;
       const giteeEmpty = host === 'gitee' && res.items.length === 0;
+      const giteeIndex = res.source === 'gitee-index';
+      const giteeApiFallback = res.source === 'gitee-api';
       let giteeAccess: boolean | null = null;
-      if (giteeEmpty && !append && token.trim() && scope !== 'user') {
+      if (giteeEmpty && !append && giteeApiFallback && token.trim() && scope !== 'user') {
         giteeAccess = await this.giteeTokenCanRead(token, abort.signal);
         if (abort.signal.aborted) return;
       }
@@ -1591,23 +1566,41 @@ export class Store {
         return;
       }
       this.recordRecent(host, raw);
+      const sourceLabel = res.source === 'gitee-index'
+        ? 'Gitee 公开索引'
+        : res.source === 'gitee-api'
+          ? 'Gitee 开放 API 兜底'
+          : res.source === 'gitee-user'
+            ? 'Gitee 用户仓库'
+            : 'GitHub API';
       this.addLog(
         'i',
         'Search',
         `搜索 ${raw} · ${res.total} 匹配`,
-        `${host === 'github' ? 'GitHub' : 'Gitee'} · ${scopeLabelText(scope)} · access_token=${token.trim() ? '已携带' : '未配置'} · ${res.elapsedMs} ms`,
+        `${sourceLabel} · ${scopeLabelText(scope)} · ${res.elapsedMs} ms`,
       );
       if (giteeEmpty) {
-        this.addLog(
-          'w',
-          'Search',
-          giteeAccess === true
-            ? 'Gitee 搜索接口返回空（令牌权限正常）'
-            : 'Gitee 搜索接口返回空（令牌权限校验未完成）',
-          giteeAccess === true
-            ? `q=${query} · 令牌仓库权限正常，可能是关键词无结果或 Gitee 搜索接口返回空`
-            : `q=${query} · 未能确认令牌仓库权限，可能是关键词无结果或 Gitee 搜索接口返回空`,
-        );
+        if (giteeIndex) {
+          this.addLog(
+            'w',
+            'Search',
+            'Gitee 公开索引返回空结果',
+            `q=${query} · 公开索引未返回匹配；可尝试更短或更具体的关键词`,
+          );
+        } else if (giteeApiFallback) {
+          this.addLog(
+            'w',
+            'Search',
+            giteeAccess === true
+              ? 'Gitee 开放 API 返回空（令牌权限正常）'
+              : 'Gitee 开放 API 返回空（令牌权限校验未完成）',
+            giteeAccess === true
+              ? `q=${query} · 公开索引不可用，API 兜底为空；令牌仓库权限正常`
+              : `q=${query} · 公开索引不可用，API 兜底为空；未能确认令牌仓库权限`,
+          );
+        } else {
+          this.addLog('w', 'Search', 'Gitee 搜索返回空结果', `q=${query}`);
+        }
       }
     } catch (err) {
       if (abort.signal.aborted) return;

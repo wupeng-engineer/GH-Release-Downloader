@@ -160,7 +160,6 @@ export default function DesktopHomeScreen() {
     ? Math.min(100, Math.round((rateRemaining / Math.max(1, rateLimit)) * 100))
     : 0;
   const hostLabel = host === 'github' ? 'GitHub' : 'Gitee';
-  const giteeNeedsToken = host === 'gitee' && !settings.giteeToken.trim() && scope !== 'user';
   const scopeTabs = host === 'gitee' ? GITEE_SCOPE_TABS : SCOPE_TABS;
 
   const openRepo = (r: { host: 'github' | 'gitee'; owner: string; name: string }) => {
@@ -256,7 +255,7 @@ export default function DesktopHomeScreen() {
                       ))}
                     </div>
                     {host === 'gitee' && (
-                      <p className="dsk-note-line">Gitee 仅支持关键词与用户维度；不提供按仓库名或 README 内容的限定搜索。</p>
+                      <p className="dsk-note-line">Gitee 仅支持关键词与用户维度，不支持按仓库名或 README 内容限定；公开搜索无需令牌。</p>
                     )}
                     <div className="dsk-filterbar">
                       <button className="dsk-sort" type="button" onClick={() => store.pushToast(activeQuery ? `当前搜索：${activeQuery}` : '输入关键词开始搜索', 'info')}>
@@ -328,7 +327,7 @@ export default function DesktopHomeScreen() {
                         icon="search"
                         title={host === 'gitee' ? 'Gitee 搜索没有返回结果' : '没有找到匹配的仓库'}
                         text={host === 'gitee'
-                          ? `「${activeQuery}」没有返回结果；若令牌已含 projects 权限仍为空，可能是 Gitee 搜索接口当前返回空，可到 Gitee 网页搜索确认。`
+                          ? `「${activeQuery}」没有返回结果；Gitee 公开索引没有返回匹配，也可以到 Gitee 网页搜索确认。`
                           : `没有找到「${activeQuery}」相关的仓库，换个关键词或平台试试。`}
                         action={host === 'gitee'
                           ? <button className="btn btn--sm btn--primary" type="button" onClick={() => store.openGiteeSearch(activeQuery)}>在 Gitee 网页搜索</button>
@@ -336,17 +335,14 @@ export default function DesktopHomeScreen() {
                       />
                     )}
                     {filteredResults.length === 0 && !searchDone && !searchLoading && !searchError && (
-                      giteeNeedsToken ? (
-                        <EmptyHint
-                          compact
-                          icon="key"
-                          title="需要配置 Gitee 令牌"
-                          text="Gitee 全部仓库搜索需要个人访问令牌；切换到「用户」维度可匿名查看某个用户的公开仓库。"
-                          action={<button className="btn btn--sm btn--primary" type="button" onClick={() => store.openSettingsSection('account')}>配置令牌</button>}
-                        />
-                      ) : (
-                        <EmptyHint compact icon="search" title="搜索需要的 Release" text="输入仓库名、owner/repo 或粘贴仓库链接，找到安装包并校验 SHA-256。" />
-                      )
+                      <EmptyHint
+                        compact
+                        icon="search"
+                        title="搜索需要的 Release"
+                        text={host === 'gitee'
+                          ? '输入仓库名、用户名或关键词；Gitee 公开仓库搜索无需令牌。'
+                          : '输入仓库名、owner/repo 或粘贴仓库链接，找到安装包并校验 SHA-256。'}
+                      />
                     )}
                     <div className="dsk-list-foot">
                       <span>

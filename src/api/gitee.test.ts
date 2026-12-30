@@ -7,9 +7,11 @@ import {
   listGiteeUserRepos,
   mapGiteeRepo,
   searchGiteeRepos,
+  searchGiteeIndexRepos,
   setGiteeStarred,
   verifyGiteeRepoAccess,
 } from './gitee';
+import { searchRepos } from './index';
 
 function rawRelease(id: number) {
   return {
@@ -214,5 +216,82 @@ describe('gitee repository search', () => {
     expect(repo.owner).toBe('apache');
     expect(repo.name).toBe('dubbo');
     expect(repo.id).toBe('gitee:apache/dubbo');
+  });
+
+  it('queries the public Gitee search index and maps its hits', async () => {
+    const requests: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      requests.push(String(input));
+      return new Response(JSON.stringify({
+        hits: {
+          total: { value: 200, relation: 'gte' },
+          hits: [
+            {
+              fields: {
+                title: ['fasiondog/hikyuu'],
+                url: ['https://gitee.com/fasiondog/hikyuu'],
+                description: ['量化交易框架'],
+                'count.star': [2346],
+                langs: ['C++', 'Lua'],
+                license: ['Apache-2.0'],
+                last_push_at: ['2026-12-30 04:55:33'],
+              },
+            },
+            {
+              fields: {
+                title: ['VNoteX/vnote'],
+                url: ['https://gitee.com/vnotex/vnote'],
+                description: ['A pleasant note-taking platform'],
+                'count.star': [486],
+                langs: ['C++'],
+              },
+            },
+          ],
+        },
+      }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }));
+
+    const result = await searchGiteeIndexRepos('a', 1, 20);
+    const request = new URL(requests[0]);
+    expect(request.hostname).toBe('api.indexea.com');
+    expect(request.pathname).toContain('/v1/search/widget/wong1slagnlmzwvsu5ya');
+    expect(request.searchParams.get('query')).toBe('1048');
+    expect(request.searchParams.get('q')).toBe('a');
+    expect(request.searchParams.get('from')).toBe('0');
+    expect(request.searchParams.get('size')).toBe('20');
+    expect(request.searchParams.has('access_token')).toBe(false);
+    expect(result.total).toBe(200);
+    expect(result.incomplete).toBe(true);
+    expect(result.items).toHaveLength(2);
+    expect(result.items[0].owner).toBe('fasiondog');
+    expect(result.items[0].name).toBe('hikyuu');
+    expect(result.items[0].stars).toBe(2346);
+    expect(result.items[0].language).toBe('C++');
+    expect(result.items[1].owner).toBe('vnotex');
+  });
+
+  it('uses the public index as the first Gitee keyword search source', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
+      hits: {
+        total: { value: 1, relation: 'eq' },
+        hits: [{
+          fields: {
+            title: ['owner/repo'],
+            url: ['https://gitee.com/owner/repo'],
+            'count.star': [12],
+          },
+        }],
+      },
+    }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    })));
+
+    const result = await searchRepos('gitee', 'repo', 'all', 1, 20, {});
+    expect(result.source).toBe('gitee-index');
+    expect(result.items[0].fullName).toBe('owner/repo');
   });
 });

@@ -394,7 +394,7 @@ export default function DesktopSettingsScreen() {
                       <div className="dsk-field">
                         <label className="dsk-field-label" htmlFor="dsk-gitee-token">Gitee 私人令牌</label>
                         <input className="dsk-input mono" id="dsk-gitee-token" type="password" autoComplete="off" placeholder="Gitee 私人令牌" value={settings.giteeToken} onChange={(e) => store.updateSettings({ giteeToken: e.target.value.trim() })} />
-                        <p className="dsk-note-line">当前 {tokenTail(settings.giteeToken)} · Gitee 仅支持公开仓库；仓库搜索需令牌并勾选 projects 权限。</p>
+                        <p className="dsk-note-line">当前 {tokenTail(settings.giteeToken)} · Gitee 公开搜索无需令牌；令牌用于 Star 与接口兜底，创建时勾选 projects 权限。</p>
                         <BrowserAuth provider="gitee" onToken={(token) => store.updateSettings({ giteeToken: token })} />
                       </div>
                     </div>

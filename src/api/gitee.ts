@@ -5,6 +5,11 @@ import { assetPlatformLabel, iconForRepo, inferAssetKind, inferPlatform, initial
 import { base64ToBytes, bytesToBase64, isBinaryContent, resolveMime } from '../lib/filePreview';
 
 const BASE = 'https://gitee.com/api/v5';
+// Gitee's public search box uses this Indexea widget; the official REST
+// search endpoint returns an empty list even with a valid token.
+const SEARCH_INDEX_BASE = 'https://api.indexea.com';
+const SEARCH_INDEX_WIDGET = 'wong1slagnlmzwvsu5ya';
+const SEARCH_INDEX_QUERY_ID = 1048;
 
 interface GiteeRepoRaw {
   id?: number;
@@ -182,6 +187,122 @@ export async function searchGiteeRepos(
   });
   const items = (Array.isArray(data) ? data : []).map(mapGiteeRepo);
   return { items, total: total ?? items.length, incomplete: false };
+}
+
+interface GiteeSearchIndexResponse {
+  hits?: {
+    total?: number | { value?: number; relation?: string };
+    hits?: Array<{ fields?: Record<string, unknown> }>;
+  };
+}
+
+function indexFirst(value: unknown): string {
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      if (typeof item === 'string' || typeof item === 'number') return String(item);
+    }
+    return '';
+  }
+  return typeof value === 'string' || typeof value === 'number' ? String(value) : '';
+}
+
+function indexRepoPath(fields: Record<string, unknown>): { owner: string; name: string; url: string } | null {
+  const rawUrl = indexFirst(fields.url);
+  if (rawUrl) {
+    try {
+      const url = new URL(rawUrl, 'https://gitee.com');
+      if (/(^|\.)gitee\.com$/i.test(url.hostname)) {
+        const parts = url.pathname.split('/').filter(Boolean);
+        if (parts.length >= 2) {
+          const owner = decodeURIComponent(parts[0]);
+          const name = decodeURIComponent(parts[1]);
+          return { owner, name, url: `https://gitee.com/${owner}/${name}` };
+        }
+      }
+    } catch {
+      // fall through to owner/path fields
+    }
+  }
+  const owner = indexFirst(fields['owner.path.keyword']);
+  const name = indexFirst(fields.path);
+  if (!owner || !name) return null;
+  return { owner, name, url: `https://gitee.com/${owner}/${name}` };
+}
+
+function indexNumber(value: unknown): number {
+  const text = indexFirst(value).replace(/,/g, '');
+  const parsed = Number(text);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function indexTimestamp(value: unknown): string {
+  const text = indexFirst(value);
+  const local = text.match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})$/);
+  if (local) {
+    const date = new Date(`${local[1]}T${local[2]}+08:00`);
+    if (!Number.isNaN(date.getTime())) return date.toISOString();
+  }
+  const date = new Date(text);
+  return Number.isNaN(date.getTime()) ? new Date().toISOString() : date.toISOString();
+}
+
+export function mapGiteeSearchIndexRepo(fields: Record<string, unknown>): Repo | null {
+  const path = indexRepoPath(fields);
+  if (!path) return null;
+  return mapGiteeRepo({
+    full_name: `${path.owner}/${path.name}`,
+    name: path.name,
+    owner: { login: path.owner },
+    description: indexFirst(fields.description),
+    stargazers_count: indexNumber(fields['count.star']),
+    language: indexFirst(fields.langs) || null,
+    license: indexFirst(fields.license) || null,
+    updated_at: indexTimestamp(fields.last_push_at),
+    html_url: path.url,
+  });
+}
+
+/**
+ * Query the public search index used by gitee.com's own repository search.
+ * This does not require a Gitee token and is not rate-limited by the broken
+ * REST search endpoint (api/v5/search/repositories).
+ */
+export async function searchGiteeIndexRepos(
+  q: string,
+  page: number,
+  perPage: number,
+  signal?: AbortSignal,
+): Promise<{ items: Repo[]; total: number; incomplete: boolean }> {
+  const from = Math.max(0, (page - 1) * perPage);
+  const size = Math.max(1, Math.min(50, perPage));
+  const url = buildUrl(SEARCH_INDEX_BASE, `/v1/search/widget/${SEARCH_INDEX_WIDGET}`, {
+    query: SEARCH_INDEX_QUERY_ID,
+    q,
+    from,
+    size,
+  });
+  const data = await requestJson<GiteeSearchIndexResponse>(url, {
+    signal,
+    headers: { Accept: 'application/json' },
+  });
+  const rawHits = data.hits?.hits ?? [];
+  const items = rawHits
+    .map((hit) => mapGiteeSearchIndexRepo(hit.fields ?? {}))
+    .filter((repo): repo is Repo => repo !== null);
+  let total: number | null = null;
+  let relation = '';
+  const rawTotal = data.hits?.total;
+  if (typeof rawTotal === 'number') {
+    total = rawTotal;
+  } else if (rawTotal && typeof rawTotal === 'object') {
+    if (typeof rawTotal.value === 'number') total = rawTotal.value;
+    relation = rawTotal.relation ?? '';
+  }
+  return {
+    items,
+    total: total ?? from + items.length,
+    incomplete: relation === 'gte',
+  };
 }
 
 async function listGiteeRepoCollection(

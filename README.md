@@ -10,7 +10,7 @@
 ## 功能
 
 - **仓库与 Release**：GitHub / Gitee 仓库与链接搜索（Gitee 支持关键词和用户维度）；Release 分页、平台筛选、资产多选；仅有预发布版本时自动回退展示；详情页可 Star / 取消 Star 到仓库平台账号（需令牌）；仓库说明最多 5 行，点击查看完整弹窗。
-- **发现与缓存**：发现页支持 GitHub / Gitee 切换，GitHub 动态榜单与 Gitee 实时汇总榜单；搜索和发现页切换页面后保留当前内容。Gitee 全部仓库搜索需配置个人访问令牌，按用户维度可匿名浏览；Gitee 榜单支持继续加载。
+- **发现与缓存**：发现页支持 GitHub / Gitee 切换，GitHub 动态榜单与 Gitee 实时汇总榜单；搜索和发现页切换页面后保留当前内容。Gitee 公开仓库搜索无需令牌，按用户维度也可匿名浏览；Gitee 榜单支持继续加载。
 - **代码与文件预览**：分支文件树；Markdown、表格、代码、图片、PDF、音视频等文件预览。
 - **下载**：队列、并发分段、断点续传、暂停 / 继续 / 取消 / 重试；SHA-256 校验优先读取 Release digest；内置镜像池测速、自动选路与手动换源。
 - **Release 调度台**：官网与 App 的动态首屏，以票据、线路与校验章展示当前版本状态；App 首启播放一次，首页保留可折叠 Release Sheet。
@@ -111,7 +111,7 @@ React 19 + TypeScript + Vite 6 · Tauri 2（Rust）· Capacitor 7 · marked + DO
 - 便携版与 zip 依赖系统已安装的 WebView2；NSIS 安装版会按需引导安装。
 - 桌面端仅提供完整安装包更新，不支持增量更新。
 - Android tag 发布需要完整的 release keystore secrets；本地或手动构建的 debug 签名仅用于测试。
-- Gitee 全部仓库搜索需要个人访问令牌（创建令牌时勾选 `projects` 权限）；Gitee API 只提供关键词与用户维度，不支持按仓库名或 README 内容限定。Gitee 接口不暴露可读取的配额响应头，界面显示「未提供配额」。Gitee 仓库搜索接口可能返回空结果，应用会显示权限校验结果并提供 Gitee 网页搜索入口。
+- Gitee 公开仓库搜索使用 Gitee 搜索索引，无需令牌；令牌用于 Star 与开放 API 兜底（创建时勾选 `projects` 权限）。Gitee API 只提供关键词与用户维度，不支持按仓库名或 README 内容限定。Gitee 接口不暴露可读取的配额响应头，界面显示「未提供配额」。若公开索引不可用会回退开放 API，并保留 Gitee 网页搜索入口。
 
 ## 安全说明
 
