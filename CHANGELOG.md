@@ -2,6 +2,17 @@
 
 本文件记录 GH Release Downloader 的重要功能、修复与安全改动，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [3.0.15] - 2026-12-31
+
+### 新增
+
+- 仓库 Markdown 文档中的仓库内文件链接现在直接在应用内打开；外部链接会先弹出确认框，确认后再交给浏览器。
+- 关于页新增应用内更新日志查看，更新日志随构建内置，离线也能查看。
+
+### 变更
+
+- `pnpm version:tag` 现在要求 `CHANGELOG.md` 已包含当前版本条目，确保最新修改随发布提交进入 tag。
+
 ## [3.0.14] - 2026-12-31
 
 ### 新增
