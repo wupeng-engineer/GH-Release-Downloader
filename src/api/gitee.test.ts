@@ -4,6 +4,7 @@ import {
   getGiteeReleases,
   getGiteeStarred,
   listGiteeOrgRepos,
+  listGiteeOwnerRepos,
   listGiteeUserRepos,
   mapGiteeRepo,
   searchGiteeRepos,
@@ -168,6 +169,35 @@ describe('gitee repository search', () => {
     expect(result.total).toBe(95);
     expect(requests[0]).toContain('/api/v5/orgs/dromara/repos');
     expect(requests[0]).toContain('access_token=gitee-token');
+  });
+
+  it('falls back to organization repositories for an owner with no user endpoint', async () => {
+    const paths: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      paths.push(url.pathname);
+      if (url.pathname.startsWith('/api/v5/users/')) {
+        return new Response('{"message":"404 Not Found"}', {
+          status: 404,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify([{
+        id: 6,
+        full_name: 'acme/project',
+        name: 'project',
+        owner: { login: 'acme' },
+      }]), {
+        status: 200,
+        headers: { 'content-type': 'application/json', total_count: '95' },
+      });
+    }));
+
+    const page = await listGiteeOwnerRepos('acme', 1, 100);
+    expect(paths).toEqual(['/api/v5/users/acme/repos', '/api/v5/orgs/acme/repos']);
+    expect(page.items[0].fullName).toBe('acme/project');
+    expect(page.total).toBe(95);
+    expect(page.hasMore).toBe(false);
   });
 
   it('uses the token query for repository detail requests', async () => {

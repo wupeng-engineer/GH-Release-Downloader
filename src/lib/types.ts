@@ -139,6 +139,12 @@ export interface SearchResult {
   source?: 'github' | 'gitee-index' | 'gitee-api' | 'gitee-user';
 }
 
+export interface OwnerRepoPage {
+  items: Repo[];
+  total: number | null;
+  hasMore: boolean;
+}
+
 export type LogLevel = 'i' | 'w' | 'e';
 
 export interface LogEntry {
@@ -270,6 +276,7 @@ export interface RateInfo {
 
 export type RouteName =
   | 'home'
+  | 'owner'
   | 'discover'
   | 'detail'
   | 'favorites'
@@ -312,6 +319,18 @@ export interface DetailState {
   /** Whether the signed-in account has starred the repository; null when unknown. */
   starred: boolean | null;
   starLoading: boolean;
+}
+
+export interface OwnerReposState {
+  host: Host;
+  owner: string;
+  items: Repo[];
+  total: number | null;
+  hasMore: boolean;
+  loading: boolean;
+  loadingMore: boolean;
+  error: string | null;
+  page: number;
 }
 
 export interface BatchScanItem {

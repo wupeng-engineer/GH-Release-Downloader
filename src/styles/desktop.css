@@ -214,6 +214,23 @@ html[data-state="discover"] .dsk-left-discover { display: flex; }
 .dr-chev { width: 14px; height: 14px; flex: none; color: var(--color-line-strong); }
 .dsk-list-foot { padding: 2px 16px 12px; font-family: var(--font-mono); font-size: 9px; color: var(--color-muted); display: flex; justify-content: space-between; gap: 8px; }
 
+/* 作者公开仓库 */
+.dsk-left-owner { display: flex; }
+.dsk-owner-head { gap: 8px; }
+.dsk-owner-head .dsk-head-row > div:first-child { min-width: 0; }
+.dsk-owner-head .dsk-h1,
+.dsk-owner-head .dsk-sub { overflow: hidden; text-overflow: ellipsis; }
+.dsk-owner-actions { display: flex; align-items: center; gap: 2px; flex: none; }
+.dsk-owner-actions .icon-btn { width: 30px; height: 30px; border-radius: 8px; }
+.dsk-owner-actions .icon-btn .icon { width: 16px; height: 16px; }
+.dsk-owner-desc { font-size: 11px; line-height: 1.55; color: var(--color-muted); margin: 0; }
+.dsk-owner-empty-actions { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; }
+.dsk-owner-more-error { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 16px 10px; padding: 8px 10px; border: 1px solid color-mix(in oklch, var(--color-danger) 30%, transparent); border-radius: 8px; background: var(--color-danger-soft); color: var(--color-danger); font-size: 10.5px; }
+.dsk-owner-more-error button { border: 0; background: none; color: var(--color-primary); font: inherit; font-weight: 600; cursor: pointer; padding: 3px 0; min-height: 26px; flex: none; }
+.dsk-list-foot .dsk-owner-more { display: inline-flex; align-items: center; gap: 5px; border: 0; background: none; color: var(--color-primary); font: inherit; font-size: 9.5px; font-weight: 600; cursor: pointer; padding: 2px 0; min-height: 28px; }
+.dsk-list-foot .dsk-owner-more:disabled { color: var(--color-muted); cursor: default; }
+.dsk-owner-more .spinner { width: 11px; height: 11px; }
+
 /* 左侧发现榜 */
 .dsk-disc-head { flex: none; padding: 14px 16px 10px; display: flex; flex-direction: column; gap: 10px; }
 .dsk-disc-lead { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }

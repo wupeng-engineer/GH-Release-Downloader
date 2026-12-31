@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getGithubReleases, getGithubStarred, setGithubStarred } from './github';
+import { getGithubReleases, getGithubStarred, listGithubOwnerRepos, setGithubStarred } from './github';
 
 function rawRelease(id: number) {
   return {
@@ -99,5 +99,68 @@ describe('github repository star', () => {
 
     await expect(setGithubStarred('owner', 'repo', true, 'token-1'))
       .rejects.toThrow('Resource not accessible by integration');
+  });
+});
+
+describe('github owner repositories', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('reads a user public page and reports Link-based pagination', async () => {
+    const urls: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      urls.push(String(input));
+      return new Response(JSON.stringify([{
+        id: 1,
+        name: 'repo',
+        full_name: 'owner/repo',
+        owner: { login: 'owner' },
+        description: 'demo',
+      }]), {
+        status: 200,
+        headers: {
+          'content-type': 'application/json',
+          link: '<https://api.github.com/user/1/repos?page=2>; rel="next", <https://api.github.com/user/1/repos?page=9>; rel="last"',
+        },
+      });
+    }));
+
+    const page = await listGithubOwnerRepos('owner', 1, 100);
+    expect(page.items[0].fullName).toBe('owner/repo');
+    expect(page.total).toBeNull();
+    expect(page.hasMore).toBe(true);
+    const url = new URL(urls[0]);
+    expect(url.pathname).toBe('/users/owner/repos');
+    expect(url.searchParams.get('per_page')).toBe('100');
+    expect(url.searchParams.get('sort')).toBe('updated');
+  });
+
+  it('falls back to the organization endpoint after a user endpoint 404', async () => {
+    const paths: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      paths.push(url.pathname);
+      if (url.pathname.startsWith('/users/')) {
+        return new Response('{"message":"Not Found"}', {
+          status: 404,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify([{
+        id: 2,
+        name: 'project',
+        full_name: 'acme/project',
+        owner: { login: 'acme' },
+      }]), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }));
+
+    const page = await listGithubOwnerRepos('acme', 1, 100);
+    expect(paths).toEqual(['/users/acme/repos', '/orgs/acme/repos']);
+    expect(page.items[0].fullName).toBe('acme/project');
+    expect(page.hasMore).toBe(false);
   });
 });

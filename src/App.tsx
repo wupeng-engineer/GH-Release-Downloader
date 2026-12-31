@@ -3,6 +3,7 @@ import { store, useAppState } from './state/store';
 import HomeScreen from './screens/HomeScreen';
 import DiscoverScreen from './screens/DiscoverScreen';
 import DetailScreen from './screens/DetailScreen';
+import OwnerScreen from './screens/OwnerScreen';
 import DownloadsScreen from './screens/DownloadsScreen';
 import SettingsScreen from './screens/SettingsScreen';
 import SettingsDownloadScreen from './screens/SettingsDownloadScreen';
@@ -47,6 +48,8 @@ function SelectedScreen() {
       return <DiscoverScreen />;
     case 'detail':
       return <DetailScreen />;
+    case 'owner':
+      return <OwnerScreen />;
     case 'favorites':
       return <FavoritesScreen />;
     case 'subscriptions':

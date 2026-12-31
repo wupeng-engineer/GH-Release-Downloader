@@ -1,4 +1,4 @@
-import type { Host, ReadmeDoc, Release, RepoFileData, RepoTree, RateInfo, Repo, SearchResult, Scope } from '../lib/types';
+import type { Host, OwnerRepoPage, ReadmeDoc, Release, RepoFileData, RepoTree, RateInfo, Repo, SearchResult, Scope } from '../lib/types';
 import { buildGithubQuery, buildGiteeQuery } from '../lib/parse';
 import * as gh from './github';
 import * as gt from './gitee';
@@ -118,6 +118,18 @@ export async function searchRepos(
     elapsedMs: Math.max(1, Math.round(performance.now() - started)),
     source,
   };
+}
+
+export async function fetchOwnerRepos(
+  host: Host,
+  owner: string,
+  page: number,
+  perPage: number,
+  ctx: Omit<ApiContext, 'host'>,
+): Promise<OwnerRepoPage> {
+  return host === 'gitee'
+    ? gt.listGiteeOwnerRepos(owner, page, perPage, ctx.token, ctx.signal)
+    : gh.listGithubOwnerRepos(owner, page, perPage, ctx.token, ctx.signal);
 }
 
 export async function fetchRate(host: Host, token?: string): Promise<RateInfo> {

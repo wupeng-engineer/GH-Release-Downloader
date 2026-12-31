@@ -142,11 +142,13 @@ export default function DetailScreen() {
   const { repo, loading, error, releases, platformFilter, selectedAssets, assetPlatformFilter, starred, starLoading } = detail;
   const backLabel = params.origin === 'discover'
     ? '返回发现'
-    : params.origin === 'favorites'
-      ? '返回收藏'
-      : params.origin === 'subscriptions'
-        ? '返回订阅'
-        : '返回搜索台';
+    : params.origin === 'owner'
+      ? '返回作者仓库'
+      : params.origin === 'favorites'
+        ? '返回收藏'
+        : params.origin === 'subscriptions'
+          ? '返回订阅'
+          : '返回搜索台';
 
   const selected = selectedAssets;
   const selectedInfos = useMemo(() => {
@@ -229,7 +231,15 @@ export default function DetailScreen() {
       <div className="detail-bar">
         <button className="icon-btn" type="button" aria-label={backLabel} onClick={() => store.returnFromDetail()}><Icon name="chevron-left" size={24} /></button>
         <div className="detail-title">
-          <h1>{repo.owner} / {repo.name}</h1>
+          <h1>
+            <button
+              className="owner-link"
+              type="button"
+              title={`查看 ${repo.owner} 的公开仓库`}
+              onClick={() => store.openOwner(repo.host, repo.owner)}
+            >{repo.owner}</button>
+            {' / '}{repo.name}
+          </h1>
           <div className="eyebrow">{repo.host === 'gitee' ? 'GITEE' : 'GITHUB'} · RELEASE DETAIL</div>
         </div>
         <button

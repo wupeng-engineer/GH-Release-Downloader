@@ -1,4 +1,4 @@
-import type { Asset, ReadmeDoc, Release, Repo, RepoFileData, RepoTree, RepoTreeEntry, RateInfo } from '../lib/types';
+import type { Asset, OwnerRepoPage, ReadmeDoc, Release, Repo, RepoFileData, RepoTree, RepoTreeEntry, RateInfo } from '../lib/types';
 import { ApiError, buildUrl, requestBinary, requestEmpty, requestJson } from './http';
 import { compactNumber } from '../lib/format';
 import { assetPlatformLabel, iconForRepo, inferAssetKind, inferPlatform, initials } from '../lib/platform';
@@ -357,6 +357,38 @@ export async function listGiteeOrgRepos(
     token,
     signal,
   );
+}
+
+/**
+ * List a Gitee user's or organization's public repositories. Gitee exposes
+ * separate endpoints, and some organization names return 404 from the user
+ * endpoint, so retry the organization route on 404.
+ */
+export async function listGiteeOwnerRepos(
+  owner: string,
+  page: number,
+  perPage: number,
+  token?: string,
+  signal?: AbortSignal,
+): Promise<OwnerRepoPage> {
+  const size = Math.max(1, Math.min(100, perPage));
+  let result: { items: Repo[]; total: number; incomplete: boolean };
+  try {
+    result = await listGiteeUserRepos(owner, page, size, token, signal);
+  } catch (error) {
+    if (error instanceof ApiError && error.kind === 'not-found') {
+      result = await listGiteeOrgRepos(owner, page, size, token, signal);
+    } else {
+      throw error;
+    }
+  }
+  return {
+    items: result.items,
+    total: result.total,
+    // Gitee reports total_count on most responses. Fall back to the page size
+    // when the header is hidden so an exact final page can still stop cleanly.
+    hasMore: result.total > page * size || result.items.length >= size,
+  };
 }
 
 /** Check whether a token can read repository data (requires the projects scope). */

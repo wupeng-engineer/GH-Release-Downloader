@@ -136,7 +136,14 @@ export default function FoldScreen() {
                 <span className="hero-avatar" aria-hidden="true">{(repo.name.slice(0, 2)).toUpperCase()}</span>
                 <div>
                   <h1>{repo.name}</h1>
-                  <div className="hero-fullname">{repo.owner}/{repo.name} · {repo.license || '未声明许可'} · {repo.language || '多语言'}</div>
+                  <div className="hero-fullname">
+                    <button
+                      className="repo-owner-link"
+                      type="button"
+                      title={`查看 ${repo.owner} 的公开仓库`}
+                      onClick={() => store.openOwner(repo.host, repo.owner)}
+                    >{repo.owner}</button>/{repo.name} · {repo.license || '未声明许可'} · {repo.language || '多语言'}
+                  </div>
                 </div>
                 <div className="fold-detail-actions">
                   <button

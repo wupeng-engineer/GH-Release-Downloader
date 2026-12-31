@@ -9,6 +9,7 @@ import { EmptyHint } from '../ui/Shell';
 import { CodeBrowser } from '../ui/CodeBrowser';
 import { ReleaseDispatchHero } from '../ui/ReleaseDispatch';
 import { RepoDescription } from '../ui/RepoDescription';
+import DesktopOwnerPanel from '../ui/DesktopOwnerPanel';
 
 const PLATFORM_OPTIONS: { value: AccountPlatform; label: string }[] = [
   { value: 'all', label: '全部平台' },
@@ -74,6 +75,7 @@ export default function DesktopHomeScreen() {
       ? `${preferredMirror.name} ${preferredMirror.latencyMs} ms`
       : latestMirrorTestAt(settings.mirrors) === null ? '未测速' : `${preferredMirror?.name ?? '线路'} 未测速`;
   const isDiscover = route === 'discover';
+  const isOwner = route === 'owner';
 
   useEffect(() => {
     setQ(query);
@@ -89,6 +91,7 @@ export default function DesktopHomeScreen() {
   }, [activeRankKey]);
 
   useEffect(() => {
+    if (isOwner) return;
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
@@ -97,7 +100,7 @@ export default function DesktopHomeScreen() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [isOwner]);
 
   useEffect(() => {
     if (route === 'home' && query && !searchDone && !searchLoading) void store.search(query);
@@ -174,7 +177,13 @@ export default function DesktopHomeScreen() {
 
   return (
     <div className="dsk-screen">
-      <DskTitlebar crumb={isDiscover ? '发现 · 榜单' : `首页 / 搜索台 · ${hostLabel}`} />
+      <DskTitlebar
+        crumb={isOwner
+          ? `作者 / ${params.owner}${params.name ? ` / ${params.name}` : ''}`
+          : isDiscover
+            ? '发现 · 榜单'
+            : `首页 / 搜索台 · ${hostLabel}`}
+      />
 
       <div className="dsk-body">
         <DskSidebar active="home" />
@@ -182,7 +191,8 @@ export default function DesktopHomeScreen() {
         <main className="dsk-main">
           <div className="dsk-home">
             <section className="dsk-left" aria-label="仓库列表">
-              <div className="dsk-left-panel">
+              {isOwner && <DesktopOwnerPanel />}
+              <div className="dsk-left-panel" style={isOwner ? { display: 'none' } : undefined}>
                 <div className="dsk-left-results">
                   <div className="dsk-home-head">
                     <div className="dsk-head-row">
@@ -357,7 +367,7 @@ export default function DesktopHomeScreen() {
                   </div>
                 </div>
 
-                <div className="dsk-left-discover">
+                <div className="dsk-left-discover" style={isOwner ? { display: 'none' } : undefined}>
                   <div className="dsk-disc-head">
                     <div className="dsk-disc-lead">
                       <div>
@@ -485,7 +495,7 @@ export default function DesktopHomeScreen() {
               ) : !repo ? (
                 <div className="dsk-detail-dispatch">
                   <ReleaseDispatchHero />
-                  <span>从左侧搜索并选择仓库，查看版本与资产。</span>
+                  <span>{isOwner ? '从左侧作者仓库中选择仓库，查看版本与资产。' : '从左侧搜索并选择仓库，查看版本与资产。'}</span>
                 </div>
               ) : (
                 <>
@@ -493,7 +503,14 @@ export default function DesktopHomeScreen() {
                     <span className="dsk-avatar" aria-hidden="true">{repo.avatar}</span>
                     <div className="dsk-detail-title">
                       <h1>{repo.name}</h1>
-                      <div className="full">{repo.owner}/{repo.name} · {repo.license || '未声明许可证'} · {repo.language || '—'}</div>
+                      <div className="full">
+                        <button
+                          className="repo-owner-link"
+                          type="button"
+                          title={`查看 ${repo.owner} 的公开仓库`}
+                          onClick={() => store.openOwner(repo.host, repo.owner)}
+                        >{repo.owner}</button>/{repo.name} · {repo.license || '未声明许可证'} · {repo.language || '—'}
+                      </div>
                       <RepoDescription text={repo.desc} className="dsk-detail-desc" />
                       <div className="dsk-detail-stats">
                         <span><Icon name="star" size={13} /><strong>{repo.starsText}</strong> Star</span>

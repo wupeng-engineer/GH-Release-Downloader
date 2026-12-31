@@ -538,6 +538,36 @@ html[data-state="batch"] .content { visibility: hidden; }
 .hero-actions { display: flex; gap: 8px; margin-top: 12px; }
 .hero-actions .btn { flex: 1; min-height: 44px; }
 
+/* 作者入口与作者公开仓库 */
+.owner-link,
+.repo-owner-link {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-primary);
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+.owner-link:hover,
+.repo-owner-link:hover { text-decoration: underline; }
+.owner-link:focus-visible,
+.repo-owner-link:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+
+.owner-content { padding-bottom: calc(28px + var(--safe-bottom)); }
+.owner-hero { padding: 14px; }
+.owner-hero-desc { margin-top: 10px; font-size: 12px; line-height: 1.65; color: var(--color-muted); }
+.owner-list-head { margin-top: 0; }
+.owner-more { display: flex; justify-content: center; padding: 2px 0 4px; }
+.owner-more .btn { min-width: 190px; }
+.owner-more .spinner { width: 14px; height: 14px; margin-right: 6px; }
+.owner-end { padding: 4px 0; text-align: center; font-family: var(--font-mono); font-size: 10px; color: var(--color-muted); }
+.owner-more-error { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid color-mix(in oklch, var(--color-danger) 30%, transparent); border-radius: 12px; background: var(--color-danger-soft); color: var(--color-danger); font-size: 11.5px; }
+.owner-more-error button { border: 0; background: none; color: var(--color-primary); font: inherit; font-weight: 600; cursor: pointer; padding: 4px 0; min-height: 32px; flex: none; }
+.owner-error-actions { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
+
 .tabs { display: flex; gap: 4px; padding: 4px; background: var(--color-surface-2); border-radius: 13px; border: 1px solid var(--color-line-subtle); }
 .tabs a { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 44px; border-radius: 10px; font-size: 12px; font-weight: 600; color: var(--color-muted); white-space: nowrap; transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease); }
 .tabs a .icon { width: 15px; height: 15px; margin-right: 4px; }

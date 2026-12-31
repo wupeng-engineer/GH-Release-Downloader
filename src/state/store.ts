@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { createEngine, downloadFetch, type DownloadEngine } from '../downloads/engine';
 import {
   fetchFileContent,
+  fetchOwnerRepos,
   fetchRate,
   fetchReleases,
   fetchRepo,
@@ -52,7 +53,9 @@ import type {
   LogEntry,
   LogLevel,
   Mirror,
+  OwnerRepoPage,
   OverlayName,
+  OwnerReposState,
   RankList,
   RateInfo,
   Release,
@@ -121,7 +124,7 @@ export interface AppState {
     name: string;
     tab: DetailTab;
     section: SettingsSection;
-    origin?: 'home' | 'discover' | 'favorites' | 'subscriptions';
+    origin?: 'home' | 'discover' | 'favorites' | 'subscriptions' | 'owner';
   };
   overlay: OverlayName;
   viewport: ViewportMode;
@@ -145,6 +148,7 @@ export interface AppState {
   detail: DetailState;
   detailDemo: boolean;
   detailLoadingSeq: number;
+  ownerRepos: OwnerReposState;
   batch: BatchState;
 
   favorites: Favorite[];
@@ -264,6 +268,20 @@ function emptyDetail(tab: DetailTab = 'releases'): DetailState {
   };
 }
 
+function emptyOwnerRepos(host: Host = 'github', owner = ''): OwnerReposState {
+  return {
+    host,
+    owner,
+    items: [],
+    total: null,
+    hasMore: false,
+    loading: false,
+    loadingMore: false,
+    error: null,
+    page: 0,
+  };
+}
+
 function emptyUpdateState(): UpdateState {
   return {
     phase: 'idle',
@@ -338,6 +356,25 @@ function parseLocation(): {
 
   if (segments[0] === 'discover') {
     route = 'discover';
+  } else if (segments[0] === 'owner' && segments.length >= 3) {
+    route = 'owner';
+    const h: Host = segments[1] === 'gitee' ? 'gitee' : 'github';
+    host = h;
+    base.repoHost = h;
+    base.owner = decodeURIComponent(segments[2]);
+    base.name = '';
+    base.tab = parseDetailTab(tabParam, 'releases');
+    const repoParam = searchParams.get('repo');
+    if (repoParam) {
+      const parts = repoParam.split('/').filter(Boolean);
+      if (
+        parts.length >= 3
+        && (parts[0] === 'gitee' ? 'gitee' : 'github') === h
+        && decodeURIComponent(parts[1]).toLowerCase() === base.owner.toLowerCase()
+      ) {
+        base.name = decodeURIComponent(parts[2]);
+      }
+    }
   } else if (segments[0] === 'favorites' || (segments[0] === 'home' && stateParam === 'fav')) {
     route = 'favorites';
   } else if (segments[0] === 'subscriptions' || (segments[0] === 'downloads' && stateParam === 'subs')) {
@@ -352,7 +389,7 @@ function parseLocation(): {
     const tab = tabParam ?? stateParam;
     base.tab = parseDetailTab(tab, 'releases');
     const from = searchParams.get('from');
-    if (from === 'home' || from === 'discover' || from === 'favorites' || from === 'subscriptions') {
+    if (from === 'home' || from === 'discover' || from === 'favorites' || from === 'subscriptions' || from === 'owner') {
       base.origin = from;
     }
   } else if (segments[0] === 'downloads') {
@@ -411,6 +448,8 @@ export function routeLabel(route: RouteName): string {
       return '首页';
     case 'discover':
       return '发现';
+    case 'owner':
+      return '作者';
     case 'detail':
       return '仓库';
     case 'favorites':
@@ -661,6 +700,9 @@ export class Store {
   private detailKey = '';
   private detailDemo = false;
   private detailSeq = 0;
+  private ownerSeq = 0;
+  private ownerKey = '';
+  private ownerBackPath = '/home';
   private starSeq = 0;
   private codeTreeSeq = 0;
   private codeFileSeq = 0;
@@ -725,6 +767,7 @@ export class Store {
       detail: emptyDetail(loc.params.tab),
       detailDemo: false,
       detailLoadingSeq: 0,
+      ownerRepos: emptyOwnerRepos(loc.params.repoHost, loc.params.owner),
       batch: defaultBatch(),
       favorites,
       subscriptions,
@@ -781,7 +824,10 @@ export class Store {
     this.initialBoot = () => {
       this.restoreUnfinished();
       void this.bootstrapUpdate();
-      if (route === 'detail' || route === 'desktop-code') {
+      if (route === 'owner') {
+        void this.ensureOwnerRepos(loc.params.repoHost, loc.params.owner);
+        if (loc.params.name) void this.loadDetail(loc.params.repoHost, loc.params.owner, loc.params.name, loc.params.tab);
+      } else if (route === 'detail' || route === 'desktop-code') {
         const tab: DetailTab = route === 'desktop-code' ? 'code' : loc.params.tab;
         this.detailKey = '';
         void this.loadDetail(loc.params.repoHost, loc.params.owner, loc.params.name, tab);
@@ -888,6 +934,15 @@ export class Store {
         this.applyHtmlState();
         this.ensureCode('code');
       }
+    } else if (loc.route === 'owner') {
+      this.applyHtmlState();
+      void this.ensureOwnerRepos(loc.params.repoHost, loc.params.owner);
+      if (loc.params.name) {
+        const key = repoKey(loc.params.repoHost, loc.params.owner, loc.params.name);
+        if (key !== this.detailKey) {
+          void this.loadDetail(loc.params.repoHost, loc.params.owner, loc.params.name, loc.params.tab);
+        }
+      }
     } else if (loc.route === 'home' || loc.route === 'discover') {
       this.applyHtmlState();
       if (loc.params.owner && loc.params.name) {
@@ -935,15 +990,31 @@ export class Store {
     this.detailKey = '';
     this.detailDemo = false;
     const currentRoute = this.state.route;
-    if (this.state.viewport === 'desktop' && (currentRoute === 'home' || currentRoute === 'discover' || currentRoute === 'favorites' || currentRoute === 'subscriptions')) {
-      const baseRoute: RouteName = currentRoute === 'discover' ? 'discover' : 'home';
-      const path =
-        baseRoute === 'discover'
-          ? `/discover?repo=${host}/${encodeURIComponent(owner)}/${encodeURIComponent(name)}&tab=${tab}`
-          : `/home?repo=${host}/${encodeURIComponent(owner)}/${encodeURIComponent(name)}&tab=${tab}`;
+    if (
+      this.state.viewport === 'desktop'
+      && (currentRoute === 'home' || currentRoute === 'discover' || currentRoute === 'favorites' || currentRoute === 'subscriptions' || currentRoute === 'owner')
+    ) {
+      const baseRoute: RouteName = currentRoute === 'discover'
+        ? 'discover'
+        : currentRoute === 'owner'
+          ? 'owner'
+          : 'home';
+      const author = currentRoute === 'owner' ? this.state.params.owner : '';
+      const repoPath = `${host}/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`;
+      const path = currentRoute === 'owner'
+        ? `/owner/${host}/${encodeURIComponent(author)}?repo=${repoPath}&tab=${tab}`
+        : baseRoute === 'discover'
+          ? `/discover?repo=${repoPath}&tab=${tab}`
+          : `/home?repo=${repoPath}&tab=${tab}`;
       this.setState({
         route: baseRoute,
-        params: { ...this.state.params, repoHost: host, owner, name, tab },
+        params: {
+          ...this.state.params,
+          repoHost: host,
+          owner: currentRoute === 'owner' ? author : owner,
+          name,
+          tab,
+        },
         overlay: 'none',
       });
       this.replaceLocation(path);
@@ -955,9 +1026,140 @@ export class Store {
       || currentRoute === 'discover'
       || currentRoute === 'favorites'
       || currentRoute === 'subscriptions'
+      || currentRoute === 'owner'
       ? currentRoute
       : undefined;
     this.navigate(`/repo/${host}/${encodeURIComponent(owner)}/${encodeURIComponent(name)}?tab=${tab}${origin ? `&from=${origin}` : ''}`);
+  }
+
+  /** Open the public repository list for a repository owner (user or org). */
+  openOwner(host: Host, owner: string): void {
+    const author = owner.trim();
+    if (!author) return;
+    const alreadyHere = this.state.route === 'owner'
+      && this.state.params.repoHost === host
+      && this.state.params.owner.toLowerCase() === author.toLowerCase();
+    if (alreadyHere) return;
+    if (typeof window !== 'undefined') {
+      this.ownerBackPath = window.location.hash.replace(/^#/, '') || '/home';
+    }
+    this.navigate(`/owner/${host}/${encodeURIComponent(author)}`);
+  }
+
+  returnFromOwner(): void {
+    this.navigate(this.ownerBackPath || '/home');
+  }
+
+  ensureOwnerRepos(host: Host, owner: string): void {
+    if (!owner) return;
+    const key = repoKey(host, owner, '');
+    const current = this.state.ownerRepos;
+    if (this.ownerKey === key && (current.loading || current.loadingMore)) return;
+    if (this.ownerKey === key && !current.error && current.page > 0) return;
+    void this.loadOwnerRepos(host, owner, 1, false);
+  }
+
+  loadMoreOwnerRepos(): void {
+    const current = this.state.ownerRepos;
+    if (!current.owner || current.loading || current.loadingMore || !current.hasMore) return;
+    void this.loadOwnerRepos(current.host, current.owner, current.page + 1, true);
+  }
+
+  retryOwnerRepos(): void {
+    const current = this.state.ownerRepos;
+    if (!current.owner || current.loading) return;
+    void this.loadOwnerRepos(current.host, current.owner, 1, false);
+  }
+
+  private async loadOwnerRepos(host: Host, owner: string, page: number, append: boolean): Promise<void> {
+    const key = repoKey(host, owner, '');
+    const current = this.state.ownerRepos;
+    if (append && (current.loading || current.loadingMore)) return;
+    if (!append && current.loading && this.ownerKey === key) return;
+    const seq = append ? this.ownerSeq : ++this.ownerSeq;
+    if (!append) this.ownerKey = key;
+    this.setState({
+      ownerRepos: {
+        host,
+        owner,
+        items: append ? current.items : [],
+        total: append ? current.total : null,
+        hasMore: append ? current.hasMore : false,
+        loading: !append,
+        loadingMore: append,
+        error: null,
+        page: append ? current.page : 0,
+      },
+    });
+    const token = host === 'github' ? this.state.settings.githubToken : this.state.settings.giteeToken;
+    const read = (value?: string) => fetchOwnerRepos(host, owner, page, 100, { token: value });
+    try {
+      let result: OwnerRepoPage;
+      try {
+        result = await read(token);
+      } catch (error) {
+        const retryAnonymously = token.trim()
+          && error instanceof ApiError
+          && (error.kind === 'auth' || (host === 'gitee' && error.kind === 'not-found'));
+        if (retryAnonymously) result = await read(undefined);
+        else throw error;
+      }
+      if (seq !== this.ownerSeq) return;
+      const seen = new Set(append ? current.items.map((repo) => repo.id) : []);
+      const items = [...(append ? current.items : [])];
+      for (const repo of result.items) {
+        if (seen.has(repo.id)) continue;
+        seen.add(repo.id);
+        items.push(repo);
+      }
+      this.setState({
+        ownerRepos: {
+          host,
+          owner,
+          items,
+          total: result.total ?? (append ? current.total : null),
+          hasMore: result.hasMore,
+          loading: false,
+          loadingMore: false,
+          error: null,
+          page,
+        },
+      });
+    } catch (error) {
+      if (seq !== this.ownerSeq) return;
+      const message = error instanceof Error ? error.message : String(error);
+      const friendly = this.describeOwnerError(error, host);
+      this.setState({
+        ownerRepos: {
+          host,
+          owner,
+          items: append ? current.items : [],
+          total: append ? current.total : null,
+          hasMore: append ? current.hasMore : false,
+          loading: false,
+          loadingMore: false,
+          error: friendly,
+          page: append ? current.page : 0,
+        },
+      });
+      if (!append) this.ownerKey = '';
+      this.addLog('w', 'Author', `读取 ${owner} 的公开仓库失败`, `${host === 'gitee' ? 'Gitee' : 'GitHub'} · ${message}`);
+    }
+  }
+
+  private describeOwnerError(error: unknown, host: Host): string {
+    if (error instanceof ApiError) {
+      if (error.kind === 'not-found') return '没有找到该用户或组织，请检查作者名。';
+      if (error.kind === 'rate-limit') return `当前接口配额受限，请稍后重试${host === 'gitee' ? '' : '，或在设置中配置访问令牌'}。`;
+      if (error.kind === 'auth') return '访问令牌无效或没有权限，请检查设置后重试。';
+      if (error.kind === 'server') {
+        return host === 'gitee'
+          ? 'Gitee 暂时无法返回该用户或组织的仓库列表，可前往 Gitee 查看全部公开仓库。'
+          : 'GitHub 暂时无法返回仓库列表，请稍后重试。';
+      }
+      if (error.kind === 'network' || error.kind === 'timeout') return error.message;
+    }
+    return error instanceof Error && error.message ? error.message : '加载公开仓库失败，请稍后重试。';
   }
 
   /** 在收藏/订阅等自有路由内加载仓库详情，不修改当前路由或地址栏。 */
@@ -981,7 +1183,9 @@ export class Store {
           ? '/favorites'
           : origin === 'subscriptions'
             ? '/subscriptions'
-            : '/home',
+            : origin === 'owner'
+              ? `/owner/${this.state.params.repoHost}/${encodeURIComponent(this.state.params.owner)}`
+              : '/home',
     );
   }
 
@@ -1133,16 +1337,19 @@ export class Store {
   private syncDetailPath(tab: DetailTab): void {
     const { repoHost, owner, name } = this.state.params;
     if (!owner || !name) return;
+    const ownerRoute = this.state.route === 'owner';
     const base =
       this.state.viewport === 'mobile' || this.state.route === 'detail'
         ? '/repo'
         : this.state.route === 'discover'
           ? '/discover'
-          : '/home';
+      : '/home';
     const repoParam = encodeURIComponent(owner) + '/' + encodeURIComponent(name);
     if (base === '/repo') {
       const from = this.state.params.origin ? `&from=${this.state.params.origin}` : '';
       this.replaceLocation(`/repo/${repoHost}/${repoParam}?tab=${tab}${from}`);
+    } else if (ownerRoute) {
+      this.replaceLocation(`/owner/${repoHost}/${encodeURIComponent(this.state.params.owner)}?repo=${repoHost}/${repoParam}&tab=${tab}`);
     } else {
       this.replaceLocation(`${base}?repo=${repoHost}/${repoParam}&tab=${tab}`);
     }
@@ -1660,6 +1867,10 @@ export class Store {
       return true;
     }
     const { route, params } = this.state;
+    if (route === 'owner') {
+      this.returnFromOwner();
+      return true;
+    }
     if (route === 'detail') {
       this.returnFromDetail();
       return true;

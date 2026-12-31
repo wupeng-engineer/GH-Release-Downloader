@@ -1,4 +1,4 @@
-import type { Asset, Host, ReadmeDoc, Release, Repo, RepoFileData, RepoTree, RepoTreeEntry, RateInfo, SearchResult } from '../lib/types';
+import type { Asset, Host, OwnerRepoPage, ReadmeDoc, Release, Repo, RepoFileData, RepoTree, RepoTreeEntry, RateInfo, SearchResult } from '../lib/types';
 import { ApiError, buildUrl, requestBinary, requestEmpty, requestJson, requestText } from './http';
 import { compactNumber } from '../lib/format';
 import { assetPlatformLabel, iconForRepo, inferAssetKind, inferPlatform, initials, PLATFORM_LABELS } from '../lib/platform';
@@ -171,6 +171,59 @@ export async function searchGithubRepos(
     signal,
   });
   return { items: (data.items || []).map(mapGithubRepo), total: data.total_count ?? 0, incomplete: Boolean(data.incomplete_results) };
+}
+
+function hasNextLink(headers: Headers): boolean {
+  return /\brel="next"/.test(headers.get('link') ?? '');
+}
+
+/**
+ * List the public repositories owned by a user or organization.
+ *
+ * GitHub splits these into /users/{login}/repos and /orgs/{org}/repos; a user
+ * endpoint can return 404 for an organization, so try that fallback on 404.
+ * The endpoint does not report a total count, but exposes pagination through
+ * the Link header.
+ */
+export async function listGithubOwnerRepos(
+  owner: string,
+  page: number,
+  perPage: number,
+  token?: string,
+  signal?: AbortSignal,
+): Promise<OwnerRepoPage> {
+  const size = Math.max(1, Math.min(100, perPage));
+  const baseParams = {
+    per_page: size,
+    page,
+    sort: 'updated',
+    direction: 'desc',
+  };
+  let hasMore = false;
+  const read = async (path: string, params: Record<string, string | number> = {}) => {
+    hasMore = false;
+    const url = buildUrl(BASE, path, { ...baseParams, ...params });
+    return requestJson<GhRepo[]>(url, {
+      headers: headers(token),
+      signal,
+      onHeaders: (responseHeaders) => {
+        hasMore = hasNextLink(responseHeaders);
+      },
+    });
+  };
+
+  let data: GhRepo[];
+  try {
+    data = await read(`/users/${encodeURIComponent(owner)}/repos`);
+  } catch (error) {
+    if (error instanceof ApiError && error.kind === 'not-found') {
+      data = await read(`/orgs/${encodeURIComponent(owner)}/repos`, { type: 'public' });
+    } else {
+      throw error;
+    }
+  }
+  const items = (Array.isArray(data) ? data : []).map(mapGithubRepo);
+  return { items, total: null, hasMore };
 }
 
 export async function getGithubReleases(

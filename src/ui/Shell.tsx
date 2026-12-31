@@ -35,7 +35,7 @@ export function AppTopBar({ title, eyebrow = 'GITHUB / GITEE', right }: TopBarPr
 
 export function AppNav() {
   const { route, tasks } = useAppState();
-  const active = route === 'detail' ? 'home'
+  const active = route === 'detail' || route === 'owner' ? 'home'
     : route === 'settings-download' || route === 'settings-about' ? 'settings'
       : route === 'desktop-code' ? 'home'
         : route === 'favorites' || route === 'subscriptions' ? 'home'
