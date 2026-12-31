@@ -2,6 +2,14 @@
 
 本文件记录 GH Release Downloader 的重要功能、修复与安全改动，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [3.0.14] - 2026-12-31
+
+### 新增
+
+- 仓库详情页的作者名可点击查看其全部公开仓库；GitHub / Gitee 均按页加载，公开列表无需令牌，并支持使用令牌提高配额。
+- 移动端新增作者公开仓库页；桌面端在左侧列出作者仓库，右侧保留当前仓库详情。
+- 支持 Android 返回、详情返回作者页和作者页返回原仓库；Gitee 组织结构接口异常（例如部分大型组织的仓库列表返回 500）时提供明确提示与 Gitee 网页查看入口。
+
 ## [3.0.13] - 2026-12-30
 
 ### 修复
