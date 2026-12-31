@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type MouseEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { store, useAppState } from '../state/store';
 import type { Repo, RepoFileData, RepoTreeEntry } from '../lib/types';
 import {
@@ -10,7 +11,10 @@ import {
 } from '../lib/filePreview';
 import { renderMarkdown } from '../lib/markdown';
 import { formatBytes } from '../lib/format';
+import { parseRepoContentLink } from '../lib/repoLinks';
+import { getBridge } from '../platform/bridge';
 import { Icon } from './Icon';
+import { ConfirmDialog } from './ConfirmDialog';
 
 interface TreeNode {
   name: string;
@@ -137,6 +141,20 @@ function sourceUrls(repo: Repo, branch: string, path: string) {
   return { filePageUrl: blob + encodedPath, linkBase: blob + dirPrefix, imageBase: raw + dirPrefix };
 }
 
+function openExternalUrl(url: string): void {
+  if (/^mailto:/i.test(url)) {
+    if (typeof window !== 'undefined') window.location.href = url;
+    return;
+  }
+  void getBridge().openExternal(url).catch(() => {
+    if (typeof window !== 'undefined') {
+      window.open(url, '_blank', 'noopener,noreferrer');
+    } else {
+      store.pushToast('无法打开外部链接', 'warn');
+    }
+  });
+}
+
 const MAX_PREVIEW_CHARS = 400_000;
 const MAX_PREVIEW_LINES = 3000;
 
@@ -160,10 +178,21 @@ function CodeLines({ text }: { text: string }) {
   );
 }
 
-function FilePreview({ file, repo, branch }: { file: RepoFileData; repo: Repo; branch: string }) {
+function FilePreview({
+  file,
+  repo,
+  branch,
+  onOpenDirectory,
+}: {
+  file: RepoFileData;
+  repo: Repo;
+  branch: string;
+  onOpenDirectory: (path: string) => void;
+}) {
   const kind: FilePreviewKind = previewKind(file.path, file.mime);
   const [htmlMode, setHtmlMode] = useState<'preview' | 'source'>('preview');
   const [blobUrl, setBlobUrl] = useState('');
+  const [externalLink, setExternalLink] = useState<string | null>(null);
   const { filePageUrl, linkBase, imageBase } = useMemo(() => sourceUrls(repo, branch, file.path), [repo, branch, file.path]);
 
   useEffect(() => {
@@ -214,6 +243,54 @@ function FilePreview({ file, repo, branch }: { file: RepoFileData; repo: Repo; b
   const showTextNotice = clipped && kind !== 'csv';
   const isTextKind = kind === 'markdown' || kind === 'json' || kind === 'html' || kind === 'xml' || kind === 'code' || kind === 'text';
 
+  const handleMarkdownClick = (event: MouseEvent<HTMLElement>) => {
+    const anchor = (event.target as Element | null)?.closest('a');
+    if (!anchor) return;
+    const href = anchor.getAttribute('href') || '';
+    if (!href) return;
+
+    if (href.startsWith('#')) {
+      event.preventDefault();
+      let id = href.slice(1);
+      try {
+        id = decodeURIComponent(id);
+      } catch {
+        // keep the raw fragment when it is not valid percent-encoding
+      }
+      const target = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[id]'))
+        .find((element) => element.id === id);
+      target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+
+    const contentLink = parseRepoContentLink(href, {
+      host: repo.host,
+      owner: repo.owner,
+      name: repo.name,
+      branch,
+    });
+    if (contentLink) {
+      event.preventDefault();
+      const detail = store.getState().detail;
+      const entry = detail.tree.find((item) => item.path === contentLink.path);
+      if (contentLink.kind === 'dir' || entry?.type === 'dir') {
+        onOpenDirectory(contentLink.path);
+        return;
+      }
+      if (!entry && detail.treeLoaded && !detail.treeTruncated) {
+        store.pushToast(`仓库中未找到 ${contentLink.path}`, 'warn');
+        return;
+      }
+      void store.openCodeFile(contentLink.path);
+      return;
+    }
+
+    if (/^https?:/i.test(href) || /^mailto:/i.test(href)) {
+      event.preventDefault();
+      setExternalLink(href);
+    }
+  };
+
   return (
     <div className="code-file-view">
       <div className="code-file-head">
@@ -242,7 +319,7 @@ function FilePreview({ file, repo, branch }: { file: RepoFileData; repo: Repo; b
 
       {kind === 'markdown' && (
         markdownHtml
-          ? <article className="md-body code-md-body" dangerouslySetInnerHTML={{ __html: markdownHtml }} />
+          ? <article className="md-body code-md-body" onClick={handleMarkdownClick} dangerouslySetInnerHTML={{ __html: markdownHtml }} />
           : <div className="code-state muted">空 Markdown 文件</div>
       )}
 
@@ -340,6 +417,27 @@ function FilePreview({ file, repo, branch }: { file: RepoFileData; repo: Repo; b
       {showTextNotice && (
         <div className="code-preview-note">文件较大，仅预览前 {MAX_PREVIEW_CHARS.toLocaleString()} 个字符；可复制或下载查看完整内容。</div>
       )}
+
+      {typeof document !== 'undefined' && createPortal(
+        <ConfirmDialog
+          open={externalLink !== null}
+          title="打开外部链接？"
+          confirmLabel={externalLink?.startsWith('mailto:') ? '打开邮件应用' : '用浏览器打开'}
+          cancelLabel="取消"
+          icon="link"
+          danger={false}
+          onCancel={() => setExternalLink(null)}
+          onConfirm={() => {
+            const target = externalLink;
+            setExternalLink(null);
+            if (target) openExternalUrl(target);
+          }}
+        >
+          <p>{externalLink?.startsWith('mailto:') ? '将调用系统邮件应用打开：' : '将离开应用，使用浏览器打开：'}</p>
+          <p className="dialog-url">{externalLink}</p>
+        </ConfirmDialog>,
+        document.body,
+      )}
     </div>
   );
 }
@@ -355,6 +453,23 @@ export function CodeBrowser({ compact = false }: CodeBrowserProps) {
   const [filter, setFilter] = useState('');
   const treeNodes = useMemo(() => buildTree(tree), [tree]);
   const branch = treeRef || repo?.defaultBranch || 'main';
+
+  const openDirectory = (path: string) => {
+    if (!path) {
+      store.pushToast('已定位到仓库根目录', 'info');
+      return;
+    }
+    const parts = path.split('/').filter(Boolean);
+    const ancestors: string[] = [];
+    for (let i = 1; i <= parts.length; i += 1) ancestors.push(parts.slice(0, i).join('/'));
+    setOpenDirs((prev) => {
+      const next = new Set(prev);
+      ancestors.forEach((item) => next.add(item));
+      return next;
+    });
+    setFilter('');
+    store.pushToast(`已在文件树中展开 ${path}`, 'info');
+  };
 
   useEffect(() => {
     if (!codePath) return;
@@ -497,7 +612,7 @@ export function CodeBrowser({ compact = false }: CodeBrowserProps) {
             </div>
           )}
           {codeFile && !codeFileError && repo && (
-            <FilePreview file={codeFile} repo={repo} branch={branch} />
+            <FilePreview file={codeFile} repo={repo} branch={branch} onOpenDirectory={openDirectory} />
           )}
         </section>
       </div>

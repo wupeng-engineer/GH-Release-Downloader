@@ -9,6 +9,7 @@ import { BrowserAuth } from '../ui/BrowserAuth';
 import { DskSidebar, DskStatusbar, DskTitlebar } from '../ui/DesktopShell';
 import { MirrorEditor } from '../ui/MirrorEditor';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { ChangelogDialog } from '../ui/ChangelogDialog';
 
 const SECTIONS: Array<{ key: SettingsSection; label: string; icon: string }> = [
   { key: 'account', label: '账户与令牌', icon: 'key' },
@@ -92,6 +93,7 @@ export default function DesktopSettingsScreen() {
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirmResetMirrors, setConfirmResetMirrors] = useState(false);
   const [confirmExport, setConfirmExport] = useState(false);
+  const [changelogOpen, setChangelogOpen] = useState(false);
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const backupInputRef = useRef<HTMLInputElement | null>(null);
   const section = SECTION_META[settingsSection] ? settingsSection : 'download';
@@ -553,6 +555,12 @@ export default function DesktopSettingsScreen() {
                           <div><span>数据目录</span><strong>{formatBytes(logs.length * 256)} 日志缓存</strong></div>
                           <div><span>线路池</span><strong>{mirrorStatusText}</strong></div>
                         </div>
+                        <div className="dsk-row-between">
+                          <div><div className="dsk-label">更新日志</div><div className="dsk-note-line">查看每个版本的新增、修复与变更</div></div>
+                          <button className="btn btn--sm" type="button" onClick={() => setChangelogOpen(true)}>
+                            <Icon name="book" />查看更新日志
+                          </button>
+                        </div>
                       </div>
                     </section>
 
@@ -598,6 +606,7 @@ export default function DesktopSettingsScreen() {
 
       <DskStatusbar left={`设置 / ${meta.title} · 已保存`} right={`v${APP_VERSION} (${APP_VERSION_CODE})`} />
       {editor && <MirrorEditor mirror={editor.mirror} onClose={() => setEditor(null)} />}
+      <ChangelogDialog open={changelogOpen} onClose={() => setChangelogOpen(false)} />
       <ConfirmDialog
         open={confirmExport}
         title="导出本地配置？"

@@ -804,6 +804,7 @@ html[data-state="clear"] .content { visibility: hidden; }
 .dialog-scrim { position: absolute; inset: 0; background: rgb(10 16 13 / .5); backdrop-filter: blur(2px); border: 0; padding: 0; margin: 0; appearance: none; cursor: default; }
 .dialog { position: absolute; left: 50%; top: 50%; width: min(360px, calc(100% - 48px)); transform: translate(-50%, -50%); background: var(--color-surface); border: 1px solid var(--color-line); border-radius: 20px; box-shadow: var(--shadow-lg); padding: 18px 16px 14px; display: flex; flex-direction: column; gap: 8px; }
 .dialog-icon { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; background: var(--color-danger-soft); color: var(--color-danger); }
+.dialog-icon--info { background: var(--color-primary-soft); color: var(--color-primary); }
 .dialog-icon .icon { width: 21px; height: 21px; }
 .dialog h2 { font-size: 16px; font-weight: 650; letter-spacing: -.01em; margin-top: 2px; }
 .dialog p { font-size: 12px; color: var(--color-muted); line-height: 1.55; }
@@ -838,6 +839,37 @@ html[data-state="clear"] .content { visibility: hidden; }
   overscroll-behavior: contain; -webkit-overflow-scrolling: touch; scrollbar-width: thin;
 }
 .description-dialog-body:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; border-radius: 4px; }
+
+.dialog .dialog-url {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 1.55;
+  color: var(--color-text);
+  padding: 8px 10px;
+  border: 1px solid var(--color-line-subtle);
+  border-radius: 9px;
+  background: var(--color-surface-2);
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
+.changelog-layer { position: fixed; inset: 0; z-index: 90; }
+.dialog.changelog-dialog {
+  width: min(720px, calc(100% - 24px));
+  max-height: min(86vh, 780px);
+  padding: 14px 14px 12px;
+  gap: 8px;
+  overflow: hidden;
+}
+.changelog-dialog-head { flex: none; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.changelog-dialog-head h2 { margin: 0; font-size: 16px; line-height: 1.3; }
+.changelog-dialog-head .section-meta { display: block; margin-top: 3px; }
+.changelog-dialog-head .icon-btn { width: 36px; height: 36px; border-radius: 10px; flex: none; }
+.changelog-dialog-body {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-right: 4px;
+  overscroll-behavior: contain; -webkit-overflow-scrolling: touch; scrollbar-width: thin;
+}
+.changelog-dialog-body:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; border-radius: 4px; }
 
 /* ---------- 折叠屏 / 平板 ---------- */
 .fold-shell { position: relative; height: 100vh; display: flex; flex-direction: column; overflow: hidden; background: var(--color-bg); }

@@ -21,7 +21,7 @@ description: GH-Release-Downloader 的开发、验证、发版与 CI 速查。�
 2. 手动更新: `CHANGELOG.md`、`README.md` 版本行、官网首页发布摘要（同步脚本只改版本号和 sitemap 日期）。
 3. `git add -A && git commit -m "..."`，然后 `pnpm version:tag`，再 `git push origin master vX.Y.Z`。
 4. `pnpm release:status vX.Y.Z --watch` — 紧凑跟踪 Actions 与 Release 资产；无 `GITHUB_TOKEN` 时默认 60 秒一次，可放后台运行。
-- tag 必须等于 package.json 版本；tag 发布缺 Android keystore secrets 会直接失败；`version:tag` 要求工作区干净。
+- tag 必须等于 package.json 版本；tag 发布缺 Android keystore secrets 会直接失败；`version:tag` 要求工作区干净且 `CHANGELOG.md` 已包含当前版本条目。
 - 不要给 `pnpm/action-setup` 设置 version（`packageManager` 已固定，重复会冲突）。
 - Pages 工作流的 setup-node 保持 `package-manager-cache: false`（自动 pnpm cache 曾导致发布失败）。
 

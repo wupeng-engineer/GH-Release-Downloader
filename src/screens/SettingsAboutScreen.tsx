@@ -1,13 +1,16 @@
+import { useState } from 'react';
 import { store, useAppState } from '../state/store';
 import { AppStatusBar } from '../ui/Shell';
 import { AppLogo, Icon } from '../ui/Icon';
 import { APP_VERSION, APP_VERSION_CODE } from '../state/settings';
 import { formatDateTime } from '../lib/format';
 import { latestMirrorTestAt } from '../lib/mirror';
+import { ChangelogDialog } from '../ui/ChangelogDialog';
 
 export default function SettingsAboutScreen() {
   const { settings, update } = useAppState();
   const latestTest = latestMirrorTestAt(store.getMirrors());
+  const [changelogOpen, setChangelogOpen] = useState(false);
 
   return (
     <div className="screen">
@@ -35,6 +38,11 @@ export default function SettingsAboutScreen() {
               <div><span>线路池</span><strong>{latestTest ? `${formatDateTime(latestTest)} 测速` : '尚未测速'}</strong></div>
             </div>
           </div>
+          <button className="set-row" type="button" onClick={() => setChangelogOpen(true)}>
+            <span className="set-glyph set-glyph--primary"><Icon name="book" size={24} /></span>
+            <span className="set-main"><span className="set-title">更新日志</span><span className="set-sub">查看每个版本的新增、修复与变更</span></span>
+            <Icon name="chevron-right" size={24} className="icon set-chev" />
+          </button>
         </section>
 
         <section className="card settings-group" aria-label="应用更新">
@@ -63,6 +71,7 @@ export default function SettingsAboutScreen() {
           </button>
         </section>
       </main>
+      <ChangelogDialog open={changelogOpen} onClose={() => setChangelogOpen(false)} />
     </div>
   );
 }

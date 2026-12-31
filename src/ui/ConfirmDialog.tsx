@@ -31,7 +31,7 @@ export function ConfirmDialog({
     <div className="dialog-layer is-open">
       <button className="dialog-scrim" type="button" aria-label={cancelLabel} onClick={onCancel} />
       <section className="dialog" role="dialog" aria-modal="true" aria-labelledby={titleId}>
-        <span className="dialog-icon" aria-hidden="true"><Icon name={icon} size={24} /></span>
+        <span className={`dialog-icon${danger ? '' : ' dialog-icon--info'}`} aria-hidden="true"><Icon name={icon} size={24} /></span>
         <h2 id={titleId}>{title}</h2>
         {children ? <div className="dialog-body">{children}</div> : null}
         <div className="dialog-actions">
