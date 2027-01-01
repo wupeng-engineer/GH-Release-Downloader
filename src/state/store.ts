@@ -26,6 +26,12 @@ import {
   type MirrorDraft,
 } from '../lib/mirror';
 import {
+  DEFAULT_MIRROR_SOURCE_URL,
+  MIRROR_SOURCE_TTL_MS,
+  fetchMirrorSource,
+  mergeRemoteMirrors,
+} from '../lib/mirrorSource';
+import {
   compactNumber,
   formatDate,
   formatTime,
@@ -177,6 +183,8 @@ export interface AppState {
   rankErrors: Record<string, string | null>;
   update: UpdateState;
   mirrorTesting: Record<string, boolean>;
+  mirrorSourceLoading: boolean;
+  mirrorSourceError: string | null;
 }
 
 const APP_KEY = {
@@ -523,6 +531,10 @@ function taskFromAsset(
   };
 }
 
+function assetTaskKey(task: Pick<DownloadTask, 'host' | 'owner' | 'repo' | 'tag' | 'assetName'>): string {
+  return `${task.host}:${task.owner}/${task.repo}:${task.tag}:${task.assetName}`.toLowerCase();
+}
+
 interface DiscoverDef {
   key: string;
   title: string;
@@ -714,6 +726,7 @@ export class Store {
   private nativeLogQueue: Promise<void> = Promise.resolve();
   private routeBusy = false;
   private discoverSeq = 0;
+  private mirrorSourceSeq = 0;
   private discoverCache: Partial<Record<Host, {
     rankLists: RankList[];
     activeRankKey: string | null;
@@ -792,6 +805,8 @@ export class Store {
       rankErrors: {},
       update: { ...emptyUpdateState(), dismissedTag: dismissedTag || null },
       mirrorTesting: {},
+      mirrorSourceLoading: false,
+      mirrorSourceError: null,
     };
 
     this.engine = createEngine(
@@ -824,6 +839,7 @@ export class Store {
     this.initialBoot = () => {
       this.restoreUnfinished();
       void this.bootstrapUpdate();
+      void this.refreshRemoteMirrors({ auto: true });
       if (route === 'owner') {
         void this.ensureOwnerRepos(loc.params.repoHost, loc.params.owner);
         if (loc.params.name) void this.loadDetail(loc.params.repoHost, loc.params.owner, loc.params.name, loc.params.tab);
@@ -2001,14 +2017,18 @@ export class Store {
       this.pushToast('请先勾选至少一个资产', 'warn');
       return;
     }
-    this.enqueueTasks(tasks);
+    const added = this.enqueueTasks(tasks);
+    if (added === 0) return;
     this.setState({ overlay: 'none', route: 'downloads' });
     this.navigate('/downloads');
-    this.addLog('i', 'Batch', `已加入下载队列 · ${tasks.length} 个`, tasks.map((t) => t.assetName).join(' · '));
+    this.addLog('i', 'Batch', `已加入下载队列 · ${added} 个`, tasks.map((t) => t.assetName).join(' · '));
   }
 
   private createTask(repo: Repo, release: Release, asset: Asset): DownloadTask {
-    return taskFromAsset(repo, release, asset, release.assets, false);
+    return {
+      ...taskFromAsset(repo, release, asset, release.assets, false),
+      downloadDir: this.state.settings.downloadDir,
+    };
   }
 
   downloadSelected(): number {
@@ -2022,10 +2042,12 @@ export class Store {
       return 0;
     }
     const tasks = assets.map((asset) => this.createTask(repo, release, asset));
-    this.enqueueTasks(tasks);
-    this.pushToast(`已加入下载队列 · ${tasks.length} 个文件`);
-    this.addLog('i', 'DownloadManager', `已创建 ${tasks.length} 个下载任务`, `${repo.owner}/${repo.name} · ${release.tag}`);
-    return tasks.length;
+    const added = this.enqueueTasks(tasks);
+    if (added > 0) {
+      this.pushToast(`已加入下载队列 · ${added} 个文件`);
+      this.addLog('i', 'DownloadManager', `已创建 ${added} 个下载任务`, `${repo.owner}/${repo.name} · ${release.tag}`);
+    }
+    return added;
   }
 
   downloadSingle(assetId: string): void {
@@ -2036,22 +2058,41 @@ export class Store {
     const asset = release.assets.find((a) => a.id === assetId);
     if (!asset) return;
     const task = this.createTask(repo, release, asset);
-    this.enqueueTasks([task]);
+    const added = this.enqueueTasks([task]);
+    if (added === 0) return;
     this.pushToast(`已开始下载 ${asset.name}`);
     this.navigate('/downloads');
   }
 
-  private enqueueTasks(tasks: DownloadTask[]): void {
-    const nextTasks = [...tasks, ...this.state.tasks];
+  private enqueueTasks(tasks: DownloadTask[]): number {
+    const existingKeys = new Set(
+      this.state.tasks
+        .filter((task) => !task.demo && task.status !== 'cancelled')
+        .map(assetTaskKey),
+    );
+    const seen = new Set<string>();
+    const accepted = tasks.filter((task) => {
+      const key = assetTaskKey(task);
+      if (existingKeys.has(key) || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    const skipped = tasks.length - accepted.length;
+    if (skipped > 0) {
+      this.pushToast(`已跳过 ${skipped} 个重复任务；删除原任务后可重新下载`, 'warn');
+    }
+    if (accepted.length === 0) return 0;
+    const nextTasks = [...accepted, ...this.state.tasks];
     const active = this.state.activeTaskId ?? nextTasks[0]?.id ?? null;
     this.setState({ tasks: nextTasks, activeTaskId: active, taskFilter: 'all' });
     this.schedulePersist();
     this.applyHtmlState();
     window.setTimeout(() => {
-      for (const task of tasks) {
+      for (const task of accepted) {
         if (!task.demo) this.engine.startQueued(task.id);
       }
     }, 0);
+    return accepted.length;
   }
 
   private restoreUnfinished(): void {
@@ -2168,15 +2209,16 @@ export class Store {
     this.engine.cancel(taskId);
   }
 
-  removeTask(taskId: string): void {
+  async removeTask(taskId: string): Promise<void> {
     const task = this.state.tasks.find((t) => t.id === taskId);
     if (!task) return;
     if (task.demo) {
       this.removeTaskState(taskId);
       return;
     }
-    this.engine.remove(taskId);
+    const cleaned = await this.engine.remove(taskId);
     this.removeTaskState(taskId);
+    if (!cleaned) this.pushToast('任务已删除，但本地文件未能完全清理，请手动检查', 'warn');
   }
 
   private removeTaskState(taskId: string): void {
@@ -2597,6 +2639,17 @@ export class Store {
   updateSettings(patch: Partial<Settings>): void {
     const previous = this.state.settings;
     const settings: Settings = { ...previous, ...patch };
+    if (
+      patch.mirrorSourceUrl !== undefined
+      && patch.mirrorSourceUrl.trim() !== previous.mirrorSourceUrl.trim()
+      && patch.mirrorSourceUpdatedAt === undefined
+    ) {
+      settings.mirrorSourceUpdatedAt = 0;
+      this.mirrorSourceSeq += 1;
+      if (this.state.mirrorSourceLoading) {
+        this.setState({ mirrorSourceLoading: false, mirrorSourceError: null });
+      }
+    }
     const tokenChanged =
       settings.githubToken !== previous.githubToken
       || settings.giteeToken !== previous.giteeToken;
@@ -2736,6 +2789,9 @@ export class Store {
       autoInstallApk: defaults.autoInstallApk,
       fixedMirror: defaults.fixedMirror,
       mirrors: cloneMirrors(DEFAULT_MIRRORS),
+      mirrorSourceUrl: defaults.mirrorSourceUrl,
+      mirrorAutoUpdate: defaults.mirrorAutoUpdate,
+      mirrorSourceUpdatedAt: defaults.mirrorSourceUpdatedAt,
       theme: defaults.theme,
       autoCheckUpdates: defaults.autoCheckUpdates,
       autoDownloadUpdates: defaults.autoDownloadUpdates,
@@ -2765,6 +2821,59 @@ export class Store {
     this.addLog('i', 'MirrorPool', '已恢复默认镜像线路', `${proxies} 条代理 + 直连回退`);
   }
 
+  /**
+   * Fetch the subscribed mirror list from GitHub (or its mirror fallback).
+   * Remote entries replace built-in entries; user-created lines and the direct
+   * fallback are preserved.
+   */
+  async refreshRemoteMirrors(options: { auto?: boolean } = {}): Promise<boolean> {
+    if (this.state.mirrorSourceLoading) return false;
+    const settings = this.state.settings;
+    if (options.auto) {
+      if (!settings.mirrorAutoUpdate) return false;
+      if (settings.mirrorSourceUpdatedAt > 0 && Date.now() - settings.mirrorSourceUpdatedAt < MIRROR_SOURCE_TTL_MS) return false;
+    }
+    const sourceUrl = settings.mirrorSourceUrl.trim() || DEFAULT_MIRROR_SOURCE_URL;
+    const seq = ++this.mirrorSourceSeq;
+    this.setState({ mirrorSourceLoading: true, mirrorSourceError: null });
+    try {
+      const fetched = await fetchMirrorSource(sourceUrl, this.getMirrors());
+      if (seq !== this.mirrorSourceSeq) return false;
+      const current = this.state.settings;
+      const currentSource = current.mirrorSourceUrl.trim() || DEFAULT_MIRROR_SOURCE_URL;
+      if (currentSource !== sourceUrl) {
+        this.setState({ mirrorSourceLoading: false, mirrorSourceError: null });
+        return false;
+      }
+      const merged = mergeRemoteMirrors(this.getMirrors(), fetched.mirrors);
+      const mirrors = normalizeMirrors(merged.mirrors);
+      const fixedMirror = current.fixedMirror !== 'auto' && !mirrors.some((mirror) => mirror.id === current.fixedMirror)
+        ? 'auto'
+        : current.fixedMirror;
+      this.updateSettings({
+        mirrors,
+        fixedMirror,
+        mirrorSourceUpdatedAt: Date.now(),
+      });
+      this.setState({ mirrorSourceLoading: false, mirrorSourceError: null });
+      this.addLog('i', 'MirrorSource', `在线线路源已更新 · ${merged.count} 条`, `${fetched.url} · 自定义线路保留`);
+      if (!options.auto) this.pushToast(`在线线路已更新：${merged.count} 条内置线路`, 'ok');
+      return true;
+    } catch (err) {
+      if (seq !== this.mirrorSourceSeq) return false;
+      const currentSource = this.state.settings.mirrorSourceUrl.trim() || DEFAULT_MIRROR_SOURCE_URL;
+      if (currentSource !== sourceUrl) {
+        this.setState({ mirrorSourceLoading: false, mirrorSourceError: null });
+        return false;
+      }
+      const message = err instanceof Error ? err.message : String(err);
+      this.setState({ mirrorSourceLoading: false, mirrorSourceError: message });
+      this.addLog('w', 'MirrorSource', '在线线路源更新失败', `${sourceUrl} · ${message}`);
+      if (!options.auto) this.pushToast(`线路源更新失败：${message}`, 'error');
+      return false;
+    }
+  }
+
   getMirrors(): Mirror[] {
     const mirrors = this.state.settings.mirrors;
     return cloneMirrors(Array.isArray(mirrors) && mirrors.length > 0 ? mirrors : DEFAULT_MIRRORS);
@@ -2787,7 +2896,10 @@ export class Store {
       this.pushToast('已存在相同前缀的镜像线路', 'warn');
       return false;
     }
-    const nextMirror = buildMirrorFromDraft({ ...draft, prefix }, existing);
+    const nextMirror = buildMirrorFromDraft(
+      { ...draft, prefix },
+      existing && existing.id !== 'direct' ? { ...existing, builtin: false } : existing,
+    );
     const next = existing
       ? mirrors.map((m) => (m.id === id ? nextMirror : m))
       : [...mirrors, nextMirror];
@@ -2818,7 +2930,9 @@ export class Store {
   importMirrors(text: string): boolean {
     try {
       const { mirrors, count } = parseMirrorsImport(text, this.getMirrors());
-      this.setMirrors(mirrors);
+      this.setMirrors(mirrors.map((mirror) => (
+        mirror.id === 'direct' ? mirror : { ...mirror, builtin: false }
+      )));
       this.pushToast(`已导入 ${count} 条镜像线路`, 'ok');
       this.addLog('i', 'MirrorPool', '已导入镜像线路', `共 ${count} 条`);
       return true;

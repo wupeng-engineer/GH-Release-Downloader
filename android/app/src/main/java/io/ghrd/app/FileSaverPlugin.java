@@ -215,6 +215,117 @@ public class FileSaverPlugin extends Plugin {
         }
     }
 
+    @PluginMethod
+    public void deleteFile(PluginCall call) {
+        String target = call.getString("target", "");
+        if (target == null) target = "";
+        target = target.trim();
+        if (target.isEmpty()) {
+            call.reject("文件路径为空");
+            return;
+        }
+        try {
+            Context context = getContext();
+            ContentResolver resolver = context.getContentResolver();
+            if (target.startsWith("content://")) {
+                Uri uri = resolveOpenUri(context, resolver, target, "");
+                if (uri == null) {
+                    call.reject("不允许删除下载目录之外的文件");
+                    return;
+                }
+                long mediaId;
+                try {
+                    mediaId = ContentUris.parseId(uri);
+                } catch (Exception error) {
+                    call.reject("不允许删除下载目录之外的媒体项");
+                    return;
+                }
+                String relativePath = null;
+                try (Cursor cursor = resolver.query(
+                    uri,
+                    new String[]{MediaStore.MediaColumns.RELATIVE_PATH},
+                    null,
+                    null,
+                    null
+                )) {
+                    if (cursor != null && cursor.moveToFirst()) relativePath = cursor.getString(0);
+                } catch (Exception error) {
+                    call.reject("无法确认文件所在目录，未执行删除");
+                    return;
+                }
+                String normalizedRelative = relativePath == null ? "" : relativePath.replace('\\', '/');
+                if (!(normalizedRelative.equals("Download/" + DOWNLOAD_SUBDIR)
+                    || normalizedRelative.startsWith("Download/" + DOWNLOAD_SUBDIR + "/"))) {
+                    call.reject("不允许删除下载目录之外的文件");
+                    return;
+                }
+                int deleted = resolver.delete(
+                    uri,
+                    MediaStore.MediaColumns._ID + " = ?",
+                    new String[]{String.valueOf(mediaId)}
+                );
+                if (deleted <= 0) {
+                    boolean stillExists = false;
+                    try (Cursor cursor = resolver.query(
+                        uri,
+                        new String[]{MediaStore.MediaColumns._ID},
+                        null,
+                        null,
+                        null
+                    )) {
+                        stillExists = cursor != null && cursor.getCount() > 0;
+                    } catch (Exception error) {
+                        call.reject("删除结果无法确认，请手动检查文件");
+                        return;
+                    }
+                    if (stillExists) {
+                        call.reject("删除文件失败，可能没有权限或文件正在使用");
+                        return;
+                    }
+                }
+                call.resolve();
+                return;
+            }
+            File file = resolveDeleteFile(context, target);
+            if (file == null) {
+                call.reject("不允许删除下载目录之外的文件");
+                return;
+            }
+            if (file.exists() && !file.delete()) {
+                call.reject("删除文件失败");
+                return;
+            }
+            call.resolve();
+        } catch (Exception error) {
+            call.reject(error.getMessage() == null ? "删除文件失败" : error.getMessage());
+        }
+    }
+
+    private File resolveDeleteFile(Context context, String target) {
+        String path = target;
+        if (path.startsWith("file://")) {
+            path = Uri.parse(path).getPath();
+        }
+        if (path == null || path.isEmpty()) return null;
+        File file = new File(path);
+        if (!file.isAbsolute()) {
+            String relative = path.replace('\\', '/');
+            String prefix = "下载/" + DOWNLOAD_SUBDIR + "/";
+            String englishPrefix = "Download/" + DOWNLOAD_SUBDIR + "/";
+            if (relative.startsWith(prefix)) relative = relative.substring(prefix.length());
+            else if (relative.startsWith(englishPrefix)) relative = relative.substring(englishPrefix.length());
+            else if (relative.startsWith(DOWNLOAD_SUBDIR + "/")) relative = relative.substring(DOWNLOAD_SUBDIR.length() + 1);
+            if (relative.contains("..") || relative.startsWith("/")) return null;
+            File base = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), DOWNLOAD_SUBDIR);
+            file = new File(base, relative);
+        }
+        File downloads = new File(
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+            DOWNLOAD_SUBDIR
+        );
+        return isInside(downloads, file) ? file : null;
+    }
+
     private Uri resolveOpenUri(Context context, ContentResolver resolver, String target, String suppliedName) {
         if (target.startsWith("content://")) {
             Uri uri = Uri.parse(target);

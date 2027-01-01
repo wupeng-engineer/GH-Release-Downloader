@@ -7,6 +7,7 @@ import {
   normalizeMirrors,
   refreshBuiltinMirrors,
 } from '../lib/mirror';
+import { DEFAULT_MIRROR_SOURCE_URL } from '../lib/mirrorSource';
 import { loadStored, removeStored, saveStored } from '../lib/storage';
 import { getBridge } from '../platform/bridge';
 
@@ -29,6 +30,9 @@ export const DEFAULT_SETTINGS: Settings = {
   autoDownloadUpdates: true,
   fixedMirror: 'auto',
   mirrors: cloneMirrors(DEFAULT_MIRRORS),
+  mirrorSourceUrl: DEFAULT_MIRROR_SOURCE_URL,
+  mirrorAutoUpdate: true,
+  mirrorSourceUpdatedAt: 0,
   theme: 'system',
   splitPane: true,
   subscriptionIntervalHours: 6,
@@ -108,6 +112,13 @@ export function loadSettings(): Settings {
   const creds = loadCredentials();
   const merged: Settings = { ...DEFAULT_SETTINGS, ...stored };
   merged.mirrors = normalizeMirrors(stored.mirrors ?? DEFAULT_MIRRORS);
+  merged.mirrorSourceUrl = typeof merged.mirrorSourceUrl === 'string' && merged.mirrorSourceUrl.trim()
+    ? merged.mirrorSourceUrl.trim()
+    : DEFAULT_MIRROR_SOURCE_URL;
+  merged.mirrorAutoUpdate = merged.mirrorAutoUpdate !== false;
+  merged.mirrorSourceUpdatedAt = Number.isFinite(Number(merged.mirrorSourceUpdatedAt))
+    ? Math.max(0, Number(merged.mirrorSourceUpdatedAt))
+    : 0;
   const storedMirrorRevision = loadStored<number>(MIRROR_REVISION_STORAGE_KEY, 0);
   const mirrorRevisionOutdated =
     !Number.isFinite(storedMirrorRevision) || storedMirrorRevision < MIRROR_DEFAULTS_REVISION;

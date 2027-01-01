@@ -54,7 +54,7 @@ hash 路由集中在 `src/state/store.ts` 的 `parseLocation()`：
 ## 镜像与下载
 
 - `src/lib/mirror.ts` 定义 `DEFAULT_MIRRORS`（8 条代理线路 + 直连回退，含 gh-proxy.org / gh.monlor.com / cors.isteed.cc / gh.ddlc.top 等）与 `MirrorRoute`、URL 重写、测速工具；已移除解析失效的 ghfast.top / ghfast.cc / ghproxy.cn / gh.llkk.cc / mirror.ghproxy.com，旧版本保存的内置线路池会按 `MIRROR_DEFAULTS_REVISION` 在启动时自动迁移一次（保留自定义线路）。
-- `Settings.mirrors` 持久化用户镜像列表；设置页支持新增、编辑、删除、恢复默认与连通性测速。
+- `Settings.mirrors` 持久化用户镜像列表；设置页支持新增、编辑、删除、恢复默认与连通性测速。`src/lib/mirrorSource.ts` 从 GitHub Pages / raw / 镜像回退读取带 ECDSA 签名的 `website/mirrors.json`，内置线路按订阅更新，用户自定义线路和直连保留。
 - `src/downloads/engine.ts` 根据设置中的固定线路（或自动选路）决定路由顺序；任务记录镜像 ID / 域名 / 延迟，支持取消后换源重下。
 - 校验：优先使用 Release asset 的 `digest`，其次同版本校验文件；使用 Web Crypto 计算 SHA-256。
 - 桌面端下载由 Rust 命令 `download_start` 在后台流式写入 `.part` 文件（Range 续传、校验重定向、暂停/取消），通过 `download:event` 推送进度、完成、错误等事件；Web / Android 继续使用前端 fetch 分片引擎。

@@ -61,7 +61,6 @@ jobs:
         run: pnpm build
       - name: Cargo check
         run: pnpm desktop:check
-
       - name: Rust unit tests
         run: cargo test --manifest-path src-tauri/Cargo.toml --lib --locked
 
@@ -127,3 +126,9 @@ jobs:
         run: pnpm build
       - name: Cargo check
         run: pnpm desktop:check
+      - name: Cargo tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml --lib --locked
+      - name: Build Windows packages
+        run: |
+          pnpm desktop:build
+          pnpm desktop:package

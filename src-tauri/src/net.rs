@@ -1,4 +1,4 @@
-use std::net::Ipv4Addr;
+use std::net::{Ipv4Addr, SocketAddr};
 use std::time::Duration;
 
 use reqwest::header::HeaderMap;
@@ -145,7 +145,7 @@ fn is_private_ip(ip: std::net::IpAddr) -> bool {
     }
 }
 
-async fn ensure_public_host(url: &Url) -> Result<(), FetchError> {
+async fn resolve_public_host(url: &Url) -> Result<Option<SocketAddr>, FetchError> {
     let host = url
         .host_str()
         .ok_or_else(|| FetchError::new("下载地址缺少主机名"))?
@@ -154,7 +154,7 @@ async fn ensure_public_host(url: &Url) -> Result<(), FetchError> {
         return if is_private_ip(ip) {
             Err(FetchError::new("下载地址指向本机或内网"))
         } else {
-            Ok(())
+            Ok(None)
         };
     }
     if is_private_hostname(host) {
@@ -168,12 +168,18 @@ async fn ensure_public_host(url: &Url) -> Result<(), FetchError> {
     .await
     .map_err(|_| FetchError::new("下载地址解析超时"))?
     .map_err(|error| FetchError::new(format!("下载地址解析失败：{error}")))?;
+    let mut pinned = None;
     for address in lookup {
         if is_private_ip(address.ip()) {
             return Err(FetchError::new("下载地址解析到内网地址"));
         }
+        if pinned.is_none() {
+            pinned = Some(address);
+        }
     }
-    Ok(())
+    pinned
+        .map(Some)
+        .ok_or_else(|| FetchError::new("下载地址未解析到可用地址"))
 }
 
 /// Fetch a URL while validating every redirect hop against the download URL policy.
@@ -185,8 +191,23 @@ pub async fn fetch_with_validated_redirects(
     let mut current = url.to_string();
     for _ in 0..8 {
         let parsed = Url::parse(&current).map_err(|_| FetchError::new("下载地址无效"))?;
-        ensure_public_host(&parsed).await?;
-        let response = client
+        let pinned = resolve_public_host(&parsed).await?;
+        let request_client = if let Some(address) = pinned {
+            let host = parsed
+                .host_str()
+                .ok_or_else(|| FetchError::new("下载地址缺少主机名"))?;
+            reqwest::Client::builder()
+                .redirect(reqwest::redirect::Policy::none())
+                .connect_timeout(Duration::from_secs(30))
+                // Pin the validated address so a second DNS answer cannot
+                // rebind the download to a private address.
+                .resolve(host, address)
+                .build()
+                .map_err(|error| FetchError::new(error.to_string()))?
+        } else {
+            client.clone()
+        };
+        let response = request_client
             .get(&current)
             .headers(headers.clone())
             .send()

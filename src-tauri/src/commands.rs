@@ -38,6 +38,22 @@ pub struct SaveBlobResult {
     pub path: String,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeleteDownloadFilesPayload {
+    #[serde(default)]
+    pub directory: String,
+    #[serde(default)]
+    pub relative_path: String,
+    pub file_name: String,
+    #[serde(default = "default_delete_final")]
+    pub delete_final: bool,
+}
+
+fn default_delete_final() -> bool {
+    true
+}
+
 #[tauri::command]
 pub async fn dialog_pick_directory(
     app: AppHandle,
@@ -85,6 +101,56 @@ pub async fn shell_open_file(app: AppHandle, target: String) -> Result<(), Strin
     app.opener()
         .open_path(target, None::<&str>)
         .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub async fn shell_delete_file(app: AppHandle, target: String) -> Result<(), String> {
+    if target.trim().is_empty() {
+        return Err("文件路径为空".into());
+    }
+    if !fsutil::is_approved_local_file(&app, &target) {
+        return Err("不允许删除下载目录之外的文件".into());
+    }
+    let path = std::path::Path::new(&target);
+    if !path.exists() {
+        return Ok(());
+    }
+    if !path.is_file() {
+        return Err("仅支持删除文件".into());
+    }
+    match std::fs::remove_file(path) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+#[tauri::command]
+pub async fn download_delete_files(
+    app: AppHandle,
+    payload: DeleteDownloadFilesPayload,
+) -> Result<(), String> {
+    let base = fsutil::safe_base_directory(&app, &payload.directory)?;
+    let target = fsutil::safe_target(&base, &payload.relative_path, &payload.file_name)?;
+    if let Some(parent) = target.parent() {
+        if parent.exists() {
+            fsutil::ensure_canonical_within(&base, parent)?;
+        }
+    }
+    let part = fsutil::part_path(&target);
+    let paths = if payload.delete_final {
+        vec![target, part]
+    } else {
+        vec![part]
+    };
+    for path in paths {
+        match std::fs::remove_file(&path) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.to_string()),
+        }
+    }
+    Ok(())
 }
 
 #[tauri::command]

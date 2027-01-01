@@ -6,6 +6,8 @@ import type { AccountPlatform, Mirror, MirrorId } from '../lib/types';
 import { APP_VERSION } from '../state/settings';
 import { MirrorEditor } from '../ui/MirrorEditor';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { formatDateTime } from '../lib/format';
+import { DEFAULT_MIRROR_SOURCE_URL } from '../lib/mirrorSource';
 
 const PLATFORM_OPTIONS: { value: AccountPlatform; label: string }[] = [
   { value: 'all', label: '全部平台' },
@@ -26,13 +28,16 @@ function signalClass(mirror: Mirror): 'good' | 'mid' | 'bad' {
 }
 
 export default function SettingsDownloadScreen() {
-  const { settings, mirrorTesting } = useAppState();
+  const { settings, mirrorTesting, mirrorSourceLoading, mirrorSourceError } = useAppState();
   const [editor, setEditor] = useState<{ mirror: Mirror | null } | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [resetConfirm, setResetConfirm] = useState<'dir' | 'all' | 'mirrors' | null>(null);
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const mirrors = store.getMirrors();
   const testing = Object.keys(mirrorTesting).length > 0;
+  const sourceUpdatedLabel = settings.mirrorSourceUpdatedAt > 0
+    ? formatDateTime(settings.mirrorSourceUpdatedAt)
+    : '尚未更新';
   const fixedOptions: { value: MirrorId | 'auto'; label: string }[] = [
     { value: 'auto', label: '自动选路' },
     ...mirrors.filter((m) => m.id !== 'direct').map((m) => ({ value: m.id, label: m.name })),
@@ -207,6 +212,48 @@ export default function SettingsDownloadScreen() {
                 />
               </div>
               <p className="form-hint">先导出 JSON 再编辑：name 是名称，prefix 是镜像前缀（需 https://，通常以 / 结尾），note 是备注；可复制条目添加线路后导入，导入会替换当前代理列表并自动保留直连回退。</p>
+            </div>
+            <div className="field">
+              <span className="field-label">在线线路源</span>
+              <div className="inline-field">
+                <input
+                  className="input mono"
+                  type="url"
+                  aria-label="在线线路源地址"
+                  placeholder={DEFAULT_MIRROR_SOURCE_URL}
+                  value={settings.mirrorSourceUrl}
+                  onChange={(e) => update({ mirrorSourceUrl: e.target.value })}
+                  onBlur={() => {
+                    if (!settings.mirrorSourceUrl.trim()) update({ mirrorSourceUrl: DEFAULT_MIRROR_SOURCE_URL });
+                  }}
+                />
+                <button
+                  className="btn btn--sm btn--primary"
+                  type="button"
+                  disabled={mirrorSourceLoading}
+                  onClick={() => void store.refreshRemoteMirrors()}
+                >
+                  <Icon name="refresh" size={24} />{mirrorSourceLoading ? '更新中…' : '更新'}
+                </button>
+              </div>
+              <div className="mirror-source-meta">
+                <button
+                  className={`chip chip--sm ${settings.mirrorAutoUpdate ? 'is-on' : ''}`}
+                  type="button"
+                  aria-pressed={settings.mirrorAutoUpdate}
+                  onClick={() => {
+                    update({ mirrorAutoUpdate: !settings.mirrorAutoUpdate });
+                    store.pushToast(settings.mirrorAutoUpdate ? '已关闭线路源自动更新' : '已开启线路源自动更新');
+                  }}
+                >
+                  启动自动更新 · {settings.mirrorAutoUpdate ? '开' : '关'}
+                </button>
+                <span className="section-meta">上次更新 {sourceUpdatedLabel}</span>
+              </div>
+              {mirrorSourceError && (
+                <p className="form-hint" style={{ color: 'var(--color-danger)' }}>更新失败：{mirrorSourceError}</p>
+              )}
+              <p className="form-hint">从 GitHub Pages / raw 自动回退，也会尝试通过当前镜像线路获取并校验签名的 JSON。更新只替换内置线路，自定义线路和直连回退保留；自动更新每 24 小时最多一次。</p>
             </div>
             <div className="field">
               <span className="field-label">固定线路</span>

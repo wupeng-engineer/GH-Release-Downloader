@@ -81,6 +81,7 @@ interface NativeFileSaverPlugin {
   readLog(): Promise<{ text?: string }>;
   clearLog(): Promise<void>;
   openFile(options: { target: string; fileName?: string }): Promise<void>;
+  deleteFile(options: { target: string }): Promise<void>;
 }
 
 export interface GhdrBridge {
@@ -113,6 +114,8 @@ export interface GhdrBridge {
   clearNativeLogs?(): Promise<void>;
   notify(title: string, body: string): Promise<void>;
   openFile?(path: string, fileName?: string): Promise<void>;
+  deleteFile?(target: string): Promise<void>;
+  deleteDownloadFiles?(options: { directory: string; relativePath: string; fileName: string; deleteFinal?: boolean }): Promise<void>;
   showItemInFolder?(path: string): Promise<void>;
   shareFile?(path: string): Promise<void>;
   readSecrets?(): (StoredCredentials & { available?: boolean });
@@ -213,6 +216,8 @@ function createTauriBridge(boot: TauriBootData): GhdrBridge {
     readNativeLogs: () => tauriInvoke<string>('log_read'),
     clearNativeLogs: () => tauriInvoke<void>('log_clear'),
     openFile: (target) => tauriInvoke<void>('shell_open_file', { target }),
+    deleteFile: (target) => tauriInvoke<void>('shell_delete_file', { target }),
+    deleteDownloadFiles: (options) => tauriInvoke<void>('download_delete_files', { payload: options }),
     showItemInFolder: (target) => tauriInvoke<void>('shell_show_in_folder', { target }),
     readSecretsAsync: () => tauriInvoke('secrets_get'),
     writeSecrets: (credentials) => tauriInvoke<boolean>('secrets_set', { credentials }),
@@ -457,6 +462,7 @@ export function getBridge(): GhdrBridge {
       bridge.readNativeLogs = async () => (await nativeFileSaver.readLog()).text ?? '';
       bridge.clearNativeLogs = () => nativeFileSaver.clearLog();
       bridge.openFile = (target, fileName) => nativeFileSaver.openFile({ target, fileName: fileName ?? '' });
+      bridge.deleteFile = (target) => nativeFileSaver.deleteFile({ target });
     }
   }
   cachedBridge = bridge;

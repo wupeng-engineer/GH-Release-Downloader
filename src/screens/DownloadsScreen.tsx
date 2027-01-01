@@ -7,6 +7,7 @@ import { formatBytes, formatClock, formatSpeed } from '../lib/format';
 import { shortDigest } from '../lib/verify';
 import { MirrorPicker } from '../ui/MirrorPicker';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { getBridge } from '../platform/bridge';
 
 const TASK_STATUS: Record<TaskStatus, { label: string; cls: string; seal: string; sealCls: string; labelCls: string }> = {
   queued: { label: '排队中', cls: 'st--paused', seal: '候', sealCls: 'seal--none', labelCls: 'verify-label--none' },
@@ -33,8 +34,13 @@ function TaskCard({ task, requestConfirm }: { task: DownloadTask; requestConfirm
   const st = TASK_STATUS[task.status] ?? TASK_STATUS.queued;
   const percent = Math.max(0, Math.min(100, task.percent));
   const fillCls = task.status === 'verifying' || task.status === 'verify-pending' ? 'progress-fill--verify' : task.status === 'completed' ? 'progress-fill--done' : task.status === 'paused' ? 'progress-fill--paused' : task.status === 'failed' || task.status === 'verify-failed' ? 'progress-fill--fail' : '';
+  const verified = task.status === 'completed' && task.verified;
   const verifyLabel = task.status === 'completed'
-    ? '校验通过 · SHA-256 一致'
+    ? verified
+      ? '校验通过 · SHA-256 一致'
+      : task.expectedDigest
+        ? '下载完成 · 未校验'
+        : '下载完成 · 无校验源'
     : task.status === 'verify-failed'
       ? '校验失败 · 摘要不一致'
       : task.status === 'verifying'
@@ -46,7 +52,18 @@ function TaskCard({ task, requestConfirm }: { task: DownloadTask; requestConfirm
           : task.expectedDigest
             ? '待下载完成后校验'
             : '无校验源';
-  const verifyIcon = task.status === 'completed' ? 'circle-check' : task.expectedDigest ? 'shield' : 'shield';
+  const verifyIcon = verified ? 'circle-check' : 'shield';
+  const verifyClass = task.status === 'completed' && !verified ? 'verify-label--none' : st.labelCls;
+  const seal = task.status === 'completed' && !verified ? '完成' : st.seal;
+  const sealClass = task.status === 'completed' && !verified ? 'seal--none' : st.sealCls;
+  const sealText = task.status === 'completed'
+    ? (verified ? 'SHA-256' : 'UNVERIFIED')
+    : task.status === 'verify-failed' || task.status === 'failed'
+      ? 'FAILED'
+      : task.status === 'verifying'
+        ? 'CHECKING'
+        : 'PENDING';
+  const canDeleteSavedFile = getBridge().isDesktop || getBridge().isCapacitor;
   const showActions = task.status === 'running' || task.status === 'paused' || task.status === 'queued' || task.status === 'failed' || task.status === 'verify-failed' || task.status === 'verify-pending' || task.status === 'cancelled' || task.status === 'completed';
   const cancelWithConfirm = () => requestConfirm({
     title: '取消下载？',
@@ -57,8 +74,12 @@ function TaskCard({ task, requestConfirm }: { task: DownloadTask; requestConfirm
   const deleteWithConfirm = () => requestConfirm({
     title: '删除任务？',
     text: task.status === 'completed'
-      ? '将从列表中移除该任务记录，已下载到本地的文件不会被删除。'
-      : '将从列表中移除该任务，并清理未完成的临时分片；已下载到本地的文件不会被删除。',
+      ? canDeleteSavedFile
+        ? '将从列表中移除该任务记录，并删除已下载到本地的文件。'
+        : '将从列表中移除该任务记录；浏览器端无法删除浏览器下载的文件。'
+      : canDeleteSavedFile
+        ? '将从列表中移除该任务，并清理未完成的临时分片/文件；已下载到本地的文件也会一并删除。'
+        : '将从列表中移除该任务，并清理应用内未完成的临时分片；浏览器端无法删除浏览器下载的文件。',
     confirmLabel: '删除',
     icon: 'trash',
     onConfirm: () => store.removeTask(task.id),
@@ -98,12 +119,12 @@ function TaskCard({ task, requestConfirm }: { task: DownloadTask; requestConfirm
         )}
         <div className="verify-line">
           <div className="verify-text">
-            <span className={`verify-label ${st.labelCls}`}><Icon name={verifyIcon} size={24} />{verifyLabel}</span>
+            <span className={`verify-label ${verifyClass}`}><Icon name={verifyIcon} size={24} />{verifyLabel}</span>
             <span className="verify-hash">
               {task.expectedDigest ? `${shortDigest(task.expectedDigest)} · 来源 ${task.digestSource === 'checksums' ? 'checksum 资产' : task.digestSource === 'sha256' ? '.sha256 文件' : '资产 digest'}` : 'SHA-256 · 无 digest'}
             </span>
           </div>
-          <div className={`seal ${st.sealCls}`} aria-hidden="true"><strong>{st.seal}</strong><span>{task.status === 'completed' ? 'SHA-256' : task.status === 'verify-failed' || task.status === 'failed' ? 'FAILED' : task.status === 'verifying' ? 'CHECKING' : 'PENDING'}</span></div>
+          <div className={`seal ${sealClass}`} aria-hidden="true"><strong>{seal}</strong><span>{sealText}</span></div>
         </div>
         {showActions && (
           <div className="task-actions">

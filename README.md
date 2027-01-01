@@ -5,14 +5,15 @@
 
 一个统一的 GitHub / Gitee Release 查询与下载工具：同一套 React 代码运行在 Windows（Tauri）、Android（Capacitor）和 Web 上。
 
-> GPL-3.0-only · 当前版本 v3.0.15 · [更新日志](CHANGELOG.md) · [下载最新版](https://github.com/wupeng-engineer/GH-Release-Downloader/releases)
+> GPL-3.0-only · 当前版本 v3.1.0 · [更新日志](CHANGELOG.md) · [下载最新版](https://github.com/wupeng-engineer/GH-Release-Downloader/releases)
 
 ## 功能
 
 - **仓库与 Release**：GitHub / Gitee 仓库与链接搜索（Gitee 支持关键词和用户维度）；Release 分页、平台筛选、资产多选；仅有预发布版本时自动回退展示；详情页可点击作者名查看其全部公开仓库（分页加载，无需令牌）；可 Star / 取消 Star 到仓库平台账号（需令牌）；仓库说明最多 5 行，点击查看完整弹窗。
 - **发现与缓存**：发现页支持 GitHub / Gitee 切换，GitHub 动态榜单与 Gitee 实时汇总榜单；搜索和发现页切换页面后保留当前内容。Gitee 公开仓库搜索无需令牌，按用户维度也可匿名浏览；Gitee 榜单支持继续加载。
 - **代码与文件预览**：分支文件树；Markdown、表格、代码、图片、PDF、音视频等文件预览；Markdown 中的仓库内文件链接直接打开，外部链接先确认再用浏览器打开。
-- **下载**：队列、并发分段、断点续传、暂停 / 继续 / 取消 / 重试；SHA-256 校验优先读取 Release digest；内置镜像池测速、自动选路与手动换源。
+- **下载**：队列、并发分段、断点续传、暂停 / 继续 / 取消 / 重试（失败重试保留进度；换源仅在可信校验下续传）；删除任务会清理临时文件与已保存文件；SHA-256 校验优先读取 Release digest；内置镜像池测速、自动选路与手动换源。
+- **镜像源订阅**：内置线路由仓库中的 `website/mirrors.json` 在线订阅；JSON 附带 ECDSA 签名校验，可在设置中修改线路源地址、手动更新或开启启动自动更新。更新只替换内置线路，保留用户自定义线路与直连回退；支持 GitHub Pages / raw、CDN 和当前镜像线路回退。
 - **Release 调度台**：官网与 App 的动态首屏，以票据、线路与校验章展示当前版本状态；App 首启播放一次，首页保留可折叠 Release Sheet。
 - **订阅与设置**：收藏与订阅更新检查、忽略版本；浅色 / 深色主题、响应式布局；本地 JSON 备份支持导出和导入，导入时合并收藏与订阅并与本地数据去重；关于页可查看内置更新日志。
 - **应用内更新**：Windows / Android 更新包必须带 SHA-256 digest，校验通过后才允许安装；Web 跳转 Releases。
@@ -107,6 +108,7 @@ React 19 + TypeScript + Vite 6 · Tauri 2（Rust）· Capacitor 7 · marked + DO
 
 - 未配置 GitHub 令牌时使用匿名 API（60 次/小时），可能触发限流。
 - 公共镜像线路的可用性会随时间变化，可在设置中测速、增删改源或恢复默认。
+- 在线线路源依赖 GitHub Pages / raw 或可用镜像的可达性；更新失败时继续使用当前线路与内置默认线路。
 - Windows 安装包当前未签名，SmartScreen 可能提示未知发布者。
 - 便携版与 zip 依赖系统已安装的 WebView2；NSIS 安装版会按需引导安装。
 - 桌面端仅提供完整安装包更新，不支持增量更新。
@@ -120,6 +122,10 @@ React 19 + TypeScript + Vite 6 · Tauri 2（Rust）· Capacitor 7 · marked + DO
 - 应用更新固定从本仓库 GitHub Release 获取资产并要求 SHA-256 digest；镜像地址必须包裹原始 GitHub 资产地址，校验通过后才允许安装。
 - 桌面端 GitHub / Gitee 令牌通过系统凭据库按需读取，启动脚本不内嵌凭据；本地文件操作限制在应用下载目录或用户授权目录内，打开前校验真实路径。
 - 下载校验优先使用 Release digest；缺少 digest 时直连仓库获取校验文件，不信任下载镜像返回的校验元数据。
+
+## 维护镜像源
+
+编辑 `website/mirrors.json` 后运行 `pnpm mirrors:sign`，再把 JSON 与 `website/mirrors.json.sig` 一起提交。签名私钥默认位于 `~/.dsh/ghrd-mirror-signing-key.pem`，可用 `GHRD_MIRROR_SIGNING_KEY` 指定其他 PEM 文件；私钥不要提交到仓库。App 只接受签名校验通过的线路源，因此修改 JSON 后忘记重新签名时，更新会被拒绝，验证测试也会失败。
 - GitHub Actions 固定 Action 提交 SHA；tag 发布要求 Android 签名配置完整。
 
 ## 许可

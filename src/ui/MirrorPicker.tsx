@@ -32,7 +32,7 @@ export function MirrorPicker({ title = '选择镜像线路', current, onPick, on
         <header className="mirror-editor-head">
           <div>
             <h2>{title}</h2>
-            <p>选择后将从 0 开始重新下载；原有本地文件不会被自动删除。</p>
+            <p>选择后会尽量保留断点续传；若新线路无法续传或缺少可信校验，将从头下载。</p>
           </div>
           <button className="icon-btn" type="button" aria-label="关闭" onClick={onClose}><Icon name="chevron-down" size={24} /></button>
         </header>

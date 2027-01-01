@@ -1,7 +1,7 @@
 {
   "name": "gh-release-downloader",
   "private": true,
-  "version": "3.0.15",
+  "version": "3.1.0",
   "description": "GH Release Downloader — 多端统一的 GitHub / Gitee Release 查询与下载工具（Windows / Android / Web）",
   "author": "GHRD",
   "license": "GPL-3.0-only",
@@ -31,6 +31,7 @@
     "release:prepare": "node scripts/release.mjs prepare",
     "release:status": "node scripts/release.mjs status",
     "mirrors:probe": "node scripts/probe-mirrors.mjs",
+    "mirrors:sign": "node scripts/sign-mirrors.mjs",
     "tauri": "tauri",
     "desktop:dev": "tauri dev",
     "desktop:build": "tauri build",

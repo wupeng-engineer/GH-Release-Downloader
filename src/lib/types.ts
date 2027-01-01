@@ -177,6 +177,8 @@ export interface DownloadTask {
   tag: string;
   assetName: string;
   assetUrl: string;
+  /** Download directory captured when the task was created, used for cleanup. */
+  downloadDir?: string;
   platform: Platform;
   totalBytes: number;
   receivedBytes: number;
@@ -259,6 +261,9 @@ export interface Settings {
   autoDownloadUpdates: boolean;
   fixedMirror: MirrorId | 'auto';
   mirrors: Mirror[];
+  mirrorSourceUrl: string;
+  mirrorAutoUpdate: boolean;
+  mirrorSourceUpdatedAt: number;
   theme: 'system' | 'light' | 'dark';
   splitPane: boolean;
   subscriptionIntervalHours: number;

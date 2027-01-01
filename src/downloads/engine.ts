@@ -5,6 +5,10 @@ import { deletePartial, loadPartial, savePartial, type PartialRecord, type Parti
 import { parseChecksumFile, sha256OfBlob, verifyDigest } from '../lib/verify';
 import { getBridge, type NativeDownloadEvent } from '../platform/bridge';
 
+const PROBE_TIMEOUT_MS = 15_000;
+const CHECKSUM_TIMEOUT_MS = 20_000;
+const TASK_STOP_TIMEOUT_MS = 30_000;
+
 export interface EngineEvents {
   update(taskId: string, patch: Partial<DownloadTask>): void;
   log(level: LogLevel, tag: string, message: string, sub?: string): void;
@@ -43,6 +47,12 @@ class RangeUnsupportedError extends Error {
   }
 }
 
+class ResumeInvalidError extends Error {
+  constructor() {
+    super('RESUME_INVALID');
+  }
+}
+
 /**
  * Capacitor 开启 CapacitorHttp 后会把 window.fetch 替换成原生整包缓冲请求，
  * 无法流式读取 Range 分片（移动端下载会全部失败）。
@@ -73,6 +83,8 @@ export class DownloadEngine {
   private nativeCancelling = new Set<string>();
   private wifiListenerBound = false;
   private pendingVerifies = new Set<string>();
+  private runningTasks = new Set<string>();
+  private fetchControllers = new Map<string, AbortController>();
 
   constructor(events: EngineEvents, settings: Settings, getTask: (id: string) => DownloadTask | undefined) {
     this.events = events;
@@ -98,6 +110,9 @@ export class DownloadEngine {
       for (const s of run.segments) s.controller?.abort();
     }
     this.runs.clear();
+    for (const controller of this.fetchControllers.values()) controller.abort();
+    this.fetchControllers.clear();
+    this.runningTasks.clear();
     this.nativeCancelling.clear();
   }
 
@@ -189,6 +204,7 @@ export class DownloadEngine {
   cancel(taskId: string): void {
     const task = this.getTask(taskId);
     if (!task || task.demo) return;
+    this.fetchControllers.get(taskId)?.abort();
     this.queue = this.queue.filter((id) => id !== taskId);
     const run = this.runs.get(taskId);
     if (run) {
@@ -235,18 +251,89 @@ export class DownloadEngine {
     this.events.log('w', 'DownloadManager', '任务已取消', `任务 ${taskId} · 清理未完成文件`);
   }
 
-  remove(taskId: string): void {
-    this.cancel(taskId);
+  async remove(taskId: string): Promise<boolean> {
+    const task = this.getTask(taskId);
+    if (!task) return true;
+    const active = this.runningTasks.has(taskId)
+      || this.runs.has(taskId)
+      || this.queue.includes(taskId)
+      || this.nativeWaiters.has(taskId)
+      || this.nativeCancelling.has(taskId)
+      || this.pendingVerifies.has(taskId);
+    if (active) {
+      this.cancel(taskId);
+      if (!(await this.waitForTaskStop(taskId))) {
+        this.events.log('w', 'DownloadManager', '取消任务超时，未删除本地文件', taskId);
+        return false;
+      }
+    }
+    await deletePartial(taskId);
+    const latest = this.getTask(taskId) ?? task;
+    try {
+      await this.deleteTaskFiles(latest);
+      return true;
+    } catch (err) {
+      this.events.log(
+        'w',
+        'DownloadManager',
+        '删除任务本地文件失败',
+        `${latest.assetName} · ${err instanceof Error ? err.message : String(err)}`,
+      );
+      return false;
+    }
+  }
+
+  private async waitForTaskStop(taskId: string): Promise<boolean> {
+    const deadline = Date.now() + TASK_STOP_TIMEOUT_MS;
+    while (
+      this.runningTasks.has(taskId)
+      || this.pendingVerifies.has(taskId)
+      || this.nativeWaiters.has(taskId)
+      || this.nativeCancelling.has(taskId)
+    ) {
+      if (Date.now() >= deadline) return false;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    return true;
+  }
+
+  private completeTaskRun(taskId: string): void {
+    this.runningTasks.delete(taskId);
+  }
+
+  private async deleteTaskFiles(task: DownloadTask): Promise<void> {
+    const bridge = getBridge();
+    const target = task.localHandle ?? task.filePath;
+    if (target && bridge.deleteFile) {
+      await bridge.deleteFile(target);
+      return;
+    }
+    if (bridge.isDesktop && bridge.deleteDownloadFiles) {
+      await bridge.deleteDownloadFiles({
+        directory: task.downloadDir ?? this.settings.downloadDir,
+        relativePath: this.relativeDir(task.host, task.owner, task.repo, task.tag),
+        fileName: sanitizeFilename(task.assetName),
+        // No localHandle/filePath means this task never saved a final file.
+        // Remove only its staging data so another task's completed file is safe.
+        deleteFinal: false,
+      });
+    }
   }
 
   retry(taskId: string, mirrorId?: string): void {
     const task = this.getTask(taskId);
     if (!task || task.demo) return;
     if (this.nativeWaiters.has(taskId) || this.nativeCancelling.has(taskId)) return;
+    // A failed network/source attempt still has its partial bytes on disk/IDB.
+    // Retrying, including after choosing another mirror, can continue from
+    // there: mirrors point at the same upstream asset and Range supports
+    // resuming. Verification failures still restart from zero.
+    const resume = task.status === 'failed';
+    const oldFile = task.status === 'verify-failed' && (task.localHandle || task.filePath) ? { ...task } : null;
     const patch: Partial<DownloadTask> = {
       status: 'queued',
-      receivedBytes: 0,
-      percent: 0,
+      receivedBytes: resume ? task.receivedBytes : 0,
+      percent: resume ? percentOf(task.receivedBytes, task.totalBytes) : 0,
       speedBps: 0,
       retries: 0,
       attempts: 0,
@@ -255,13 +342,14 @@ export class DownloadEngine {
       finishedAt: undefined,
       startedAt: undefined,
       filePath: undefined,
+      localHandle: undefined,
       actualDigest: undefined,
       verified: false,
       notificationSent: false,
-      requestedMirror: undefined,
-      mirrorId: undefined,
-      mirrorHost: undefined,
-      mirrorLatency: undefined,
+      requestedMirror: resume ? task.requestedMirror : undefined,
+      mirrorId: resume ? task.mirrorId : undefined,
+      mirrorHost: resume ? task.mirrorHost : undefined,
+      mirrorLatency: resume ? task.mirrorLatency : undefined,
     };
     if (mirrorId) {
       const mirror = mirrorById(mirrorId, this.activeMirrors());
@@ -271,9 +359,30 @@ export class DownloadEngine {
       patch.mirrorLatency = mirror.latencyMs;
     }
     this.events.update(taskId, patch);
-    void deletePartial(taskId);
-    this.queue.push(taskId);
-    this.scheduleQueue();
+    if (resume) {
+      this.queue.push(taskId);
+      this.scheduleQueue();
+      return;
+    }
+    void (async () => {
+      if (oldFile) {
+        try {
+          await this.deleteTaskFiles(oldFile);
+        } catch (err) {
+          this.events.log(
+            'w',
+            'DownloadManager',
+            '重新下载前清理旧文件失败',
+            `${oldFile.assetName} · ${err instanceof Error ? err.message : String(err)}`,
+          );
+        }
+      }
+      await deletePartial(taskId);
+      const current = this.getTask(taskId);
+      if (!current || current.status !== 'queued') return;
+      this.queue.push(taskId);
+      this.scheduleQueue();
+    })();
   }
 
   private bindWifiWatch(): void {
@@ -331,20 +440,32 @@ export class DownloadEngine {
     return `${host}/${sanitizeFilename(owner)}/${sanitizeFilename(repo)}/${sanitizeFilename(tag)}`;
   }
 
-  private async resolveExpectedDigest(task: DownloadTask): Promise<{ digest?: string; source: DownloadTask['digestSource'] }> {
+  private async resolveExpectedDigest(
+    task: DownloadTask,
+    signal?: AbortSignal,
+  ): Promise<{ digest?: string; source: DownloadTask['digestSource'] }> {
     if (task.expectedDigest) return { digest: task.expectedDigest, source: task.digestSource || 'digest' };
     if (task.checksumUrl) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), CHECKSUM_TIMEOUT_MS);
+      const onAbort = () => controller.abort();
+      if (signal?.aborted) controller.abort();
+      else signal?.addEventListener('abort', onAbort, { once: true });
       try {
         // Never fetch verification metadata through a download mirror:
         // a malicious mirror could serve a tampered file plus a matching checksum.
-        const res = await fetch(task.checksumUrl);
+        const res = await fetch(task.checksumUrl, { signal: controller.signal });
         if (res.ok) {
           const text = await res.text();
           const digest = parseChecksumFile(text, task.assetName);
           if (digest) return { digest, source: 'checksums' };
         }
-      } catch {
+      } catch (err) {
+        if (signal?.aborted) throw err;
         // fall through to no-digest
+      } finally {
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', onAbort);
       }
     }
     return { source: 'none' };
@@ -356,6 +477,10 @@ export class DownloadEngine {
       this.releaseSlot();
       return;
     }
+    if (task.downloadDir !== this.settings.downloadDir) {
+      this.events.update(taskId, { downloadDir: this.settings.downloadDir });
+    }
+    this.runningTasks.add(taskId);
     const bridge = getBridge();
     try {
       if (bridge.isDesktop && bridge.downloadStart) {
@@ -377,6 +502,7 @@ export class DownloadEngine {
         this.stopTimer(run);
         this.runs.delete(taskId);
       }
+      this.completeTaskRun(taskId);
       this.releaseSlot();
     }
   }
@@ -385,6 +511,16 @@ export class DownloadEngine {
   // Fetch (web / Capacitor) implementation with Range segments + IDB partials
   // ---------------------------------------------------------------------------
   private async runFetch(task: DownloadTask): Promise<void> {
+    const controller = new AbortController();
+    this.fetchControllers.set(task.id, controller);
+    try {
+      await this.runFetchWithSignal(task, controller.signal);
+    } finally {
+      if (this.fetchControllers.get(task.id) === controller) this.fetchControllers.delete(task.id);
+    }
+  }
+
+  private async runFetchWithSignal(task: DownloadTask, signal: AbortSignal): Promise<void> {
     const mirrors = this.activeMirrors();
     const pinned = task.requestedMirror && mirrors.some((m) => m.id === task.requestedMirror)
       ? task.requestedMirror
@@ -396,6 +532,7 @@ export class DownloadEngine {
 
     for (let routeIndex = 0; routeIndex < route.length; routeIndex += 1) {
       const mirror = route[routeIndex];
+      let retriedAfterInvalidResume = false;
       attempts += 1;
       this.events.update(task.id, {
         status: 'running',
@@ -415,17 +552,32 @@ export class DownloadEngine {
       );
       try {
         if (!expectedResolved) {
-          const expected = await this.resolveExpectedDigest(task);
+          const expected = this.settings.autoVerify
+            ? await this.resolveExpectedDigest(task, signal)
+            : { digest: task.expectedDigest, source: task.digestSource || 'none' };
           expectedResolved = true;
           this.events.update(task.id, { expectedDigest: expected.digest, digestSource: expected.source });
         }
-        await this.attemptWithMirror(task, mirror);
+        if (signal.aborted) return;
+        const beforeAttempt = this.getTask(task.id);
+        if (!beforeAttempt || beforeAttempt.status === 'paused' || beforeAttempt.status === 'cancelled') return;
+        await this.attemptWithMirror(task, mirror, false, signal);
         return;
       } catch (err) {
+        if (signal.aborted) return;
         if (err instanceof RangeUnsupportedError) {
           // re-attempt same mirror as single stream
           try {
-            await this.attemptWithMirror(task, mirror, true);
+            await this.attemptWithMirror(task, mirror, true, signal);
+            return;
+          } catch (err2) {
+            lastError = err2;
+          }
+        } else if (err instanceof ResumeInvalidError && !retriedAfterInvalidResume) {
+          retriedAfterInvalidResume = true;
+          this.events.update(task.id, { receivedBytes: 0, percent: 0 });
+          try {
+            await this.attemptWithMirror(task, mirror, false, signal);
             return;
           } catch (err2) {
             lastError = err2;
@@ -440,6 +592,9 @@ export class DownloadEngine {
       }
     }
 
+    if (signal.aborted) return;
+    const finalTask = this.getTask(task.id);
+    if (!finalTask || finalTask.status === 'paused' || finalTask.status === 'cancelled') return;
     const message = lastError instanceof Error ? lastError.message : '所有线路均失败';
     this.events.update(task.id, {
       status: 'failed',
@@ -450,15 +605,24 @@ export class DownloadEngine {
     this.events.log('e', 'DownloadManager', '任务失败，已尝试全部候选线路', `${task.assetName} · ${message}`);
   }
 
-  private async attemptWithMirror(task: DownloadTask, mirror: Mirror, forceSingle = false): Promise<void> {
-    const existing = await loadPartial(task.id);
+  private async attemptWithMirror(
+    task: DownloadTask,
+    mirror: Mirror,
+    forceSingle = false,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    let existing: PartialRecord | null = null;
     let total = task.totalBytes || 0;
     let rangeSupported = !forceSingle;
     let finalUrl = rewriteUrl(task.assetUrl, mirror.id, this.activeMirrors());
 
     if (!forceSingle) {
+      const probeCtrl = new AbortController();
+      const probeTimer = setTimeout(() => probeCtrl.abort(), PROBE_TIMEOUT_MS);
+      const onAbort = () => probeCtrl.abort();
+      if (signal?.aborted) probeCtrl.abort();
+      else signal?.addEventListener('abort', onAbort, { once: true });
       try {
-        const probeCtrl = new AbortController();
         const probe = await downloadFetch(finalUrl, {
           method: 'GET',
           headers: { Range: 'bytes=0-0' },
@@ -482,12 +646,34 @@ export class DownloadEngine {
           // ignore
         }
         probeCtrl.abort();
+        clearTimeout(probeTimer);
+        signal?.removeEventListener('abort', onAbort);
       } catch (err) {
+        clearTimeout(probeTimer);
+        signal?.removeEventListener('abort', onAbort);
         if (err instanceof TypeError) throw new Error('无法连接下载线路（可能被浏览器跨域策略拦截）');
         throw err;
       }
+      if (signal?.aborted) return;
+      const current = this.getTask(task.id);
+      if (!current || current.status === 'paused' || current.status === 'cancelled') return;
     }
 
+    // Without Range support we cannot append to a partial download; the
+    // source must start from byte zero. With Range support, reuse the saved
+    // segments only when their total size still matches and either the same
+    // mirror wrote them or a trusted digest can validate cross-source bytes.
+    if (rangeSupported) {
+      existing = await loadPartial(task.id);
+      if (existing) {
+        const current = this.getTask(task.id);
+        const trusted = Boolean(current?.expectedDigest);
+        if (!trusted && existing.routeId !== mirror.id) existing = null;
+      }
+    }
+    if (signal?.aborted) return;
+    const beforeRun = this.getTask(task.id);
+    if (!beforeRun || beforeRun.status === 'paused' || beforeRun.status === 'cancelled') return;
     const segmentCount = rangeSupported && total > 256 * 1024 ? Math.min(8, Math.max(1, this.settings.segments)) : 1;
     const segments = buildSegments(existing, total, segmentCount, rangeSupported);
     const run: RunState = {
@@ -520,6 +706,10 @@ export class DownloadEngine {
       const headers: Record<string, string> = {};
       if (rangeSupported) headers.Range = `bytes=${from}-${seg.end}`;
       const res = await downloadFetch(finalUrl, { headers, signal: controller.signal });
+      if (rangeSupported && res.status === 416 && from > 0) {
+        try { await res.body?.cancel(); } catch { /* ignore */ }
+        throw new ResumeInvalidError();
+      }
       if (!res.ok) {
         if (res.status === 403) throw new Error('线路返回 403（Token 无权限或线路已失效）');
         if (res.status === 404) throw new Error('资产不存在或版本已删除（404）');
@@ -530,6 +720,20 @@ export class DownloadEngine {
         // Abort the multi-segment attempt and retry this mirror as one stream.
         try { await res.body?.cancel(); } catch { /* ignore */ }
         throw new RangeUnsupportedError();
+      }
+      if (rangeSupported && res.status === 206 && from > 0) {
+        const contentRange = res.headers.get('content-range');
+        if (contentRange) {
+          const match = contentRange.match(/^bytes\s+(\d+)-(\d+)\/(\d+|\*)$/i);
+          if (!match || Number(match[1]) !== from) {
+            try { await res.body?.cancel(); } catch { /* ignore */ }
+            throw new ResumeInvalidError();
+          }
+          if (match[3] !== '*' && total > 0 && Number(match[3]) !== total) {
+            try { await res.body?.cancel(); } catch { /* ignore */ }
+            throw new ResumeInvalidError();
+          }
+        }
       }
       const readerTarget = seg;
       const reader = res.body?.getReader();
@@ -576,6 +780,11 @@ export class DownloadEngine {
       if (run.paused || run.cancelled) return;
       for (const s of run.segments) s.controller?.abort();
       this.stopTimer(run);
+      if (err instanceof ResumeInvalidError) {
+        await deletePartial(task.id);
+        this.events.update(task.id, { receivedBytes: 0, percent: 0 });
+        throw err;
+      }
       // Keep partial chunks for resume through next mirror or manual pause
       await this.persistRun(task.id, run);
       throw err;
@@ -660,14 +869,25 @@ export class DownloadEngine {
    * 优先通过原生流式保存并边写边计算 SHA-256，其他平台仍走内存 Blob。
    * 返回 true 表示需要保留本地分片，等待用户稍后继续校验。
    */
-  private async finishWithChunks(task: DownloadTask, chunks: Blob[], total: number, resumed = false): Promise<boolean> {
+  private async finishWithChunks(
+    task: DownloadTask,
+    chunks: Blob[],
+    total: number,
+    resumed = false,
+    verify = this.settings.autoVerify,
+  ): Promise<boolean> {
     const current = this.getTask(task.id);
     if (!current || current.status === 'cancelled') return false;
     const expected = current?.expectedDigest || task.expectedDigest;
     const source = current?.digestSource || task.digestSource || 'none';
     const received = chunks.reduce((sum, c) => sum + c.size, 0) || total;
     this.events.update(task.id, { status: 'verifying', percent: 100, receivedBytes: received, speedBps: 0 });
-    this.events.log('i', 'DownloadManager', `${task.assetName} ${resumed ? '重新校验' : '下载完成'}`, `${formatMB(received)} · 进入 SHA-256 校验`);
+    this.events.log(
+      'i',
+      'DownloadManager',
+      `${task.assetName} ${resumed ? '重新校验' : '下载完成'}`,
+      `${formatMB(received)} · ${verify ? '进入 SHA-256 校验' : '自动校验已关闭'}`,
+    );
     const bridge = getBridge();
     const fileName = sanitizeFilename(task.assetName);
     const relativePath = this.relativeDir(task.host, task.owner, task.repo, task.tag);
@@ -707,13 +927,16 @@ export class DownloadEngine {
         savedPath = saved.path;
         savedUri = saved.path;
       }
-      if (expected && !actualDigest) {
+      if (verify && expected && !actualDigest) {
         const digestBlob = blob ?? new Blob(chunks, { type: 'application/octet-stream' });
         actualDigest = await sha256OfBlob(digestBlob);
       }
     } catch (err) {
       const latest = this.getTask(task.id);
-      if (!latest || latest.status === 'cancelled') return false;
+      if (!latest || latest.status === 'cancelled') {
+        if (latest) this.events.update(task.id, { filePath: savedPath, localHandle: savedUri });
+        return false;
+      }
       this.events.update(task.id, {
         status: 'verify-pending',
         percent: 100,
@@ -723,21 +946,29 @@ export class DownloadEngine {
         error: '文件已下载，但保存或校验被中断',
         errorDetail: '本地分片已保留，可点击「继续校验」重试，或删除任务后重新下载。',
         actualDigest: actualDigest || undefined,
+        filePath: savedPath,
+        localHandle: savedUri,
       });
       this.events.log('e', 'Verify', '校验中断，已保留待校验分片', `${task.assetName} · ${err instanceof Error ? err.message : String(err)}`);
       return true;
     }
     const latest = this.getTask(task.id);
-    if (!latest || latest.status === 'cancelled') return false;
+    if (!latest || latest.status === 'cancelled') {
+      // Save completed just as the user cancelled/deleted the task. Record the
+      // path so remove() can clean it instead of orphaning the file.
+      if (latest) this.events.update(task.id, { filePath: savedPath, localHandle: savedUri });
+      return false;
+    }
     let pass = true;
     let reason = '无校验源';
-    if (expected) {
+    if (verify && expected) {
       const result = verifyDigest(expected, actualDigest);
       pass = result.pass;
       reason = result.reason;
     }
+    const verified = Boolean(verify && expected && pass);
 
-    if (passed(pass, expected)) {
+    if (!verify || passed(pass, expected)) {
       this.events.update(task.id, {
         status: 'completed',
         percent: 100,
@@ -746,7 +977,7 @@ export class DownloadEngine {
         expectedDigest: expected,
         actualDigest: actualDigest || undefined,
         digestSource: source,
-        verified: Boolean(expected && pass),
+        verified,
         error: undefined,
         errorDetail: undefined,
         filePath: savedPath,
@@ -754,12 +985,19 @@ export class DownloadEngine {
         etaSeconds: 0,
         notificationSent: true,
       });
-      this.events.log('i', 'Verify', expected ? 'SHA-256 校验通过' : '未找到可用校验源，已标记为「无校验源」', `${task.assetName} · ${expected ? reason : '继续保存并完成下载'}`);
+      this.events.log(
+        'i',
+        'Verify',
+        verify
+          ? (expected ? 'SHA-256 校验通过' : '未找到可用校验源，已标记为「无校验源」')
+          : '自动校验已关闭，文件已保存',
+        `${task.assetName} · ${verify ? (expected ? reason : '继续保存并完成下载') : '未校验'}`,
+      );
       if (this.settings.downloadNotifications) {
         this.events.notify('下载完成', `${task.owner}/${task.repo} · ${task.assetName}`, task.id);
       }
       const openTarget = savedUri ?? savedPath;
-      if (this.settings.autoInstallApk && task.platform === 'android' && /\.(apk|aab)$/i.test(task.assetName) && openTarget) {
+      if (verified && this.settings.autoInstallApk && task.platform === 'android' && /\.(apk|aab)$/i.test(task.assetName) && openTarget) {
         try {
           if (bridge.openFile) await bridge.openFile(openTarget, task.assetName);
           else if (bridge.shareFile && savedPath) await bridge.shareFile(savedPath);
@@ -828,7 +1066,7 @@ export class DownloadEngine {
         this.scheduleQueue();
         return;
       }
-      const keepPartial = await this.finishWithChunks(fresh, chunks, total, true);
+      const keepPartial = await this.finishWithChunks(fresh, chunks, total, true, true);
       if (!keepPartial) await deletePartial(taskId);
     } catch (err) {
       const latest = this.getTask(taskId);
@@ -862,107 +1100,129 @@ export class DownloadEngine {
     const route = buildRouteOrder(pinned, mirrors, Math.max(4, mirrors.length));
     let lastError = '所有线路均失败';
     let attempts = 0;
-    for (const mirror of route) {
-      const currentTask = this.getTask(task.id);
-      if (
-        currentTask?.status === 'paused'
-        || currentTask?.status === 'cancelled'
-        || this.nativeCancelling.has(task.id)
-      ) return;
-      attempts += 1;
-      this.events.update(task.id, {
-        status: 'running',
-        startedAt: task.startedAt ?? Date.now(),
-        mirrorId: mirror.id,
-        mirrorHost: mirror.host,
-        mirrorLatency: mirror.latencyMs,
-        retries: attempts - 1,
-        attempts,
-        speedBps: 0,
-      });
-      try {
-        const url = rewriteUrl(task.assetUrl, mirror.id, mirrors);
-        const fileName = sanitizeFilename(task.assetName);
-        const relativePath = this.relativeDir(task.host, task.owner, task.repo, task.tag);
-        const current = this.getTask(task.id);
-        const expected = current?.expectedDigest;
-        const event = await this.callNativeDownload({
-          taskId: task.id,
-          url,
-          fileName,
-          directory: this.settings.downloadDir,
-          relativePath,
-          resume: (current?.receivedBytes ?? 0) > 0,
+    let retriedFromZero = false;
+    for (let pass = 0; pass < 2; pass += 1) {
+      let resumeInvalid = false;
+      for (const mirror of route) {
+        const currentTask = this.getTask(task.id);
+        const previousMirror = currentTask?.mirrorId;
+        if (
+          currentTask?.status === 'paused'
+          || currentTask?.status === 'cancelled'
+          || this.nativeCancelling.has(task.id)
+        ) return;
+        attempts += 1;
+        this.events.update(task.id, {
+          status: 'running',
+          startedAt: task.startedAt ?? Date.now(),
+          mirrorId: mirror.id,
+          mirrorHost: mirror.host,
+          mirrorLatency: mirror.latencyMs,
+          retries: attempts - 1,
+          attempts,
+          speedBps: 0,
         });
-        const received = event.received ?? event.total ?? task.totalBytes;
-        const total = event.total ?? task.totalBytes;
-        let actualDigest = event.digest || '';
-        let verified = false;
-        let status: TaskStatus = 'completed';
-        let error: string | undefined;
-        let errorDetail: string | undefined;
-        if (expected) {
-          const result = verifyDigest(expected, actualDigest);
-          verified = result.pass;
-          if (!result.pass) {
-            status = 'verify-failed';
-            error = '校验失败 · 摘要不一致';
-            errorDetail = 'SHA-256 校验失败，文件已保留，可重新下载或忽略校验。';
-          }
-        } else if (task.checksumUrl) {
-          // Renderer couldn't pre-resolve; fetch the checksum directly (never via a mirror).
-          try {
-            const res = await fetch(task.checksumUrl);
-            if (res.ok) {
-              const digest = parseChecksumFile(await res.text(), task.assetName);
-              if (digest) {
-                const result = verifyDigest(digest, actualDigest);
-                verified = result.pass;
-                this.events.update(task.id, { expectedDigest: digest, digestSource: 'checksums' });
-                if (!result.pass) {
-                  status = 'verify-failed';
-                  error = '校验失败 · 摘要不一致';
-                  errorDetail = 'SHA-256 校验失败，文件已保留，可重新下载或忽略校验。';
+        try {
+          const url = rewriteUrl(task.assetUrl, mirror.id, mirrors);
+          const fileName = sanitizeFilename(task.assetName);
+          const relativePath = this.relativeDir(task.host, task.owner, task.repo, task.tag);
+          const current = this.getTask(task.id);
+          let expected = current?.expectedDigest;
+          const event = await this.callNativeDownload({
+            taskId: task.id,
+            url,
+            fileName,
+            directory: this.settings.downloadDir,
+            relativePath,
+            resume: !retriedFromZero
+              && (current?.receivedBytes ?? 0) > 0
+              && (Boolean(current?.expectedDigest) || previousMirror === mirror.id),
+          });
+          const received = event.received ?? event.total ?? task.totalBytes;
+          const total = event.total ?? task.totalBytes;
+          let actualDigest = event.digest || '';
+          let verified = false;
+          let status: TaskStatus = 'completed';
+          let error: string | undefined;
+          let errorDetail: string | undefined;
+          if (this.settings.autoVerify && expected) {
+            const result = verifyDigest(expected, actualDigest);
+            verified = result.pass;
+            if (!result.pass) {
+              status = 'verify-failed';
+              error = '校验失败 · 摘要不一致';
+              errorDetail = 'SHA-256 校验失败，文件已保留，可重新下载或忽略校验。';
+            }
+          } else if (this.settings.autoVerify && task.checksumUrl) {
+            // Renderer couldn't pre-resolve; fetch the checksum directly (never via a mirror).
+            try {
+              const res = await fetch(task.checksumUrl);
+              if (res.ok) {
+                const digest = parseChecksumFile(await res.text(), task.assetName);
+                if (digest) {
+                  expected = digest;
+                  const result = verifyDigest(digest, actualDigest);
+                  verified = result.pass;
+                  this.events.update(task.id, { expectedDigest: digest, digestSource: 'checksums' });
+                  if (!result.pass) {
+                    status = 'verify-failed';
+                    error = '校验失败 · 摘要不一致';
+                    errorDetail = 'SHA-256 校验失败，文件已保留，可重新下载或忽略校验。';
+                  }
                 }
               }
+            } catch {
+              // no digest source
             }
-          } catch {
-            // no digest source
           }
+          this.events.update(task.id, {
+            status,
+            percent: 100,
+            receivedBytes: received,
+            totalBytes: total,
+            speedBps: 0,
+            finishedAt: Date.now(),
+            expectedDigest: expected,
+            actualDigest: actualDigest || undefined,
+            verified,
+            error,
+            errorDetail,
+            filePath: event.filePath,
+            localHandle: event.filePath,
+            etaSeconds: 0,
+            notificationSent: true,
+          });
+          this.events.log(
+            status === 'completed' ? 'i' : 'e',
+            'Verify',
+            status === 'completed'
+              ? (!this.settings.autoVerify
+                ? '自动校验已关闭，文件已保存'
+                : expected ? 'SHA-256 校验通过' : '下载完成（无校验源）')
+              : 'SHA-256 校验失败，已保留文件',
+            task.assetName,
+          );
+          if (this.settings.downloadNotifications) {
+            this.events.notify(status === 'completed' ? '下载完成' : '校验失败', `${task.owner}/${task.repo} · ${task.assetName}`, task.id);
+          }
+          return;
+        } catch (err) {
+          const current = this.getTask(task.id);
+          if (current?.status === 'paused' || current?.status === 'cancelled') return;
+          const message = err instanceof Error ? err.message : String(err);
+          const statusCode = (err as Error & { statusCode?: number }).statusCode;
+          if (statusCode === 416 || /续传位置已失效|服务器续传范围无效/.test(message)) resumeInvalid = true;
+          lastError = message;
+          this.events.log('w', 'MirrorPool', `${mirror.name} 线路失败，切换下一候选`, lastError);
         }
-        this.events.update(task.id, {
-          status,
-          percent: 100,
-          receivedBytes: received,
-          totalBytes: total,
-          speedBps: 0,
-          finishedAt: Date.now(),
-          expectedDigest: expected,
-          actualDigest: actualDigest || undefined,
-          verified,
-          error,
-          errorDetail,
-          filePath: event.filePath,
-          localHandle: event.filePath,
-          etaSeconds: 0,
-          notificationSent: true,
-        });
-        this.events.log(
-          status === 'completed' ? 'i' : 'e',
-          'Verify',
-          status === 'completed' ? (expected ? 'SHA-256 校验通过' : '下载完成（无校验源）') : 'SHA-256 校验失败，已保留文件',
-          task.assetName,
-        );
-        if (this.settings.downloadNotifications) {
-          this.events.notify(status === 'completed' ? '下载完成' : '校验失败', `${task.owner}/${task.repo} · ${task.assetName}`, task.id);
-        }
-        return;
-      } catch (err) {
-        const current = this.getTask(task.id);
-        if (current?.status === 'paused' || current?.status === 'cancelled') return;
-        lastError = err instanceof Error ? err.message : String(err);
-        this.events.log('w', 'MirrorPool', `${mirror.name} 线路失败，切换下一候选`, lastError);
       }
+      if (!retriedFromZero && resumeInvalid) {
+        retriedFromZero = true;
+        this.events.update(task.id, { receivedBytes: 0, percent: 0 });
+        this.events.log('w', 'DownloadManager', '续传位置失效，改为从头下载', task.assetName);
+        continue;
+      }
+      break;
     }
     this.events.update(task.id, { status: 'failed', speedBps: 0, error: '下载失败，已尝试全部候选线路', errorDetail: lastError });
     this.events.log('e', 'DownloadManager', '任务失败，已尝试全部候选线路', `${task.assetName} · ${lastError}`);
@@ -1024,7 +1284,9 @@ export class DownloadEngine {
             this.nativeWaiters.delete(options.taskId);
             return;
           }
-          reject(new Error(ev.message || '主进程下载失败'));
+          const error = new Error(ev.message || '主进程下载失败') as Error & { statusCode?: number };
+          error.statusCode = ev.statusCode;
+          reject(error);
           this.nativeWaiters.delete(options.taskId);
         }
       });

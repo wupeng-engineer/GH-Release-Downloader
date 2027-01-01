@@ -27,7 +27,7 @@ if (!existsSync(appExe)) fail('未找到桌面可执行文件 src-tauri/target/r
 
 mkdirSync(releaseDir, { recursive: true });
 for (const entry of readdirSync(releaseDir)) {
-  if (/^GHRD-.*-windows-x64-.*\.(exe|zip)$/i.test(entry)) {
+  if (/^GHRD-.*-windows-x64(?:-[^/]+)?\.(exe|zip)$/i.test(entry)) {
     rmSync(path.join(releaseDir, entry), { force: true });
   }
 }

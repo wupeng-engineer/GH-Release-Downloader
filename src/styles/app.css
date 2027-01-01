@@ -1067,6 +1067,8 @@ html[data-state="clear"] .content { visibility: hidden; }
 .mirror-transfer-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .mirror-transfer-actions .btn { display: inline-flex; align-items: center; justify-content: center; gap: 4px; flex: 1; }
 .mirror-transfer-actions .btn .icon { width: 16px; height: 16px; }
+.mirror-source-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.mirror-source-meta .chip { min-height: 32px; }
 .mirror-row { flex-wrap: wrap; }
 .mirror-row-actions { flex-basis: 100%; display: flex; justify-content: flex-end; gap: 6px; margin-top: -4px; }
 .mirror-mini-btn {

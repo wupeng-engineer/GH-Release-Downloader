@@ -539,6 +539,8 @@ html[data-state="subs"] .dsk-layer { display: block; }
 .dsk-card-title .icon { width: 15px; height: 15px; color: var(--color-muted); }
 .dsk-card-sub { font-size: 10px; color: var(--color-muted); }
 .dsk-card-body { padding: 4px 15px 14px; display: flex; flex-direction: column; gap: 11px; }
+.dsk-mirror-source { display: flex; align-items: center; gap: 8px; }
+.dsk-mirror-source .dsk-input { flex: 1; min-width: 0; }
 .dsk-field { display: flex; flex-direction: column; gap: 5px; }
 .dsk-field-label { font-size: 10.5px; font-weight: 600; color: var(--color-muted); }
 .dsk-input { height: 32px; width: 100%; padding: 0 10px; border: 1px solid var(--color-line); border-radius: 6px; background: var(--color-surface); color: var(--color-text); font-size: 11.5px; outline: 0; }

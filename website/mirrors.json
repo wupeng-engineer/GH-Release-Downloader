@@ -1,0 +1,56 @@
+{
+  "format": "ghrd-mirrors",
+  "version": 1,
+  "updatedAt": "2027-01-01T12:00:00+08:00",
+  "help": "镜像线路源：name 为显示名称，prefix 为镜像前缀（需 https://，通常以 / 结尾），note 为备注。GitHub 直连由 App 自动保留。修改本文件后运行 pnpm mirrors:sign 重新签名，再提交 JSON 和 mirrors.json.sig；App 会在在线刷新时更新内置线路，用户自定义线路不会被删除。",
+  "mirrors": [
+    {
+      "id": "gh-proxy-org",
+      "name": "GH-Proxy.org",
+      "prefix": "https://gh-proxy.org/",
+      "note": "首选加速线路"
+    },
+    {
+      "id": "gh-monlor",
+      "name": "GH-Monlor",
+      "prefix": "https://gh.monlor.com/",
+      "note": "社区加速线路"
+    },
+    {
+      "id": "cors-isteed",
+      "name": "ISTEED",
+      "prefix": "https://cors.isteed.cc/",
+      "note": "CORS 加速线路"
+    },
+    {
+      "id": "gh-ddlc",
+      "name": "DDLC",
+      "prefix": "https://gh.ddlc.top/",
+      "note": "社区加速线路"
+    },
+    {
+      "id": "gh-proxy-gdpicp",
+      "name": "GH-Proxy GDPICP",
+      "prefix": "https://gh-proxy.gdpicp.top/",
+      "note": "社区加速线路（MirrorHub 巡检）"
+    },
+    {
+      "id": "github-ihnic",
+      "name": "ihnic",
+      "prefix": "https://github.ihnic.com/",
+      "note": "社区加速线路（MirrorHub 巡检）"
+    },
+    {
+      "id": "ghproxy-monkeyray",
+      "name": "MonkeyRay",
+      "prefix": "https://ghproxy.monkeyray.net/",
+      "note": "社区加速线路"
+    },
+    {
+      "id": "gh-proxy",
+      "name": "GH-Proxy",
+      "prefix": "https://gh-proxy.com/",
+      "note": "经典线路"
+    }
+  ]
+}

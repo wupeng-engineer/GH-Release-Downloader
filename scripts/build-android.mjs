@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -45,6 +45,11 @@ if (!existsSync(apkSource)) {
 
 const outDir = path.join(root, 'release', 'android');
 mkdirSync(outDir, { recursive: true });
+for (const entry of readdirSync(outDir)) {
+  if (/^GHRD-.*-android-release\.apk$/i.test(entry)) {
+    rmSync(path.join(outDir, entry), { force: true });
+  }
+}
 const outFile = path.join(outDir, `GHRD-${pkg.version}-android-release.apk`);
 cpSync(apkSource, outFile);
 console.log(`[android] APK: ${path.relative(root, outFile)}`);

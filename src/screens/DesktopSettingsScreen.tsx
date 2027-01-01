@@ -4,6 +4,7 @@ import type { AccountPlatform, Mirror } from '../lib/types';
 import { APP_VERSION, APP_VERSION_CODE } from '../state/settings';
 import { formatBytes, formatDateTime } from '../lib/format';
 import { latestMirrorTestAt } from '../lib/mirror';
+import { DEFAULT_MIRROR_SOURCE_URL } from '../lib/mirrorSource';
 import { AppLogo, Icon } from '../ui/Icon';
 import { BrowserAuth } from '../ui/BrowserAuth';
 import { DskSidebar, DskStatusbar, DskTitlebar } from '../ui/DesktopShell';
@@ -87,7 +88,7 @@ function mirrorBarValue(m: Mirror): number {
 }
 
 export default function DesktopSettingsScreen() {
-  const { settings, settingsSection, favorites, logs, subscriptions, rate, update, mirrorTesting } = useAppState();
+  const { settings, settingsSection, favorites, logs, subscriptions, rate, update, mirrorTesting, mirrorSourceLoading, mirrorSourceError } = useAppState();
   const [editor, setEditor] = useState<{ mirror: Mirror | null } | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
@@ -106,6 +107,9 @@ export default function DesktopSettingsScreen() {
   const latestTest = latestMirrorTestAt(mirrors);
   const testing = Object.keys(mirrorTesting).length > 0;
   const mirrorStatusText = latestTest ? `${formatDateTime(latestTest)} 测速` : '尚未测速';
+  const sourceUpdatedText = settings.mirrorSourceUpdatedAt > 0
+    ? formatDateTime(settings.mirrorSourceUpdatedAt)
+    : '尚未更新';
   const savedAt = new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false });
 
   const tokenTail = (token: string) => (token ? token.slice(-4) : '未设置');
@@ -336,6 +340,45 @@ export default function DesktopSettingsScreen() {
                             />
                           </div>
                           <span className="dsk-note-line">导出文件可直接编辑 name / prefix / note 后再导入；导入会替换当前代理线路并自动保留直连回退。</span>
+                        </div>
+                        <div className="dsk-field">
+                          <label className="dsk-field-label" htmlFor="dsk-mirror-source">在线线路源</label>
+                          <div className="dsk-mirror-source">
+                            <input
+                              id="dsk-mirror-source"
+                              className="dsk-input mono"
+                              type="url"
+                              placeholder={DEFAULT_MIRROR_SOURCE_URL}
+                              value={settings.mirrorSourceUrl}
+                              onChange={(e) => store.updateSettings({ mirrorSourceUrl: e.target.value })}
+                              onBlur={() => {
+                                if (!settings.mirrorSourceUrl.trim()) {
+                                  store.updateSettings({ mirrorSourceUrl: DEFAULT_MIRROR_SOURCE_URL });
+                                }
+                              }}
+                            />
+                            <button
+                              className="btn btn--sm btn--primary"
+                              type="button"
+                              disabled={mirrorSourceLoading}
+                              onClick={() => void store.refreshRemoteMirrors()}
+                            >
+                              <Icon name="refresh" />{mirrorSourceLoading ? '更新中…' : '更新'}
+                            </button>
+                          </div>
+                          <div className="dsk-row-between">
+                            <span className="dsk-note-line">从 GitHub Pages / raw 自动回退，也会尝试通过当前镜像线路获取并校验签名的 JSON；只替换内置线路，自定义线路与直连保留。</span>
+                            <Switch
+                              on={settings.mirrorAutoUpdate}
+                              label="启动时自动更新线路源"
+                              onClick={() => {
+                                store.updateSettings({ mirrorAutoUpdate: !settings.mirrorAutoUpdate });
+                                store.pushToast(settings.mirrorAutoUpdate ? '已关闭线路源自动更新' : '已开启线路源自动更新');
+                              }}
+                            />
+                          </div>
+                          <span className="dsk-note-line">启动自动更新 · 每 24 小时最多一次 · 上次更新 {sourceUpdatedText}</span>
+                          {mirrorSourceError && <span className="dsk-note-line" style={{ color: 'var(--color-danger)' }}>更新失败：{mirrorSourceError}</span>}
                         </div>
                         <div className="dsk-row2">
                           <div className="dsk-field">

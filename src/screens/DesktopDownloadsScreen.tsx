@@ -7,6 +7,7 @@ import { DskSidebar, DskStatusbar, DskTitlebar } from '../ui/DesktopShell';
 import { MirrorPicker } from '../ui/MirrorPicker';
 import { APP_VERSION } from '../state/settings';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { getBridge } from '../platform/bridge';
 
 interface TaskMeta {
   label: string;
@@ -78,6 +79,7 @@ export default function DesktopDownloadsScreen() {
   const { tasks, activeTaskId, taskFilter, overlay, settings } = useAppState();
   const [pickingMirror, setPickingMirror] = useState(false);
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
+  const canDeleteSavedFile = getBridge().isDesktop || getBridge().isCapacitor;
   const active = tasks.find((t) => t.id === activeTaskId) ?? tasks[0] ?? null;
   const runningCount = tasks.filter((t) => t.status === 'running' || t.status === 'verifying' || t.status === 'verify-pending').length;
   const doneCount = tasks.filter((t) => t.status === 'completed').length;
@@ -180,9 +182,19 @@ export default function DesktopDownloadsScreen() {
               <div className="dsk-task-list">
                 {visible.map((task) => {
                   const meta = META[task.status] ?? META.queued;
+                  const verified = task.status === 'completed' && task.verified;
+                  const displayMeta = task.status === 'completed' && !verified
+                    ? {
+                      ...meta,
+                      verify: task.expectedDigest ? '下载完成 · 未校验' : '下载完成 · 无校验源',
+                      verifyCls: 'verify-inline--none',
+                      seal: '完成',
+                      sealCls: 'seal--none',
+                    }
+                    : meta;
                   const percent = task.status === 'completed' ? 100 : Math.max(0, Math.min(100, task.percent));
-                  const hasSeal = task.status === 'completed' || task.status === 'verify-failed' || task.status === 'failed';
-                  const verifyIcon = task.status === 'completed' ? 'circle-check' : task.status === 'running' || task.status === 'verifying' || task.status === 'verify-pending' || task.status === 'queued' ? 'shield' : 'alert-triangle';
+                  const hasSeal = verified || task.status === 'verify-failed' || task.status === 'failed';
+                  const verifyIcon = verified ? 'circle-check' : task.status === 'completed' || task.status === 'running' || task.status === 'verifying' || task.status === 'verify-pending' || task.status === 'queued' ? 'shield' : 'alert-triangle';
                   return (
                     <article
                       key={task.id}
@@ -193,7 +205,7 @@ export default function DesktopDownloadsScreen() {
                       onKeyDown={(e) => { if (e.key === 'Enter') store.setActiveTask(task.id); }}
                     >
                       {hasSeal && (
-                        <span className={`seal ${meta.sealCls}`} aria-hidden="true"><strong>{meta.seal}</strong><span>{task.status === 'completed' ? 'SHA-256' : 'FAILED'}</span></span>
+                        <span className={`seal ${displayMeta.sealCls}`} aria-hidden="true"><strong>{displayMeta.seal}</strong><span>{task.status === 'completed' ? 'SHA-256' : 'FAILED'}</span></span>
                       )}
                       <div className="dsk-task-top">
                         <span className="dsk-task-glyph" aria-hidden="true"><Icon name={glyphOf(task)} size={16} /></span>
@@ -230,8 +242,8 @@ export default function DesktopDownloadsScreen() {
                         </div>
                       )}
                       <div className="dsk-task-foot">
-                        <span className={`verify-inline ${meta.verifyCls}`}>
-                          <Icon name={verifyIcon} size={13} />{meta.verify}
+                        <span className={`verify-inline ${displayMeta.verifyCls}`}>
+                          <Icon name={verifyIcon} size={13} />{displayMeta.verify}
                         </span>
                         <span className="mono" style={{ fontSize: 11, color: 'var(--color-muted)' }}>{task.id}</span>
                       </div>
@@ -265,8 +277,12 @@ export default function DesktopDownloadsScreen() {
                       <button className="btn btn--icon" type="button" aria-label="移除任务" onClick={() => setConfirm({
                         title: '移除任务？',
                         text: active.status === 'completed'
-                          ? '将从列表中移除该任务记录，已下载到本地的文件不会被删除。'
-                          : '将从列表中移除该任务，并清理未完成的临时分片；已下载到本地的文件不会被删除。',
+                          ? canDeleteSavedFile
+                            ? '将从列表中移除该任务记录，并删除已下载到本地的文件。'
+                            : '将从列表中移除该任务记录；浏览器端无法删除浏览器下载的文件。'
+                          : canDeleteSavedFile
+                            ? '将从列表中移除该任务，并清理未完成的临时分片/文件；已下载到本地的文件也会一并删除。'
+                            : '将从列表中移除该任务，并清理应用内未完成的临时分片；浏览器端无法删除浏览器下载的文件。',
                         confirmLabel: '移除',
                         icon: 'trash',
                         onConfirm: () => store.removeTask(active.id),
@@ -308,7 +324,7 @@ export default function DesktopDownloadsScreen() {
                     <section className="dsk-box dsk-verify" aria-label="校验信息">
                       <div className="dsk-box-head">
                         <div className="dsk-box-title"><Icon name="shield-check" size={15} />SHA-256 校验</div>
-                        <span className="dsk-box-sub">下载完成后自动进行</span>
+                        <span className="dsk-box-sub">{settings.autoVerify ? '下载完成后自动进行' : '自动校验已关闭'}</span>
                       </div>
                       <div className="dsk-verify-grid">
                         <div className="dsk-verify-cell">
