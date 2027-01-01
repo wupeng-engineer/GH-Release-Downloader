@@ -68,7 +68,7 @@ describe('app update helpers', () => {
 
     const url = 'https://github.com/a/b/releases/download/v3.0.0/GHRD-3.0.0-windows-x64-setup.exe';
     const urls = buildUpdateDownloadUrls(url, DEFAULT_MIRRORS, 'auto');
-    expect(urls[0]).toBe(`https://gh-proxy.org/${url}`);
+    expect(urls[0]).toBe(`${DEFAULT_MIRRORS[0].prefix}${url}`);
     expect(urls[urls.length - 1]).toBe(url);
     expect(new Set(urls).size).toBe(urls.length);
     expect(urls).toHaveLength(DEFAULT_MIRRORS.length);

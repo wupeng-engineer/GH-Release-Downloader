@@ -18,19 +18,19 @@ import {
 describe('mirror routing', () => {
   it('rewrites urls through proxies and keeps direct unchanged', () => {
     const url = 'https://github.com/2dust/v2rayN/releases/download/7.12.0/v2rayN-windows-64.zip';
-    expect(rewriteUrl(url, 'gh-proxy')).toBe(`https://gh-proxy.com/${url}`);
+    expect(rewriteUrl(url, 'sina-dev')).toBe(`https://sina.dev/${url}`);
     expect(rewriteUrl(url, 'direct')).toBe(url);
-    const already = `https://gh-proxy.com/${url}`;
-    expect(rewriteUrl(already, 'gh-proxy')).toBe(already);
+    const already = `https://sina.dev/${url}`;
+    expect(rewriteUrl(already, 'sina-dev')).toBe(already);
     expect(rewriteUrl('github.com/a/b', 'ghproxy-monkeyray')).toBe('https://ghproxy.monkeyray.net/https://github.com/a/b');
   });
 
   it('orders routes by latency with pinned mirror first', () => {
-    expect(buildRouteOrder('auto').map((m) => m.id)).toEqual(['gh-proxy-org', 'gh-monlor', 'cors-isteed', 'direct']);
-    expect(buildRouteOrder('gh-ddlc').map((m) => m.id)).toEqual(['gh-ddlc', 'gh-proxy-org', 'gh-monlor', 'direct']);
-    expect(nextMirror('gh-proxy-org', 'auto')).toBe('gh-monlor');
+    expect(buildRouteOrder('auto').map((m) => m.id)).toEqual(['gh-proxy-gdpicp', 'gh-monlor', 'sina-dev', 'direct']);
+    expect(buildRouteOrder('sina-dev').map((m) => m.id)).toEqual(['sina-dev', 'gh-proxy-gdpicp', 'gh-monlor', 'direct']);
+    expect(nextMirror('gh-proxy-gdpicp', 'auto')).toBe('gh-monlor');
     expect(nextMirror('direct', 'auto')).toBeNull();
-    expect(nextMirror('gh-ddlc', 'gh-ddlc')).toBe('gh-proxy-org');
+    expect(nextMirror('sina-dev', 'sina-dev')).toBe('gh-proxy-gdpicp');
   });
 
   it('classifies latency and validates mirror source', () => {
@@ -40,7 +40,7 @@ describe('mirror routing', () => {
     expect(validateMirrorSource('')).toBe(true);
     expect(validateMirrorSource('https://example.com/mirrors.json')).toBe(true);
     expect(validateMirrorSource('file:///etc/passwd')).toBe(false);
-    expect(DEFAULT_MIRRORS).toHaveLength(9);
+    expect(DEFAULT_MIRRORS).toHaveLength(7);
   });
 
   it('requires HTTPS mirror prefixes except loopback hosts', () => {
@@ -110,22 +110,22 @@ describe('mirror routing', () => {
     const exported = exportMirrorsJson(DEFAULT_MIRRORS);
     const parsed = JSON.parse(exported) as { format: string; mirrors: Array<{ name: string; prefix: string; note: string }> };
     expect(parsed.format).toBe('ghrd-mirrors');
-    expect(parsed.mirrors).toHaveLength(8);
-    expect(parsed.mirrors.some((m) => m.prefix === 'https://gh-proxy.org/')).toBe(true);
+    expect(parsed.mirrors).toHaveLength(6);
+    expect(parsed.mirrors.some((m) => m.prefix === 'https://gh-proxy.gdpicp.top/')).toBe(true);
 
     const edited = {
       ...parsed,
       mirrors: [...parsed.mirrors, { name: 'My Mirror', prefix: 'https://mirror.example.com', note: '自建线路' }],
     };
     const result = parseMirrorsImport(JSON.stringify(edited), DEFAULT_MIRRORS);
-    expect(result.count).toBe(9);
-    expect(result.mirrors).toHaveLength(10);
+    expect(result.count).toBe(7);
+    expect(result.mirrors).toHaveLength(8);
     expect(result.mirrors.find((m) => m.name === 'My Mirror')).toMatchObject({
       prefix: 'https://mirror.example.com/',
       note: '自建线路',
     });
     expect(result.mirrors.some((m) => m.id === 'direct')).toBe(true);
-    expect(result.mirrors.find((m) => m.prefix === 'https://gh-proxy.com/')?.id).toBe('gh-proxy');
+    expect(result.mirrors.find((m) => m.prefix === 'https://sina.dev/')?.id).toBe('sina-dev');
   });
 
   it('refreshes retired built-in lines and keeps custom lines', () => {
@@ -137,7 +137,7 @@ describe('mirror routing', () => {
     ]);
     const refreshed = refreshBuiltinMirrors(legacy);
     expect(refreshed.some((m) => m.prefix === 'https://ghfast.top/')).toBe(false);
-    expect(refreshed.some((m) => m.prefix === 'https://gh-proxy.org/')).toBe(true);
+    expect(refreshed.some((m) => m.prefix === 'https://gh-proxy.gdpicp.top/')).toBe(true);
     expect(refreshed.find((m) => m.id === 'custom-keep')?.name).toBe('My Mirror');
     expect(refreshed.filter((m) => m.id === 'direct')).toHaveLength(1);
     expect(refreshed).toHaveLength(DEFAULT_MIRRORS.length + 1);

@@ -270,7 +270,7 @@ export default function DesktopSettingsScreen() {
                         </div>
                       </div>
                       <div className="dsk-card-body">
-                        <p className="dsk-note-line" style={{ marginTop: -2 }}>测速会实际请求公开 Release 测试文件（直连探测 GitHub API）并更新延迟与可用状态；自动选路按延迟从低到高并保留直连回退。可增删改线路，失败任务会按当前线路池换源重试。部分线路来自 MirrorHub（节点由 MirrorHub 提供，mirrorhub-feedback.netlify.app），可用性以本地测速为准。</p>
+                        <p className="dsk-note-line" style={{ marginTop: -2 }}>测速会实际请求公开 Release 测试文件（直连探测 GitHub API）并更新延迟与可用状态；自动选路按延迟从低到高并保留直连回退。可增删改线路，失败任务会按当前线路池换源重试。部分线路来自 MirrorHub（节点由 MirrorHub 提供，mihsian77.github.io/MirrorHub），可用性以本地测速为准。</p>
                         <div className="dsk-mirrors">
                           {mirrors.map((m, idx) => {
                             const isFixed = effectiveFixed === m.id;

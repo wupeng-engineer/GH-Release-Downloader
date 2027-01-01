@@ -151,7 +151,7 @@ export default function SettingsDownloadScreen() {
                 <button className="btn btn--sm btn--ghost" type="button" onClick={() => setResetConfirm('mirrors')}>恢复默认</button>
               </div>
             </div>
-            <p className="form-hint">测速会实际请求公开 Release 测试文件（直连探测 GitHub API）并更新延迟与可用状态；自动选路按延迟从低到高并保留直连回退。部分线路来自 MirrorHub（节点由 MirrorHub 提供，mirrorhub-feedback.netlify.app），可用性以本地测速为准。</p>
+            <p className="form-hint">测速会实际请求公开 Release 测试文件（直连探测 GitHub API）并更新延迟与可用状态；自动选路按延迟从低到高并保留直连回退。部分线路来自 MirrorHub（节点由 MirrorHub 提供，mihsian77.github.io/MirrorHub），可用性以本地测速为准。</p>
             <div className="mirror-list">
               {mirrors.map((m, i) => {
                 const sig = signalClass(m);

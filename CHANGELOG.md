@@ -2,6 +2,18 @@
 
 本文件记录 GH Release Downloader 的重要功能、修复与安全改动，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [3.1.1] - 2027-01-01
+
+### 新增
+
+- 镜像池加入 `sina.dev` 与 `cdn.crashmc.com` 两条通过发布文件内容、HTTP Range 与浏览器 CORS 复测的线路。
+
+### 变更
+
+- 默认与在线镜像池统一为 6 条复测通过的线路，移除当前间歇或失效的 `gh-proxy.org`、`gh-proxy.com`、`cors.isteed.cc`、`gh.ddlc.top`；GitHub 直连回退始终保留。
+- 提升默认镜像池修订号，已有安装会刷新内置线路，同时保留用户自定义线路。
+- 修正 MirrorHub 归属链接为当前地址。
+
 ## [3.1.0] - 2027-01-01
 
 ### 新增

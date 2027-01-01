@@ -5,7 +5,7 @@
 
 一个统一的 GitHub / Gitee Release 查询与下载工具：同一套 React 代码运行在 Windows（Tauri）、Android（Capacitor）和 Web 上。
 
-> GPL-3.0-only · 当前版本 v3.1.0 · [更新日志](CHANGELOG.md) · [下载最新版](https://github.com/wupeng-engineer/GH-Release-Downloader/releases)
+> GPL-3.0-only · 当前版本 v3.1.1 · [更新日志](CHANGELOG.md) · [下载最新版](https://github.com/wupeng-engineer/GH-Release-Downloader/releases)
 
 ## 功能
 
@@ -13,7 +13,7 @@
 - **发现与缓存**：发现页支持 GitHub / Gitee 切换，GitHub 动态榜单与 Gitee 实时汇总榜单；搜索和发现页切换页面后保留当前内容。Gitee 公开仓库搜索无需令牌，按用户维度也可匿名浏览；Gitee 榜单支持继续加载。
 - **代码与文件预览**：分支文件树；Markdown、表格、代码、图片、PDF、音视频等文件预览；Markdown 中的仓库内文件链接直接打开，外部链接先确认再用浏览器打开。
 - **下载**：队列、并发分段、断点续传、暂停 / 继续 / 取消 / 重试（失败重试保留进度；换源仅在可信校验下续传）；删除任务会清理临时文件与已保存文件；SHA-256 校验优先读取 Release digest；内置镜像池测速、自动选路与手动换源。
-- **镜像源订阅**：内置线路由仓库中的 `website/mirrors.json` 在线订阅；JSON 附带 ECDSA 签名校验，可在设置中修改线路源地址、手动更新或开启启动自动更新。更新只替换内置线路，保留用户自定义线路与直连回退；支持 GitHub Pages / raw、CDN 和当前镜像线路回退。
+- **镜像源订阅**：内置线路由仓库中的 `website/mirrors.json` 在线订阅；JSON 附带 ECDSA 签名校验，且只收录通过发布文件内容、HTTP Range 与浏览器 CORS 复测的节点。部分节点由 [MirrorHub](https://mihsian77.github.io/MirrorHub/) 提供。可在设置中修改线路源地址、手动更新或开启启动自动更新；更新只替换内置线路，保留用户自定义线路与直连回退。
 - **Release 调度台**：官网与 App 的动态首屏，以票据、线路与校验章展示当前版本状态；App 首启播放一次，首页保留可折叠 Release Sheet。
 - **订阅与设置**：收藏与订阅更新检查、忽略版本；浅色 / 深色主题、响应式布局；本地 JSON 备份支持导出和导入，导入时合并收藏与订阅并与本地数据去重；关于页可查看内置更新日志。
 - **应用内更新**：Windows / Android 更新包必须带 SHA-256 digest，校验通过后才允许安装；Web 跳转 Releases。
