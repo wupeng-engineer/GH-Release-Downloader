@@ -25,6 +25,7 @@
 | --- | --- |
 | Windows 10/11 x64 | Tauri NSIS 安装版、便携 exe、zip |
 | Android 7.0+ | Capacitor APK |
+| Linux x64 | Tauri .deb（Ubuntu / Debian） |
 | Web | Vite 开发 / 静态构建 |
 
 ## 界面
