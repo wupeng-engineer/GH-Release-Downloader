@@ -94,20 +94,16 @@ export default function DesktopSubscriptionsScreen() {
                               </span>
                               <Icon name="chevron-right" size={18} />
                             </button>
-                            <button
-                              className={`dsk-icon-btn ${confirmRemove === s.id ? 'is-danger' : ''}`}
-                              type="button"
-                              aria-label={confirmRemove === s.id ? `确认移除订阅 ${s.owner}/${s.name}` : `移除订阅 ${s.owner}/${s.name}`}
-                              title={confirmRemove === s.id ? '再次点击确认移除' : '移除订阅'}
-                              onClick={() => {
-                                if (confirmRemove === s.id) { store.removeSubscription(s.id); setConfirmRemove(null); }
-                                else setConfirmRemove(s.id);
-                              }}
-                            >
-                              <Icon name={confirmRemove === s.id ? 'alert-triangle' : 'trash'} size={16} />
-                            </button>
                           </div>
-                          <SubscriptionDownloadActions sub={s} onOpenDetail={(tag) => openSub(s.id, tag ?? null)} />
+                          <SubscriptionDownloadActions
+                            sub={s}
+                            onOpenDetail={(tag) => openSub(s.id, tag ?? null)}
+                            removeConfirm={confirmRemove === s.id}
+                            onRemove={() => {
+                              if (confirmRemove === s.id) { store.removeSubscription(s.id); setConfirmRemove(null); }
+                              else setConfirmRemove(s.id);
+                            }}
+                          />
                           <div className="dsk-sub-foot">
                             <span className="dsk-sub-note">
                               {updated ? `可查看最新版本 ${s.latestTag}` : `已跟踪 ${s.trackedTag || s.latestTag || '最新版本'}`}

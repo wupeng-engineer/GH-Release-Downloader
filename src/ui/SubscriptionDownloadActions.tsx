@@ -12,6 +12,9 @@ interface SubscriptionDownloadActionsProps {
   sub: Subscription;
   /** Open the secondary detail view, optionally on a specific release tag. */
   onOpenDetail?: (tag?: string) => void;
+  /** Remove the subscription; the parent owns the two-click confirmation. */
+  onRemove?: () => void;
+  removeConfirm?: boolean;
 }
 
 function errorText(error: unknown): string {
@@ -24,7 +27,12 @@ function errorText(error: unknown): string {
  * explicit default platform in settings wins. The secondary detail page remains
  * available for release notes and manual asset selection.
  */
-export function SubscriptionDownloadActions({ sub, onOpenDetail }: SubscriptionDownloadActionsProps) {
+export function SubscriptionDownloadActions({
+  sub,
+  onOpenDetail,
+  onRemove,
+  removeConfirm = false,
+}: SubscriptionDownloadActionsProps) {
   const { settings } = useAppState();
   const [releases, setReleases] = useState<Release[] | null>(null);
   const [loading, setLoading] = useState(false);
@@ -124,16 +132,26 @@ export function SubscriptionDownloadActions({ sub, onOpenDetail }: SubscriptionD
           <Icon name="download" size={14} />{latestLabel}
         </button>
         <button
-          className={`btn btn--soft btn--sm${historyOpen ? ' is-on' : ''}`}
+          className={`btn btn--soft btn--sm btn--icon${historyOpen ? ' is-on' : ''}`}
           type="button"
+          aria-label="下载历史版本"
+          title="下载历史版本"
           aria-expanded={historyOpen}
           onClick={toggleHistory}
         >
-          <Icon name="clock" size={14} />历史版本{versions.length > 0 ? ` ${versions.length}` : ''}
+          <Icon name="clock" size={16} />
         </button>
-        <span className="sub-dl-target">
-          {target ? `${targetSource} ${targetLabel}` : '需要在详情中选择平台'}
-        </span>
+        {onRemove && (
+          <button
+            className={`btn btn--sm btn--icon ${removeConfirm ? 'btn--danger' : 'btn--ghost'}`}
+            type="button"
+            aria-label={removeConfirm ? `确认移除订阅 ${sub.owner}/${sub.name}` : `移除订阅 ${sub.owner}/${sub.name}`}
+            title={removeConfirm ? '再次点击确认移除' : '移除订阅'}
+            onClick={onRemove}
+          >
+            <Icon name={removeConfirm ? 'alert-triangle' : 'trash'} size={16} />
+          </button>
+        )}
       </div>
 
       {historyOpen && (

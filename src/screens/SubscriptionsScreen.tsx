@@ -119,7 +119,15 @@ export default function SubscriptionsScreen() {
                       {updated ? <span className="sub-update">新版本</span> : <span className="status-pill st--done">已同步</span>}
                       <Icon name="chevron-right" size={24} />
                     </button>
-                    <SubscriptionDownloadActions sub={s} onOpenDetail={(tag) => openSub(s.id, tag ?? null)} />
+                    <SubscriptionDownloadActions
+                      sub={s}
+                      onOpenDetail={(tag) => openSub(s.id, tag ?? null)}
+                      removeConfirm={confirmRemove === s.id}
+                      onRemove={() => {
+                        if (confirmRemove === s.id) { store.removeSubscription(s.id); setConfirmRemove(null); }
+                        else setConfirmRemove(s.id);
+                      }}
+                    />
                     <div className="sub-card-foot">
                       <span className="sub-card-note">
                         {updated ? `可查看最新版本 ${s.latestTag}` : `已跟踪 ${s.trackedTag || s.latestTag || '最新版本'}`}
@@ -128,23 +136,13 @@ export default function SubscriptionsScreen() {
                         {updated && (
                           <button className="btn btn--sm btn--ghost" type="button" onClick={() => store.ignoreSubscription(s.id)}>忽略此版本</button>
                         )}
-                        <button
-                          className={`btn btn--sm btn--danger ${confirmRemove === s.id ? 'is-confirm' : ''}`}
-                          type="button"
-                          onClick={() => {
-                            if (confirmRemove === s.id) { store.removeSubscription(s.id); setConfirmRemove(null); }
-                            else setConfirmRemove(s.id);
-                          }}
-                        >
-                          {confirmRemove === s.id ? '确认移除' : '移除'}
-                        </button>
                       </div>
                     </div>
                   </article>
                 );
               })}
             </div>
-            <div className="page-foot-note">可直接下载当前平台的最新版或历史版本；点击条目可查看版本日志并手动挑选资产。</div>
+            <div className="page-foot-note">可直接下载当前平台的最新版或历史版本；点击条目可查看版本日志并手动挑选资产。移除订阅需点击两次确认。</div>
           </>
         )}
       </main>
