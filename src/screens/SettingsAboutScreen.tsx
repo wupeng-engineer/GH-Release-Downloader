@@ -6,6 +6,12 @@ import { APP_VERSION, APP_VERSION_CODE } from '../state/settings';
 import { formatDateTime } from '../lib/format';
 import { latestMirrorTestAt } from '../lib/mirror';
 import { ChangelogDialog } from '../ui/ChangelogDialog';
+import {
+  APP_QQ_GROUP,
+  APP_REPO_LABEL,
+  APP_REPO_OWNER,
+  APP_WEBSITE_LABEL,
+} from '../lib/version';
 
 export default function SettingsAboutScreen() {
   const { settings, update } = useAppState();
@@ -41,6 +47,37 @@ export default function SettingsAboutScreen() {
           <button className="set-row" type="button" onClick={() => setChangelogOpen(true)}>
             <span className="set-glyph set-glyph--primary"><Icon name="book" size={24} /></span>
             <span className="set-main"><span className="set-title">更新日志</span><span className="set-sub">查看每个版本的新增、修复与变更</span></span>
+            <Icon name="chevron-right" size={24} className="icon set-chev" />
+          </button>
+        </section>
+
+        <section className="card settings-group" aria-label="原作者信息">
+          <div className="card-head">
+            <div className="card-title"><Icon name="users" size={24} />原作者</div>
+            <span className="section-meta">{APP_REPO_OWNER}</span>
+          </div>
+          <button className="set-row" type="button" onClick={() => store.joinAuthorQQGroup()}>
+            <span className="set-glyph set-glyph--green"><Icon name="users" size={24} /></span>
+            <span className="set-main">
+              <span className="set-title">QQ 群</span>
+              <span className="set-sub">{APP_QQ_GROUP} · 点击打开 QQ 群名片并申请加群</span>
+            </span>
+            <Icon name="chevron-right" size={24} className="icon set-chev" />
+          </button>
+          <button className="set-row" type="button" onClick={() => store.openAuthorWebsite()}>
+            <span className="set-glyph set-glyph--primary"><Icon name="world" size={24} /></span>
+            <span className="set-main">
+              <span className="set-title">软件官网</span>
+              <span className="set-sub">{APP_WEBSITE_LABEL} · 在外部浏览器打开</span>
+            </span>
+            <Icon name="chevron-right" size={24} className="icon set-chev" />
+          </button>
+          <button className="set-row" type="button" onClick={() => store.openAuthorRepository()}>
+            <span className="set-glyph"><Icon name="link" size={24} /></span>
+            <span className="set-main">
+              <span className="set-title">GitHub 仓库</span>
+              <span className="set-sub">{APP_REPO_LABEL} · 在软件内查看仓库详情</span>
+            </span>
             <Icon name="chevron-right" size={24} className="icon set-chev" />
           </button>
         </section>

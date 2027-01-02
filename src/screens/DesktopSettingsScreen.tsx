@@ -11,6 +11,12 @@ import { DskSidebar, DskStatusbar, DskTitlebar } from '../ui/DesktopShell';
 import { MirrorEditor } from '../ui/MirrorEditor';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { ChangelogDialog } from '../ui/ChangelogDialog';
+import {
+  APP_QQ_GROUP,
+  APP_REPO_LABEL,
+  APP_REPO_OWNER,
+  APP_WEBSITE_LABEL,
+} from '../lib/version';
 
 const SECTIONS: Array<{ key: SettingsSection; label: string; icon: string }> = [
   { key: 'account', label: '账户与令牌', icon: 'key' },
@@ -602,6 +608,33 @@ export default function DesktopSettingsScreen() {
                           <div><div className="dsk-label">更新日志</div><div className="dsk-note-line">查看每个版本的新增、修复与变更</div></div>
                           <button className="btn btn--sm" type="button" onClick={() => setChangelogOpen(true)}>
                             <Icon name="book" />查看更新日志
+                          </button>
+                        </div>
+                      </div>
+                    </section>
+
+                    <section className="dsk-card">
+                      <div className="dsk-card-head">
+                        <div className="dsk-card-title"><Icon name="users" />原作者</div>
+                        <span className="dsk-card-sub">{APP_REPO_OWNER}</span>
+                      </div>
+                      <div className="dsk-card-body">
+                        <div className="dsk-row-between">
+                          <div><div className="dsk-label">QQ 群</div><div className="dsk-note-line">{APP_QQ_GROUP} · 点击打开 QQ 群名片并申请加群</div></div>
+                          <button className="btn btn--sm" type="button" onClick={() => store.joinAuthorQQGroup()}>
+                            <Icon name="users" />加入 QQ 群
+                          </button>
+                        </div>
+                        <div className="dsk-row-between">
+                          <div><div className="dsk-label">软件官网</div><div className="dsk-note-line">{APP_WEBSITE_LABEL} · 在外部浏览器打开</div></div>
+                          <button className="btn btn--sm" type="button" onClick={() => store.openAuthorWebsite()}>
+                            <Icon name="world" />访问官网
+                          </button>
+                        </div>
+                        <div className="dsk-row-between">
+                          <div><div className="dsk-label">GitHub 仓库</div><div className="dsk-note-line">{APP_REPO_LABEL} · 在软件内查看仓库详情</div></div>
+                          <button className="btn btn--sm" type="button" onClick={() => store.openAuthorRepository()}>
+                            <Icon name="link" />查看仓库
                           </button>
                         </div>
                       </div>

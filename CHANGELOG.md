@@ -2,6 +2,14 @@
 
 本文件记录 GH Release Downloader 的重要功能、修复与安全改动，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [3.2.0] - 2027-01-02
+
+### 新增
+
+- 关于页新增原作者信息：`wupeng-engineer`、QQ 群 `1135046645`、软件官网与 GitHub 仓库。
+- QQ 群支持直接唤起 QQ 群名片并申请加群；未安装 QQ 时自动复制群号并提示搜索加入。
+- 软件官网在外部浏览器打开；GitHub 仓库在软件内定位到仓库详情。
+
 ## [3.1.1] - 2027-01-01
 
 ### 新增

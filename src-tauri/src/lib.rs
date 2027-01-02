@@ -50,6 +50,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::dialog_pick_directory,
             commands::shell_open_external,
+            commands::shell_open_qq_group,
             commands::shell_open_file,
             commands::shell_delete_file,
             commands::shell_show_in_folder,

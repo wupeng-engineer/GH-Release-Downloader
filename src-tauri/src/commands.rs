@@ -91,6 +91,20 @@ pub async fn shell_open_external(app: AppHandle, url: String) -> Result<(), Stri
 }
 
 #[tauri::command]
+pub async fn shell_open_qq_group(app: AppHandle, group: String) -> Result<(), String> {
+    let group = group.trim();
+    if !(5..=15).contains(&group.len()) || !group.chars().all(|ch| ch.is_ascii_digit()) {
+        return Err("QQ 群号无效".into());
+    }
+    let url = format!(
+        "mqqapi://card/show_pslcard?src_type=internal&version=1&uin={group}&card_type=group&source=qrcode"
+    );
+    app.opener()
+        .open_url(url, None::<&str>)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
 pub async fn shell_open_file(app: AppHandle, target: String) -> Result<(), String> {
     if target.is_empty() {
         return Err("文件路径为空".into());

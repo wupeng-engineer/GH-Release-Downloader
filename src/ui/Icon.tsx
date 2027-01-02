@@ -49,7 +49,7 @@ const AVAILABLE = new Set([
   'palette-outline', 'database-outline', 'check-outline', 'circle-check-outline', 'refresh-outline',
   'filter-outline', 'upload-outline', 'shield-outline', 'lock-outline', 'folder-outline',
   'device-tablet-outline', 'server-outline', 'list-check-outline', 'world-outline', 'plus-outline',
-  'x-outline',
+  'x-outline', 'users-outline',
 ]);
 
 export function normalizeIcon(name: string): string {

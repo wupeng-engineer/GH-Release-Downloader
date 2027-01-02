@@ -84,12 +84,17 @@ interface NativeFileSaverPlugin {
   deleteFile(options: { target: string }): Promise<void>;
 }
 
+interface NativeExternalLinkPlugin {
+  openQQGroup(options: { group: string }): Promise<void>;
+}
+
 export interface GhdrBridge {
   /** 桌面壳（Tauri）。保留统一接口供下载/密钥/更新等原生能力判断。 */
   isDesktop: boolean;
   isCapacitor: boolean;
   platform: RuntimePlatform;
   openExternal(url: string): Promise<void>;
+  openQQGroup?(group: string): Promise<void>;
   pickDirectory(current: string): Promise<string | null>;
   downloadStart?(options: NativeDownloadOptions): Promise<void>;
   downloadPause?(taskId: string): Promise<boolean | void>;
@@ -193,6 +198,9 @@ function createTauriBridge(boot: TauriBootData): GhdrBridge {
     platform: boot.platform,
     async openExternal(url) {
       await tauriInvoke('shell_open_external', { url });
+    },
+    async openQQGroup(group) {
+      await tauriInvoke('shell_open_qq_group', { group });
     },
     async pickDirectory(current) {
       return tauriInvoke<string | null>('dialog_pick_directory', { current });
@@ -387,6 +395,9 @@ export function getBridge(): GhdrBridge {
   const nativeFileSaver = isCapacitor && platform === 'android'
     ? registerPlugin<NativeFileSaverPlugin>('FileSaver')
     : null;
+  const nativeExternalLink = isCapacitor && platform === 'android'
+    ? registerPlugin<NativeExternalLinkPlugin>('ExternalLink')
+    : null;
 
   const bridge: GhdrBridge = {
     isDesktop: false,
@@ -457,6 +468,9 @@ export function getBridge(): GhdrBridge {
   };
   if (isCapacitor && platform === 'android') {
     bridge.saveBlobStream = (options) => capacitorStreamSaveBlob(options);
+    if (nativeExternalLink) {
+      bridge.openQQGroup = (group) => nativeExternalLink.openQQGroup({ group });
+    }
     if (nativeFileSaver) {
       bridge.appendNativeLog = (line) => nativeFileSaver.appendLog({ line });
       bridge.readNativeLogs = async () => (await nativeFileSaver.readLog()).text ?? '';

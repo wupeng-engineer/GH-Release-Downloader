@@ -75,7 +75,15 @@ import type {
   UpdateState,
 } from '../lib/types';
 import { getBridge, type AndroidUpdateEvent, type DesktopUpdateEvent, type GhdrBridge } from '../platform/bridge';
-import { APP_RELEASE_PAGE_URL, APP_VERSION } from '../lib/version';
+import {
+  APP_QQ_GROUP,
+  APP_QQ_GROUP_SCHEME,
+  APP_RELEASE_PAGE_URL,
+  APP_REPO_NAME,
+  APP_REPO_OWNER,
+  APP_VERSION,
+  APP_WEBSITE_URL,
+} from '../lib/version';
 import {
   buildUpdateDownloadUrls,
   fetchLatestAppRelease,
@@ -3776,6 +3784,58 @@ export class Store {
       .catch(() => {
         if (typeof window !== 'undefined') window.open(url, '_blank', 'noopener,noreferrer');
       });
+  }
+
+  openAuthorWebsite(): void {
+    void import('../platform/bridge')
+      .then(({ getBridge }) => getBridge().openExternal(APP_WEBSITE_URL))
+      .catch(() => {
+        if (typeof window !== 'undefined') window.open(APP_WEBSITE_URL, '_blank', 'noopener,noreferrer');
+        else this.pushToast('无法打开软件官网', 'warn');
+      });
+  }
+
+  openAuthorRepository(): void {
+    this.openRepo('github', APP_REPO_OWNER, APP_REPO_NAME, 'releases');
+  }
+
+  joinAuthorQQGroup(): void {
+    const fallback = () => {
+      const copied = typeof navigator !== 'undefined' && navigator.clipboard
+        ? navigator.clipboard.writeText(APP_QQ_GROUP)
+        : null;
+      if (!copied) {
+        this.pushToast(`QQ 群号：${APP_QQ_GROUP}`, 'info');
+        return;
+      }
+      void copied.then(
+        () => this.pushToast(`已复制 QQ 群号 ${APP_QQ_GROUP}，请在 QQ 中搜索加入`, 'info'),
+        () => this.pushToast(`QQ 群号：${APP_QQ_GROUP}`, 'warn'),
+      );
+    };
+    void import('../platform/bridge').then(async ({ getBridge }) => {
+      const bridge = getBridge();
+      if (bridge.openQQGroup) {
+        try {
+          await bridge.openQQGroup(APP_QQ_GROUP);
+          return;
+        } catch {
+          fallback();
+          return;
+        }
+      }
+      if (typeof window === 'undefined') {
+        fallback();
+        return;
+      }
+      // Browsers can hand the custom scheme to QQ; if nothing takes over,
+      // copying the group number keeps the action useful on devices without QQ.
+      window.location.href = APP_QQ_GROUP_SCHEME;
+      window.setTimeout(() => {
+        if (typeof document !== 'undefined' && document.hidden) return;
+        fallback();
+      }, 900);
+    }).catch(fallback);
   }
 
   private async notifyUser(title: string, body: string): Promise<void> {
