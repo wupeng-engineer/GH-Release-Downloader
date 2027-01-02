@@ -1,6 +1,6 @@
 [package]
 name = "ghrd"
-version = "3.2.0"
+version = "3.3.0"
 description = "GH Release Downloader desktop shell"
 authors = ["GHRD"]
 license = "GPL-3.0-only"
@@ -30,4 +30,4 @@ hex = "0.4"
 base64 = "0.22"
 url = "2"
 path-clean = "1"
-keyring = { version = "3", default-features = false, features = ["apple-native", "windows-native", "linux-native", "crypto-rust"] }
+keyring = { version = "3", default-features = false, features = ["apple-native", "windows-native", "linux-native-sync-persistent", "crypto-rust"] }

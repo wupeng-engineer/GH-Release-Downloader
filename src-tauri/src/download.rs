@@ -27,6 +27,52 @@ pub struct DownloadOptions {
     pub resume: bool,
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+struct PartMeta {
+    #[serde(default)]
+    etag: Option<String>,
+    #[serde(default)]
+    last_modified: Option<String>,
+    #[serde(default)]
+    total: Option<u64>,
+}
+
+async fn read_part_meta(path: &Path) -> Option<PartMeta> {
+    let text = tokio::fs::read_to_string(path).await.ok()?;
+    serde_json::from_str(&text).ok()
+}
+
+async fn write_part_meta(path: &Path, meta: &PartMeta) -> Result<(), String> {
+    let text = serde_json::to_string(meta).map_err(|error| error.to_string())?;
+    tokio::fs::write(path, text)
+        .await
+        .map_err(|error| error.to_string())
+}
+
+fn if_range_validator(meta: Option<&PartMeta>) -> Option<&str> {
+    meta.and_then(|meta| {
+        meta.etag
+            .as_deref()
+            .filter(|value| !value.trim_start().starts_with("W/"))
+            .or(meta.last_modified.as_deref())
+    })
+}
+
+fn resume_changed(
+    meta: &PartMeta,
+    total: Option<u64>,
+    etag: Option<&str>,
+    last_modified: Option<&str>,
+) -> bool {
+    let total_changed = matches!((meta.total, total), (Some(old), Some(new)) if old != new);
+    let etag_changed = matches!((meta.etag.as_deref(), etag), (Some(old), Some(new)) if old != new);
+    let modified_changed = matches!(
+        (meta.last_modified.as_deref(), last_modified),
+        (Some(old), Some(new)) if old != new
+    );
+    total_changed || etag_changed || modified_changed
+}
+
 pub struct DownloadRegistry {
     tasks: Mutex<HashMap<String, (u64, watch::Sender<u8>)>>,
     next_generation: AtomicU64,
@@ -202,16 +248,20 @@ async fn wait_stop(rx: &mut watch::Receiver<u8>) -> u8 {
     }
 }
 
-fn parse_content_range(value: &str) -> Option<(u64, Option<u64>)> {
+fn parse_content_range(value: &str) -> Option<(u64, u64, Option<u64>)> {
     let rest = value.trim().strip_prefix("bytes ")?;
     let (range, total) = rest.split_once('/')?;
-    let (start, _end) = range.split_once('-')?;
+    let (start, end) = range.split_once('-')?;
     let start = start.trim().parse::<u64>().ok()?;
+    let end = end.trim().parse::<u64>().ok()?;
+    if end < start {
+        return None;
+    }
     let total = match total.trim() {
         "*" => None,
         raw => Some(raw.parse::<u64>().ok()?),
     };
-    Some((start, total))
+    Some((start, end, total))
 }
 
 async fn handle_stop(
@@ -225,6 +275,7 @@ async fn handle_stop(
 ) {
     if stop == 2 {
         let _ = tokio::fs::remove_file(part_path).await;
+        let _ = tokio::fs::remove_file(fsutil::part_meta_path(part_path)).await;
         finish(app, task_id, generation, DownloadEvent::cancelled(task_id));
     } else {
         finish(
@@ -314,6 +365,7 @@ async fn run_download(
         }
     };
     let part_path = fsutil::part_path(&file_path);
+    let meta_path = fsutil::part_meta_path(&part_path);
     if let Some(parent) = file_path.parent() {
         if let Err(error) = tokio::fs::create_dir_all(parent).await {
             finish(
@@ -341,8 +393,14 @@ async fn run_download(
         .unwrap_or(0);
     if !options.resume && existing_bytes > 0 {
         let _ = tokio::fs::remove_file(&part_path).await;
+        let _ = tokio::fs::remove_file(&meta_path).await;
     }
     let mut start_at = if options.resume { existing_bytes } else { 0 };
+    let resume_meta = if start_at > 0 {
+        read_part_meta(&meta_path).await
+    } else {
+        None
+    };
 
     let mut headers = reqwest::header::HeaderMap::new();
     let user_agent = format!("GHRD/{}", app.package_info().version);
@@ -353,7 +411,16 @@ async fn run_download(
         reqwest::header::ACCEPT,
         reqwest::header::HeaderValue::from_static("*/*"),
     );
+    headers.insert(
+        reqwest::header::ACCEPT_ENCODING,
+        reqwest::header::HeaderValue::from_static("identity"),
+    );
     if start_at > 0 {
+        if let Some(validator) = if_range_validator(resume_meta.as_ref()) {
+            if let Ok(value) = reqwest::header::HeaderValue::from_str(validator) {
+                headers.insert(reqwest::header::IF_RANGE, value);
+            }
+        }
         if let Ok(value) = reqwest::header::HeaderValue::from_str(&format!("bytes={start_at}-")) {
             headers.insert(reqwest::header::RANGE, value);
         }
@@ -388,6 +455,7 @@ async fn run_download(
     let status = response.status().as_u16();
     if status == 416 && start_at > 0 {
         let _ = tokio::fs::remove_file(&part_path).await;
+        let _ = tokio::fs::remove_file(&meta_path).await;
         finish(
             &app,
             &task_id,
@@ -405,8 +473,28 @@ async fn run_download(
         );
         return;
     }
+    if start_at == 0 && status == 206 {
+        finish(
+            &app,
+            &task_id,
+            generation,
+            DownloadEvent::error(&task_id, "服务器返回了未请求的部分内容", Some(status)),
+        );
+        return;
+    }
 
+    let response_etag = response
+        .headers()
+        .get(reqwest::header::ETAG)
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_string);
+    let response_last_modified = response
+        .headers()
+        .get(reqwest::header::LAST_MODIFIED)
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_string);
     let mut range_total = None;
+    let append = start_at > 0 && status == 206;
     if start_at > 0 && status == 206 {
         let range = response
             .headers()
@@ -414,11 +502,15 @@ async fn run_download(
             .and_then(|value| value.to_str().ok())
             .and_then(parse_content_range);
         match range {
-            Some((range_start, total)) if range_start == start_at => {
+            Some((range_start, range_end, total))
+                if range_start == start_at
+                    && total.map_or(true, |value| range_end.checked_add(1) == Some(value)) =>
+            {
                 range_total = total;
             }
             _ => {
                 let _ = tokio::fs::remove_file(&part_path).await;
+                let _ = tokio::fs::remove_file(&meta_path).await;
                 finish(
                     &app,
                     &task_id,
@@ -428,10 +520,28 @@ async fn run_download(
                 return;
             }
         }
+        if let Some(meta) = resume_meta.as_ref() {
+            if resume_changed(
+                meta,
+                range_total,
+                response_etag.as_deref(),
+                response_last_modified.as_deref(),
+            ) {
+                let _ = tokio::fs::remove_file(&part_path).await;
+                let _ = tokio::fs::remove_file(&meta_path).await;
+                finish(
+                    &app,
+                    &task_id,
+                    generation,
+                    DownloadEvent::error(&task_id, "服务器续传内容已变化，已清理临时文件", None),
+                );
+                return;
+            }
+        }
     }
-    let append = start_at > 0 && status == 206;
     if start_at > 0 && status != 206 {
         start_at = 0;
+        let _ = tokio::fs::remove_file(&meta_path).await;
     }
     let content_length = response.content_length().unwrap_or(0);
     let total = range_total.or_else(|| {
@@ -445,6 +555,29 @@ async fn run_download(
             None
         }
     });
+
+    let mut meta = if append {
+        resume_meta.unwrap_or_default()
+    } else {
+        PartMeta::default()
+    };
+    if response_etag.is_some() {
+        meta.etag = response_etag;
+    }
+    if response_last_modified.is_some() {
+        meta.last_modified = response_last_modified;
+    }
+    meta.total = total;
+    if let Err(error) = write_part_meta(&meta_path, &meta).await {
+        let _ = tokio::fs::remove_file(&part_path).await;
+        finish(
+            &app,
+            &task_id,
+            generation,
+            DownloadEvent::error(&task_id, &format!("无法保存续传信息：{error}"), None),
+        );
+        return;
+    }
 
     let mut file = match if append {
         tokio::fs::OpenOptions::new()
@@ -556,6 +689,21 @@ async fn run_download(
         );
         return;
     }
+    if let Some(expected) = total {
+        if received != expected {
+            finish(
+                &app,
+                &task_id,
+                generation,
+                DownloadEvent::error(
+                    &task_id,
+                    &format!("下载数据长度与服务器声明不一致（预期 {expected}，实际 {received}）"),
+                    None,
+                ),
+            );
+            return;
+        }
+    }
 
     let elapsed = started_at.elapsed().as_secs_f64().max(0.001);
     let speed = received.saturating_sub(start_at) as f64 / elapsed;
@@ -564,7 +712,6 @@ async fn run_download(
         DownloadEvent::progress(&task_id, received, total, speed),
     );
 
-    let _ = tokio::fs::remove_file(&file_path).await;
     if let Err(error) = tokio::fs::rename(&part_path, &file_path).await {
         finish(
             &app,
@@ -574,6 +721,7 @@ async fn run_download(
         );
         return;
     }
+    let _ = tokio::fs::remove_file(&meta_path).await;
     let digest = match fsutil::sha256_file(&file_path).await {
         Ok(digest) => digest,
         Err(error) => {
@@ -612,7 +760,10 @@ async fn run_download(
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_content_range, DownloadRegistry};
+    use super::{
+        if_range_validator, parse_content_range, read_part_meta, resume_changed, write_part_meta,
+        DownloadRegistry, PartMeta,
+    };
     use tokio::sync::watch;
 
     #[test]
@@ -635,11 +786,60 @@ mod tests {
     fn content_range_must_start_at_requested_offset() {
         assert_eq!(
             parse_content_range("bytes 128-255/1024"),
-            Some((128, Some(1024)))
+            Some((128, 255, Some(1024)))
         );
-        assert_eq!(parse_content_range("bytes 128-255/*"), Some((128, None)));
+        assert_eq!(parse_content_range("bytes 128-255/*"), Some((128, 255, None)));
         assert_eq!(parse_content_range("bytes */1024"), None);
+        assert_eq!(parse_content_range("bytes 256-128/1024"), None);
         assert_eq!(parse_content_range("items 0-1/2"), None);
+    }
+
+    #[test]
+    fn resume_metadata_only_allows_unchanged_sources() {
+        let meta = PartMeta {
+            etag: Some("\"abc\"".into()),
+            last_modified: Some("Wed, 01 Jan 2027 00:00:00 GMT".into()),
+            total: Some(1024),
+        };
+        assert!(!resume_changed(&meta, Some(1024), Some("\"abc\""), None));
+        assert!(resume_changed(&meta, Some(2048), Some("\"abc\""), None));
+        assert!(resume_changed(&meta, Some(1024), Some("\"def\""), None));
+        assert!(resume_changed(
+            &meta,
+            Some(1024),
+            None,
+            Some("Thu, 02 Jan 2027 00:00:00 GMT")
+        ));
+        assert_eq!(if_range_validator(Some(&meta)), Some("\"abc\""));
+        let weak = PartMeta {
+            etag: Some("W/\"abc\"".into()),
+            last_modified: Some("Wed, 01 Jan 2027 00:00:00 GMT".into()),
+            total: None,
+        };
+        assert_eq!(
+            if_range_validator(Some(&weak)),
+            Some("Wed, 01 Jan 2027 00:00:00 GMT")
+        );
+        assert_eq!(if_range_validator(None), None);
+    }
+
+    #[tokio::test]
+    async fn part_meta_round_trips() {
+        let path = std::env::temp_dir().join(format!(
+            "ghrd-part-meta-{}-{:?}.json",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let meta = PartMeta {
+            etag: Some("\"etag\"".into()),
+            last_modified: None,
+            total: Some(42),
+        };
+        write_part_meta(&path, &meta).await.unwrap();
+        let read = read_part_meta(&path).await.unwrap();
+        assert_eq!(read.etag.as_deref(), Some("\"etag\""));
+        assert_eq!(read.total, Some(42));
+        let _ = tokio::fs::remove_file(path).await;
     }
 
     #[test]

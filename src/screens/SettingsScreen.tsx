@@ -1,10 +1,11 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { store, useAppState } from '../state/store';
 import { AppNav, AppStatusBar, AppTopBar } from '../ui/Shell';
 import { AppLogo, Icon } from '../ui/Icon';
 import { BrowserAuth } from '../ui/BrowserAuth';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { APP_VERSION } from '../state/settings';
+import { registerModalClose } from '../lib/modalStack';
 
 function tokenTail(token: string): string {
   if (!token) return '';
@@ -19,6 +20,19 @@ export default function SettingsScreen() {
   const [confirmExport, setConfirmExport] = useState(false);
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const [webdavDraft, setWebdavDraft] = useState({ url: settings.webdavUrl, user: settings.webdavUser, password: settings.webdavPassword });
+
+  useEffect(() => {
+    if (!showWebdav) return;
+    const release = registerModalClose(() => setShowWebdav(false));
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setShowWebdav(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      release();
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [showWebdav]);
 
   const subUpdates = subscriptions.filter((s) => s.hasUpdate).length;
   const errors = logs.filter((l) => l.level === 'e').length;

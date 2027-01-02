@@ -10,13 +10,23 @@ pub struct HttpClient(pub reqwest::Client);
 
 impl HttpClient {
     pub fn new() -> Self {
-        let client = reqwest::Client::builder()
+        let mut builder = reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
-            .connect_timeout(Duration::from_secs(30))
+            .connect_timeout(Duration::from_secs(30));
+        if !system_proxy_enabled() {
+            builder = builder.no_proxy();
+        }
+        let client = builder
             .build()
             .expect("failed to build HTTP client");
         Self(client)
     }
+}
+
+fn system_proxy_enabled() -> bool {
+    std::env::var("GHRD_USE_SYSTEM_PROXY")
+        .map(|value| matches!(value.to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
+        .unwrap_or(false)
 }
 
 #[derive(Debug, Clone)]
@@ -35,15 +45,51 @@ impl FetchError {
 }
 
 fn is_private_ipv4(ip: Ipv4Addr) -> bool {
-    let [a, b, _, _] = ip.octets();
+    let [a, b, c, _] = ip.octets();
     a == 0
         || a == 10
         || a == 127
         || (a == 169 && b == 254)
         || (a == 172 && (16..=31).contains(&b))
+        || (a == 192 && b == 0 && c == 0)
+        || (a == 192 && b == 0 && c == 2)
+        || (a == 192 && b == 88 && c == 99)
         || (a == 192 && b == 168)
+        || (a == 198 && (b == 18 || b == 19))
+        || (a == 198 && b == 51 && c == 100)
+        || (a == 203 && b == 0 && c == 113)
         || (a == 100 && (64..=127).contains(&b))
         || a >= 224
+}
+
+fn is_private_ipv6(ip: std::net::Ipv6Addr) -> bool {
+    if ip.is_unspecified() || ip.is_loopback() {
+        return true;
+    }
+    if let Some(v4) = ip.to_ipv4_mapped() {
+        return is_private_ipv4(v4);
+    }
+    let segments = ip.segments();
+    let first = segments[0];
+    if segments[..6].iter().all(|segment| *segment == 0) {
+        // IPv4-compatible (deprecated) ::a.b.c.d.
+        let v4 = Ipv4Addr::new(
+            (segments[6] >> 8) as u8,
+            segments[6] as u8,
+            (segments[7] >> 8) as u8,
+            segments[7] as u8,
+        );
+        return is_private_ipv4(v4);
+    }
+    (first & 0xfe00) == 0xfc00
+        || (first & 0xffc0) == 0xfe80
+        || (first & 0xff00) == 0xff00
+        || (first == 0x2001 && segments[1] == 0x0db8)
+        || (first == 0x2001 && segments[1] == 0x0000)
+        || first == 0x2002
+        || (first == 0x0064
+            && segments[1] == 0xff9b
+            && segments[2..6].iter().all(|segment| *segment == 0))
 }
 
 pub fn is_private_hostname(hostname: &str) -> bool {
@@ -66,16 +112,7 @@ pub fn is_private_hostname(hostname: &str) -> bool {
         return is_private_ipv4(ip);
     }
     if let Ok(ip) = host.parse::<std::net::Ipv6Addr>() {
-        if ip.is_unspecified() || ip.is_loopback() {
-            return true;
-        }
-        if let Some(v4) = ip.to_ipv4_mapped() {
-            return is_private_ipv4(v4);
-        }
-        let segments = ip.segments();
-        return (segments[0] & 0xfe00) == 0xfc00
-            || (segments[0] & 0xffc0) == 0xfe80
-            || (segments[0] & 0xff00) == 0xff00;
+        return is_private_ipv6(ip);
     }
     false
 }
@@ -130,18 +167,7 @@ pub fn is_allowed_update_asset_url(raw: &str) -> bool {
 fn is_private_ip(ip: std::net::IpAddr) -> bool {
     match ip {
         std::net::IpAddr::V4(ip) => is_private_ipv4(ip),
-        std::net::IpAddr::V6(ip) => {
-            if ip.is_unspecified() || ip.is_loopback() {
-                return true;
-            }
-            if let Some(v4) = ip.to_ipv4_mapped() {
-                return is_private_ipv4(v4);
-            }
-            let segments = ip.segments();
-            (segments[0] & 0xfe00) == 0xfc00
-                || (segments[0] & 0xffc0) == 0xfe80
-                || (segments[0] & 0xff00) == 0xff00
-        }
+        std::net::IpAddr::V6(ip) => is_private_ipv6(ip),
     }
 }
 
@@ -196,12 +222,16 @@ pub async fn fetch_with_validated_redirects(
             let host = parsed
                 .host_str()
                 .ok_or_else(|| FetchError::new("下载地址缺少主机名"))?;
-            reqwest::Client::builder()
+            let mut builder = reqwest::Client::builder()
                 .redirect(reqwest::redirect::Policy::none())
                 .connect_timeout(Duration::from_secs(30))
                 // Pin the validated address so a second DNS answer cannot
                 // rebind the download to a private address.
-                .resolve(host, address)
+                .resolve(host, address);
+            if !system_proxy_enabled() {
+                builder = builder.no_proxy();
+            }
+            builder
                 .build()
                 .map_err(|error| FetchError::new(error.to_string()))?
         } else {
@@ -253,9 +283,15 @@ mod tests {
         assert!(!is_allowed_download_url("https://user:pass@github.com/x"));
         assert!(!is_allowed_download_url("https://127.0.0.1/x"));
         assert!(!is_allowed_download_url("https://192.168.1.10/x"));
+        assert!(!is_allowed_download_url("https://192.0.2.1/x"));
+        assert!(!is_allowed_download_url("https://198.18.0.1/x"));
+        assert!(!is_allowed_download_url("https://203.0.113.1/x"));
         assert!(!is_allowed_download_url("https://localhost./x"));
         assert!(!is_allowed_download_url("https://[::1]/x"));
         assert!(!is_allowed_download_url("https://[fd00::1]/x"));
+        assert!(!is_allowed_download_url("https://[2001:db8::1]/x"));
+        assert!(!is_allowed_download_url("https://[2002::1]/x"));
+        assert!(!is_allowed_download_url("https://[64:ff9b::7f00:1]/x"));
         assert!(!is_allowed_download_url("file:///etc/passwd"));
     }
 

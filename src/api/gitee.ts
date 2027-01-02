@@ -59,6 +59,10 @@ function authHeaders(token?: string): Record<string, string> | undefined {
   return value ? { Authorization: `token ${value}` } : undefined;
 }
 
+function shouldRetryWithQueryToken(error: unknown): boolean {
+  return error instanceof ApiError && (error.kind === 'auth' || error.kind === 'not-found');
+}
+
 function headerNumber(headers: Headers, name: string): number | null {
   const raw = headers.get(name);
   if (raw == null || raw.trim() === '') return null;
@@ -150,11 +154,23 @@ export function mapGiteeRelease(r: GiteeReleaseRaw): Release {
 }
 
 export async function getGiteeRepo(owner: string, name: string, token?: string, signal?: AbortSignal): Promise<Repo> {
-  const url = buildUrl(BASE, `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`, {
-    access_token: token?.trim(),
-  });
-  const data = await requestJson<GiteeRepoRaw>(url, { signal, headers: authHeaders(token) });
-  return mapGiteeRepo(data);
+  const path = `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`;
+  try {
+    const data = await requestJson<GiteeRepoRaw>(buildUrl(BASE, path), {
+      signal,
+      headers: authHeaders(token),
+    });
+    return mapGiteeRepo(data);
+  } catch (error) {
+    if (!token?.trim() || !shouldRetryWithQueryToken(error)) throw error;
+    // Older Gitee deployments only accept access_token in the query string.
+    // Keep a fallback so header-capable deployments do not leak the token in URLs.
+    const data = await requestJson<GiteeRepoRaw>(
+      buildUrl(BASE, path, { access_token: token.trim() }),
+      { signal, headers: authHeaders(token) },
+    );
+    return mapGiteeRepo(data);
+  }
 }
 
 export async function searchGiteeRepos(
@@ -312,17 +328,31 @@ async function listGiteeRepoCollection(
   token?: string,
   signal?: AbortSignal,
 ): Promise<{ items: Repo[]; total: number; incomplete: boolean }> {
-  const url = buildUrl(BASE, path, { page, per_page: perPage, access_token: token?.trim() });
-  let total: number | null = null;
-  const data = await requestJson<GiteeRepoRaw[]>(url, {
-    signal,
-    headers: authHeaders(token),
-    onHeaders: (headers) => {
-      total = headerNumber(headers, 'total_count') ?? headerNumber(headers, 'x-total-count');
-    },
-  });
-  const items = (Array.isArray(data) ? data : []).map(mapGiteeRepo);
-  return { items, total: total ?? items.length, incomplete: false };
+  const read = async (requestUrl: string) => {
+    let total: number | null = null;
+    const data = await requestJson<GiteeRepoRaw[]>(requestUrl, {
+      signal,
+      headers: authHeaders(token),
+      onHeaders: (headers) => {
+        total = headerNumber(headers, 'total_count') ?? headerNumber(headers, 'x-total-count');
+      },
+    });
+    return { data, total };
+  };
+  const finish = (data: GiteeRepoRaw[], total: number | null) => {
+    const items = (Array.isArray(data) ? data : []).map(mapGiteeRepo);
+    return { items, total: total ?? items.length, incomplete: false };
+  };
+  try {
+    const { data, total } = await read(buildUrl(BASE, path, { page, per_page: perPage }));
+    return finish(data, total);
+  } catch (error) {
+    if (!token?.trim() || !shouldRetryWithQueryToken(error)) throw error;
+    const { data, total } = await read(
+      buildUrl(BASE, path, { page, per_page: perPage, access_token: token.trim() }),
+    );
+    return finish(data, total);
+  }
 }
 
 /** List the public repositories of a Gitee user for the "user" search scope. */
@@ -395,15 +425,25 @@ export async function listGiteeOwnerRepos(
 export async function verifyGiteeRepoAccess(token: string, signal?: AbortSignal): Promise<boolean> {
   const value = token.trim();
   if (!value) return false;
-  const url = buildUrl(BASE, '/user/repos', {
-    page: 1,
-    per_page: 1,
-    access_token: value,
-  });
   try {
-    await requestJson<GiteeRepoRaw[]>(url, { signal, headers: authHeaders(value) });
+    await requestJson<GiteeRepoRaw[]>(
+      buildUrl(BASE, '/user/repos', { page: 1, per_page: 1 }),
+      { signal, headers: authHeaders(value) },
+    );
     return true;
   } catch (error) {
+    if (shouldRetryWithQueryToken(error)) {
+      try {
+        await requestJson<GiteeRepoRaw[]>(
+          buildUrl(BASE, '/user/repos', { page: 1, per_page: 1, access_token: value }),
+          { signal, headers: authHeaders(value) },
+        );
+        return true;
+      } catch (retryError) {
+        if (retryError instanceof ApiError && retryError.kind === 'auth') return false;
+        throw retryError;
+      }
+    }
     if (error instanceof ApiError && error.kind === 'auth') return false;
     throw error;
   }
@@ -669,15 +709,22 @@ export async function getGiteeStarred(
   token: string,
   signal?: AbortSignal,
 ): Promise<boolean> {
-  const url = buildUrl(BASE, `/user/starred/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`, {
-    access_token: token.trim(),
-  });
-  const status = await requestEmpty(url, {
-    headers: authHeaders(token),
-    signal,
-    okStatuses: [404],
-  });
-  return status === 204;
+  const path = `/user/starred/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`;
+  try {
+    const status = await requestEmpty(buildUrl(BASE, path), {
+      headers: authHeaders(token),
+      signal,
+      okStatuses: [404],
+    });
+    return status === 204;
+  } catch (error) {
+    if (!shouldRetryWithQueryToken(error)) throw error;
+    const status = await requestEmpty(
+      buildUrl(BASE, path, { access_token: token.trim() }),
+      { headers: authHeaders(token), signal, okStatuses: [404] },
+    );
+    return status === 204;
+  }
 }
 
 /** Star (PUT) or unstar (DELETE) a repository for the authenticated user. */
@@ -688,13 +735,21 @@ export async function setGiteeStarred(
   token: string,
   signal?: AbortSignal,
 ): Promise<void> {
-  const url = buildUrl(BASE, `/user/starred/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`, {
-    access_token: token.trim(),
-  });
-  await requestEmpty(url, {
-    method: starred ? 'PUT' : 'DELETE',
-    headers: authHeaders(token),
-    signal,
-    okStatuses: [304],
-  });
+  const path = `/user/starred/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`;
+  try {
+    await requestEmpty(buildUrl(BASE, path), {
+      method: starred ? 'PUT' : 'DELETE',
+      headers: authHeaders(token),
+      signal,
+      okStatuses: [304],
+    });
+  } catch (error) {
+    if (!shouldRetryWithQueryToken(error)) throw error;
+    await requestEmpty(buildUrl(BASE, path, { access_token: token.trim() }), {
+      method: starred ? 'PUT' : 'DELETE',
+      headers: authHeaders(token),
+      signal,
+      okStatuses: [304],
+    });
+  }
 }

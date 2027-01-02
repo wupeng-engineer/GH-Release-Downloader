@@ -3,6 +3,7 @@ import type { Mirror } from '../lib/types';
 import { isValidMirrorPrefix } from '../lib/mirror';
 import { store } from '../state/store';
 import { Icon } from './Icon';
+import { registerModalClose } from '../lib/modalStack';
 
 export interface MirrorEditorProps {
   mirror: Mirror | null;
@@ -19,11 +20,15 @@ export function MirrorEditor({ mirror, onClose }: MirrorEditorProps) {
   const [error, setError] = useState('');
 
   useEffect(() => {
+    const release = registerModalClose(onClose);
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      release();
+      window.removeEventListener('keydown', onKey);
+    };
   }, [onClose]);
 
   const submit = (e: FormEvent) => {

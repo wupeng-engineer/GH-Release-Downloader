@@ -2443,7 +2443,7 @@ body[data-page="guide"] .mobile-nav__panel a:not(.btn)[href="guide.html"] {
 
 .pickup__grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 18px;
   margin-top: clamp(32px, 4vw, 48px);
 }
@@ -2821,6 +2821,10 @@ body[data-page="guide"] .mobile-nav__panel a:not(.btn)[href="guide.html"] {
   .console__shots .screen-frame--float {
     right: -8px;
     width: 43%;
+  }
+
+  .pickup__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

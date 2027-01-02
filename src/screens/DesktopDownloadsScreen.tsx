@@ -396,7 +396,7 @@ export default function DesktopDownloadsScreen() {
           title={`为 ${active.assetName} 选择线路`}
           current={active.requestedMirror || active.mirrorId}
           onPick={(mirrorId) => {
-            store.retryTask(active.id, mirrorId);
+            store.retryTask(active.id, mirrorId ?? null);
             setPickingMirror(false);
             store.pushToast(mirrorId ? '已切换线路并重新开始下载' : '已按自动选路重新开始下载', 'ok');
           }}

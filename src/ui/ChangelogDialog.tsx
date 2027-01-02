@@ -4,6 +4,7 @@ import { APP_CHANGELOG_MARKDOWN } from '../lib/changelog';
 import { renderMarkdown } from '../lib/markdown';
 import { APP_VERSION } from '../state/settings';
 import { Icon } from './Icon';
+import { registerModalClose } from '../lib/modalStack';
 
 export function ChangelogDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -11,6 +12,7 @@ export function ChangelogDialog({ open, onClose }: { open: boolean; onClose: () 
 
   useEffect(() => {
     if (!open) return;
+    const release = registerModalClose(onClose);
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       event.preventDefault();
@@ -18,7 +20,10 @@ export function ChangelogDialog({ open, onClose }: { open: boolean; onClose: () 
     };
     window.addEventListener('keydown', onKeyDown);
     closeRef.current?.focus();
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      release();
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [open, onClose]);
 
   if (!open || typeof document === 'undefined') return null;

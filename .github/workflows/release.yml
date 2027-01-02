@@ -98,6 +98,19 @@ jobs:
           grep -q 'distributionUrl=https\\://services.gradle.org/distributions/gradle-8.11.1-bin.zip' android/gradle/wrapper/gradle-wrapper.properties
           grep -q 'distributionSha256Sum=f397b287023acdba1e9f6fc5ea72d22dd63669d59ed4a289a29b1a76eee151c6' android/gradle/wrapper/gradle-wrapper.properties
           chmod +x android/gradlew
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Verify version sync and release tag
+        shell: bash
+        run: |
+          node scripts/sync-version.mjs --check
+          PKG_VERSION=$(node -p "require('./package.json').version")
+          if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ "${GITHUB_REF_NAME}" != "v${PKG_VERSION}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match package.json version v${PKG_VERSION}"
+            exit 1
+          fi
+      - name: Unit tests
+        run: pnpm test
       - name: Prepare Android signing key
         shell: bash
         env:
@@ -121,19 +134,6 @@ jobs:
             fi
             echo "::warning::No Android keystore configured; falling back to debug signing. Configure ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD for production releases."
           fi
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-      - name: Verify version sync and release tag
-        shell: bash
-        run: |
-          node scripts/sync-version.mjs --check
-          PKG_VERSION=$(node -p "require('./package.json').version")
-          if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ "${GITHUB_REF_NAME}" != "v${PKG_VERSION}" ]; then
-            echo "::error::Tag ${GITHUB_REF_NAME} does not match package.json version v${PKG_VERSION}"
-            exit 1
-          fi
-      - name: Unit tests
-        run: pnpm test
       - name: Build Android APK
         run: pnpm android:build
         env:
@@ -167,7 +167,7 @@ jobs:
       - name: Install Tauri system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libdbus-1-dev pkg-config build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Verify version sync and release tag
@@ -181,6 +181,8 @@ jobs:
           fi
       - name: Unit tests
         run: pnpm test
+      - name: Rust license notices are current
+        run: pnpm notices:rust:check
       - name: Build Linux package
         run: |
           pnpm desktop:build
@@ -207,7 +209,7 @@ jobs:
           path: artifacts
           merge-multiple: true
       - name: Include license notices
-        run: cp LICENSE THIRD_PARTY_NOTICES.md artifacts/
+        run: cp LICENSE THIRD_PARTY_NOTICES.md RUST_THIRD_PARTY_NOTICES.md artifacts/
       - name: Generate checksums
         run: cd artifacts && sha256sum * > SHA256SUMS.txt
       - name: Create or update GitHub Release

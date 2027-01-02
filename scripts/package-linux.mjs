@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,8 +19,25 @@ if (!/^\d+\.\d+\.\d+$/.test(version)) fail(`package.json version 无效: "${vers
 const bundleDir = path.join(root, 'src-tauri', 'target', 'release', 'bundle', 'deb');
 if (!existsSync(bundleDir)) fail('缺少 Tauri Linux deb 构建产物，请先运行 pnpm desktop:build');
 
-const debName = readdirSync(bundleDir).find((name) => name.endsWith(`_${debArch}.deb`));
-if (!debName) fail(`未在 ${path.relative(root, bundleDir)} 中找到 ${debArch} 的 deb 包`);
+const debNames = readdirSync(bundleDir).filter(
+  (name) => name.endsWith(`_${version}_${debArch}.deb`),
+);
+if (debNames.length !== 1) {
+  fail(
+    debNames.length === 0
+      ? `未在 ${path.relative(root, bundleDir)} 中找到 ${version} ${debArch} 的 deb 包`
+      : `找到多个 ${version} ${debArch} 的 deb 包: ${debNames.join(', ')}`,
+  );
+}
+const debName = debNames[0];
+const debPath = path.join(bundleDir, debName);
+const control = spawnSync('dpkg-deb', ['-f', debPath, 'Version'], { encoding: 'utf8' });
+if (control.status !== 0) {
+  fail(`无法读取 deb 版本信息: ${(control.stderr || control.stdout || '').trim()}`);
+}
+if (control.stdout.trim() !== version) {
+  fail(`deb control Version 为 ${control.stdout.trim()}，与 package.json 的 ${version} 不一致`);
+}
 
 const releaseDir = path.join(root, 'release', 'linux');
 mkdirSync(releaseDir, { recursive: true });

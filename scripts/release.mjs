@@ -206,6 +206,10 @@ async function status(args) {
     if (major > 3 || (major === 3 && (minor > 0 || patch >= 7))) {
       assets.push('LICENSE', 'THIRD_PARTY_NOTICES.md');
     }
+    // v3.3.0 is the first release that ships the full Rust dependency notices.
+    if (major > 3 || (major === 3 && minor >= 3)) {
+      assets.push('RUST_THIRD_PARTY_NOTICES.md');
+    }
     // v3.2.0 was the last release before the Linux desktop build was added.
     if (major > 3 || (major === 3 && (minor > 2 || (minor === 2 && patch > 0)))) {
       assets.push(`GHRD-${version}-linux-x64.deb`);

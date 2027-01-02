@@ -2,6 +2,37 @@
 
 本文件记录 GH Release Downloader 的重要功能、修复与安全改动，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [3.3.0] - 2027-01-02
+
+### 新增
+
+- Linux x64 桌面端正式发布：Tauri `.deb`（Ubuntu / Debian），支持多线下载、断点续传、应用内更新与 SHA-256 校验。
+- Android 下载完成通知接入原生通知通道，并请求 Android 13+ 通知权限。
+
+### 安全
+
+- 桌面端更新改由 Rust 从官方最新 Release API 读取资产地址、大小与 SHA-256，渲染层不再提供可信摘要；下载后与安装前都会复核。
+- Tauri 配置生产/开发 CSP；桌面更新加入单飞锁、空闲超时、大小限制，并避免先删除再 rename 目标文件。
+- SHA-256 校验文件解析拒绝 SHA-512 截断与签名文件；安装包打包按当前版本精确选择产物并复核 deb 控制信息。
+- 下载与更新地址增加保留网段判断（基准测试、文档、6to4、NAT64、Teredo 等）。
+- 桌面下载/更新默认绕过系统代理以保持 DNS 固定校验有效；可通过 `GHRD_USE_SYSTEM_PROXY=1` 显式启用系统代理。
+- Android 打开文件时校验 MediaStore 路径必须位于应用下载目录。
+- Android 发布签名密钥改为在依赖安装与测试之后才解码，缩小密钥暴露步骤。
+- Gitee 常用接口改为优先使用 `Authorization` 头，旧接口拒绝时才回退 `access_token` 查询参数；搜索接口按官方要求保留查询参数。
+
+### 修复
+
+- 下载续传保存并校验 ETag / Last-Modified / 总长度，拒绝变化后的续传拼接；补充 `Content-Range` 终点、最终长度与压缩编码校验。
+- 修复探测阶段暂停无效、原生 checksum 请求无法取消、删除超时仍移除任务记录、订阅检查覆盖并发增删、选“自动选路”不清除固定线路。
+- 移动端仅 Wi‑Fi 下载在恢复网络后自动继续；桌面端不再展示无效的仅 Wi‑Fi 开关。
+- 确认框、镜像选择器、镜像编辑器、WebDAV 面板、更新日志和仓库说明弹窗支持 Escape 与 Android 返回键关闭。
+- Linux 桌面凭据通过 Secret Service 持久化，安装包声明 `libdbus-1-3` 运行时依赖；CI 的 tag 构建校验 CHANGELOG 当前版本。
+- 更新 Linux 支持状态、发布流水线、默认镜像与官网过期说明；移除软件官网链接的未知查询参数。
+- 更新官网与 README 的桌面端、移动端截图至 v3.3.0 当前界面。
+- 官网新增 Linux 平台下载入口、平台卡片与安装指南。
+- README 调整为产品介绍；构建、发布与 CI 文档迁移到 `BUILDING.md`，补充英文 [README.en.md](README.en.md) 与 [BUILDING.en.md](BUILDING.en.md)。
+- 补齐 npm 与 Rust 运行依赖的完整许可文本（`RUST_THIRD_PARTY_NOTICES.md`）、MirrorHub 署名与 Tauri 运行时说明。
+
 ## [3.2.0] - 2027-01-02
 
 ### 新增

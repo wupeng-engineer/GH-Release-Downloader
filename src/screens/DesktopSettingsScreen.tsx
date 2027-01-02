@@ -11,6 +11,7 @@ import { DskSidebar, DskStatusbar, DskTitlebar } from '../ui/DesktopShell';
 import { MirrorEditor } from '../ui/MirrorEditor';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { ChangelogDialog } from '../ui/ChangelogDialog';
+import { getBridge } from '../platform/bridge';
 import {
   APP_QQ_GROUP,
   APP_REPO_LABEL,
@@ -95,6 +96,7 @@ function mirrorBarValue(m: Mirror): number {
 
 export default function DesktopSettingsScreen() {
   const { settings, settingsSection, favorites, logs, subscriptions, rate, update, mirrorTesting, mirrorSourceLoading, mirrorSourceError } = useAppState();
+  const showWifiOnly = !getBridge().isDesktop;
   const [editor, setEditor] = useState<{ mirror: Mirror | null } | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
@@ -243,13 +245,13 @@ export default function DesktopSettingsScreen() {
                           </div>
                           <Stepper label="分段" value={settings.segments} min={1} max={8} onChange={(v) => store.updateSettings({ segments: v })} />
                         </div>
-                        <div className="dsk-row-between" style={{ borderTop: '1px solid var(--color-line-subtle)', paddingTop: 10 }}>
+                        {showWifiOnly && <div className="dsk-row-between" style={{ borderTop: '1px solid var(--color-line-subtle)', paddingTop: 10 }}>
                           <div>
                             <div className="dsk-label">仅 Wi-Fi 下载</div>
                             <div className="dsk-note-line">流量环境下任务自动暂停，恢复 Wi-Fi 后继续</div>
                           </div>
                           <Switch on={settings.onlyWifi} label="仅 Wi-Fi 下载" onClick={() => store.updateSettings({ onlyWifi: !settings.onlyWifi })} />
-                        </div>
+                        </div>}
                         <div className="dsk-row-between">
                           <div>
                             <div className="dsk-label">下载完成通知</div>
@@ -708,7 +710,7 @@ export default function DesktopSettingsScreen() {
           store.pushToast('设置已恢复默认');
         }}
       >
-        <p>下载、并发、镜像池、校验、通知与更新等选项将恢复默认值；下载目录、账户令牌、收藏、已下载文件与日志不会改变。</p>
+        <p>下载、并发、镜像池、校验、通知、主题、自动更新、订阅间隔与日志上限将恢复默认值；下载目录、账户令牌、收藏、已下载文件与日志记录不会改变。</p>
       </ConfirmDialog>
       <ConfirmDialog
         open={confirmResetMirrors}

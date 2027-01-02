@@ -89,22 +89,29 @@ export function parseChecksumFile(text: string, fileName?: string): string | nul
   const target = fileName?.trim().toLowerCase();
 
   for (const line of lines) {
-    const hexMatch = line.match(/[a-f0-9]{64}/i);
+    const hexMatch = line.match(/(?:^|[^0-9a-f])([0-9a-f]{64})(?![0-9a-f])/i);
     if (!hexMatch) continue;
-    const hex = hexMatch[0].toLowerCase();
+    const hex = hexMatch[1].toLowerCase();
     if (!target) return hex;
     const lower = line.toLowerCase();
     // BSD style: SHA256 (name) = hex
-    const bsd = lower.match(/sha256\s*\(([^)]+)\)\s*=/);
-    if (bsd && bsd[1].trim() === target) return hex;
+    const bsd = lower.match(/sha256\s*\(([^)]+)\)\s*=\s*([a-f0-9]{64})(?![0-9a-f])/);
+    if (bsd && filenameMatches(bsd[1], target)) return bsd[2];
     // GNU style: hex  name | hex *name
-    const gnu = lower.match(/^[a-f0-9]{64}\s+[* ]?(.+)$/);
-    if (gnu && gnu[1].trim() === target) return hex;
-    if (lower.includes(target)) return hex;
+    const gnu = lower.match(/^([a-f0-9]{64})(?![0-9a-f])\s+\*?(.+)$/);
+    if (gnu && filenameMatches(gnu[2], target)) return gnu[1];
   }
   // Single-hash file with no filename: accept it.
-  if (trailingPlainHash(lines)) return trailingPlainHash(lines);
+  if (!target && trailingPlainHash(lines)) return trailingPlainHash(lines);
   return null;
+}
+
+function filenameMatches(raw: string, target: string): boolean {
+  const value = raw.trim().toLowerCase();
+  if (!value) return false;
+  if (value === target) return true;
+  const base = value.split(/[\\/]/).pop() ?? '';
+  return base === target;
 }
 
 function trailingPlainHash(lines: string[]): string | null {
@@ -116,20 +123,21 @@ function trailingPlainHash(lines: string[]): string | null {
 
 export function checksumFileNameFor(assetName: string): string[] {
   const base = assetName.toLowerCase();
-  return [`${base}.sha256`, `${base}.sha256sum`, `${base}.sha512`, `${base}.sha256.txt`, `${base}.md5`, 'checksums.txt', 'sha256sums', 'sha256sums.txt', 'sha256.txt'];
+  return [`${base}.sha256`, `${base}.sha256sum`, `${base}.sha256.txt`, 'checksums.txt', 'sha256sums', 'sha256sums.txt', 'sha256.txt'];
 }
 
 /** Find a checksum sibling asset that likely covers `assetName`. */
 export function findChecksumSibling<T extends { name: string }>(assetName: string, assets: T[]): T | null {
   const base = assetName.toLowerCase();
   const candidates = assets.filter((a) => a.name.toLowerCase() !== base);
-  // exact `<asset>.sha256` or `<asset>.sha256sum`
-  for (const suffix of ['.sha256', '.sha256sum', '.sha512', '.md5']) {
+  // Exact SHA-256 sidecar first; signatures and other digest algorithms are not
+  // valid verification sources for the SHA-256 checker.
+  for (const suffix of ['.sha256', '.sha256sum', '.sha256.txt']) {
     const hit = candidates.find((a) => a.name.toLowerCase() === `${base}${suffix}`);
     if (hit) return hit;
   }
   return (
-    candidates.find((a) => /(sha256sums?|checksums?|sha256\.txt)(\.txt)?$/i.test(a.name) || /\.sha256$/i.test(a.name)) ?? null
+    candidates.find((a) => /^(?:sha256sums?|checksums?|sha256)(?:\.txt)?$/i.test(a.name)) ?? null
   );
 }
 

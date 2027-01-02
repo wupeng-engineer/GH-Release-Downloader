@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './Icon';
+import { registerModalClose } from '../lib/modalStack';
 
 export interface RepoDescriptionProps {
   /** Raw repository description. Newlines and very long tokens are preserved safely. */
@@ -25,6 +26,7 @@ export function RepoDescription({
 
   useEffect(() => {
     if (!open) return;
+    const release = registerModalClose(() => setOpen(false));
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       event.preventDefault();
@@ -33,6 +35,7 @@ export function RepoDescription({
     window.addEventListener('keydown', onKeyDown);
     closeRef.current?.focus();
     return () => {
+      release();
       window.removeEventListener('keydown', onKeyDown);
       triggerRef.current?.focus();
     };

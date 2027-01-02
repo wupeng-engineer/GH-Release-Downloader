@@ -435,6 +435,32 @@ describe('download engine range fallback', () => {
 });
 
 describe('download retry progress', () => {
+  it('clears the pinned source when retrying with auto routing', async () => {
+    const mirror = fixtureMirror();
+    const task = fixtureTask('retry-auto', {
+      status: 'failed',
+      receivedBytes: 300 * 1024,
+      totalBytes: SIZE,
+      requestedMirror: mirror.id,
+      mirrorId: mirror.id,
+      mirrorHost: mirror.host,
+    });
+    const events: EngineEvents = {
+      update: (_id, patch) => { Object.assign(task, patch); },
+      log: () => undefined,
+      notify: () => undefined,
+    };
+    stubBrowserWindow();
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => undefined)));
+    const engine = createEngine(events, fixtureSettings(mirror), () => task);
+
+    engine.retry(task.id, null);
+
+    expect(task.requestedMirror).toBeUndefined();
+    expect(task.receivedBytes).toBe(300 * 1024);
+    engine.dispose();
+  });
+
   it('keeps the partial progress when retrying a failed download without changing source', async () => {
     const mirror = fixtureMirror();
     const task = fixtureTask('retry-resume', {
@@ -556,6 +582,32 @@ describe('download retry progress', () => {
 });
 
 describe('download task cleanup', () => {
+  it('pauses an in-flight range probe instead of ignoring the pause', async () => {
+    const mirror = fixtureMirror();
+    const task = fixtureTask('pause-probe', { status: 'queued' });
+    const events: EngineEvents = {
+      update: (_id, patch) => { Object.assign(task, patch); },
+      log: () => undefined,
+      notify: () => undefined,
+    };
+    const fetchMock = vi.fn((_input: RequestInfo | URL, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
+      const signal = init?.signal;
+      const abort = () => reject(new DOMException('Aborted', 'AbortError'));
+      if (signal?.aborted) abort();
+      else signal?.addEventListener('abort', abort, { once: true });
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+    stubBrowserWindow();
+    const engine = createEngine(events, fixtureSettings(mirror), () => task);
+    engine.startQueued(task.id);
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+
+    engine.pause(task.id);
+
+    expect(task.status).toBe('paused');
+    engine.dispose();
+  });
+
   it('cancels an in-flight range probe and does not hang while removing', async () => {
     const mirror = fixtureMirror();
     const task = fixtureTask('remove-probe', { status: 'queued' });

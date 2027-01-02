@@ -60,7 +60,7 @@ describe('gitee repository star', () => {
     vi.unstubAllGlobals();
   });
 
-  it('uses the authenticated star endpoints and keeps the access token in the query only for Gitee', async () => {
+  it('uses header auth for Gitee star endpoints', async () => {
     const requests: Array<{ url: string; method: string; auth: string }> = [];
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(String(input));
@@ -79,11 +79,31 @@ describe('gitee repository star', () => {
     const check = new URL(requests[0].url);
     expect(check.origin).toBe('https://gitee.com');
     expect(check.pathname).toBe('/api/v5/user/starred/owner/repo');
-    expect(check.searchParams.get('access_token')).toBe('gitee-token');
+    expect(check.searchParams.has('access_token')).toBe(false);
     expect(requests[0].auth).toBe('token gitee-token');
 
     await setGiteeStarred('owner', 'repo', true, 'gitee-token');
     expect(requests[2].method).toBe('PUT');
+  });
+
+  it('falls back to the query token when Gitee rejects header auth', async () => {
+    const requests: URL[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      requests.push(url);
+      if (!url.searchParams.has('access_token')) {
+        return new Response('{"message":"401 Unauthorized"}', {
+          status: 401,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response(null, { status: 204 });
+    }));
+
+    await expect(getGiteeStarred('owner', 'repo', 'gitee-token')).resolves.toBe(true);
+    expect(requests).toHaveLength(2);
+    expect(requests[0].searchParams.has('access_token')).toBe(false);
+    expect(requests[1].searchParams.get('access_token')).toBe('gitee-token');
   });
 });
 
@@ -148,7 +168,7 @@ describe('gitee repository search', () => {
     expect(requests[0]).not.toContain('access_token');
   });
 
-  it('lists organization repositories with the token in the query', async () => {
+  it('lists organization repositories without exposing the token in the URL', async () => {
     const requests: string[] = [];
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
       const url = new URL(String(input));
@@ -168,7 +188,36 @@ describe('gitee repository search', () => {
     const result = await listGiteeOrgRepos('dromara', 1, 100, 'gitee-token');
     expect(result.total).toBe(95);
     expect(requests[0]).toContain('/api/v5/orgs/dromara/repos');
-    expect(requests[0]).toContain('access_token=gitee-token');
+    expect(requests[0]).not.toContain('access_token');
+  });
+
+  it('falls back to query auth for organization listings when needed', async () => {
+    const requests: URL[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      requests.push(url);
+      if (!url.searchParams.has('access_token')) {
+        return new Response('{"message":"401 Unauthorized"}', {
+          status: 401,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify([{
+        id: 3,
+        full_name: 'dromara/sa-token',
+        name: 'sa-token',
+        owner: { login: 'dromara' },
+      }]), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }));
+
+    const result = await listGiteeOrgRepos('dromara', 1, 100, 'gitee-token');
+    expect(result.items).toHaveLength(1);
+    expect(requests).toHaveLength(2);
+    expect(requests[0].searchParams.has('access_token')).toBe(false);
+    expect(requests[1].searchParams.get('access_token')).toBe('gitee-token');
   });
 
   it('falls back to organization repositories for an owner with no user endpoint', async () => {
@@ -200,11 +249,11 @@ describe('gitee repository search', () => {
     expect(page.hasMore).toBe(false);
   });
 
-  it('uses the token query for repository detail requests', async () => {
-    const requests: string[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+  it('uses header auth for repository detail requests', async () => {
+    const requests: Array<{ url: string; auth: string }> = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(String(input));
-      requests.push(url.toString());
+      requests.push({ url: url.toString(), auth: new Headers(init?.headers).get('Authorization') ?? '' });
       return new Response(JSON.stringify({
         id: 4,
         full_name: 'owner/repo',
@@ -217,8 +266,38 @@ describe('gitee repository search', () => {
     }));
 
     await getGiteeRepo('owner', 'repo', 'gitee-token');
-    expect(requests[0]).toContain('/api/v5/repos/owner/repo');
-    expect(requests[0]).toContain('access_token=gitee-token');
+    expect(requests[0].url).toContain('/api/v5/repos/owner/repo');
+    expect(requests[0].url).not.toContain('access_token');
+    expect(requests[0].auth).toBe('token gitee-token');
+  });
+
+  it('falls back to the query token for repository detail when needed', async () => {
+    const requests: URL[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      requests.push(url);
+      if (!url.searchParams.has('access_token')) {
+        return new Response('{"message":"401 Unauthorized"}', {
+          status: 401,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify({
+        id: 4,
+        full_name: 'owner/repo',
+        name: 'repo',
+        owner: { login: 'owner' },
+      }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }));
+
+    const repo = await getGiteeRepo('owner', 'repo', 'gitee-token');
+    expect(repo.fullName).toBe('owner/repo');
+    expect(requests).toHaveLength(2);
+    expect(requests[0].searchParams.has('access_token')).toBe(false);
+    expect(requests[1].searchParams.get('access_token')).toBe('gitee-token');
   });
 
   it('detects whether a token can read repositories', async () => {

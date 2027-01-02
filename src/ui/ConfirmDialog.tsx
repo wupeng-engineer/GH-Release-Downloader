@@ -1,5 +1,6 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { Icon } from './Icon';
+import { registerModalClose } from '../lib/modalStack';
 
 export interface ConfirmDialogProps {
   open: boolean;
@@ -25,6 +26,27 @@ export function ConfirmDialog({
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
+  const cancelRef = useRef<HTMLButtonElement | null>(null);
+  const onCancelRef = useRef(onCancel);
+  onCancelRef.current = onCancel;
+  useEffect(() => {
+    if (!open) return;
+    const previous = document.activeElement as HTMLElement | null;
+    cancelRef.current?.focus();
+    const release = registerModalClose(() => onCancelRef.current());
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onCancelRef.current();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      release();
+      window.removeEventListener('keydown', onKey);
+      previous?.focus?.();
+    };
+  }, [open]);
   if (!open) return null;
   const titleId = `confirm-${Math.abs(hash(title))}-title`;
   return (
@@ -35,7 +57,7 @@ export function ConfirmDialog({
         <h2 id={titleId}>{title}</h2>
         {children ? <div className="dialog-body">{children}</div> : null}
         <div className="dialog-actions">
-          <button className="btn btn--ghost" type="button" onClick={onCancel}>{cancelLabel}</button>
+          <button ref={cancelRef} className="btn btn--ghost" type="button" onClick={onCancel}>{cancelLabel}</button>
           <button className={`btn ${danger ? 'btn--danger' : 'btn--primary'}`} type="button" onClick={onConfirm}>{confirmLabel}</button>
         </div>
       </section>

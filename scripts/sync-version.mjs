@@ -10,6 +10,7 @@ const gradlePath = path.join(root, 'android', 'app', 'build.gradle');
 const tauriConfPath = path.join(root, 'src-tauri', 'tauri.conf.json');
 const cargoPath = path.join(root, 'src-tauri', 'Cargo.toml');
 const cargoLockPath = path.join(root, 'src-tauri', 'Cargo.lock');
+const changelogPath = path.join(root, 'CHANGELOG.md');
 const rawArgs = process.argv.slice(2);
 const flags = new Set(rawArgs);
 const checkOnly = flags.has('--check');
@@ -23,7 +24,7 @@ function fail(message) {
 if (flags.has('--help') || flags.has('-h')) {
   console.log(`用法:
   node scripts/sync-version.mjs           以 package.json 为准同步 src/lib/version.ts、src-tauri/tauri.conf.json、src-tauri/Cargo.toml 与 src-tauri/Cargo.lock
-  node scripts/sync-version.mjs --check   校验生成文件是否已同步（CI 使用）
+  node scripts/sync-version.mjs --check   校验生成文件是否已同步，且 CHANGELOG 包含当前版本（CI 使用）
   node scripts/sync-version.mjs --tag     同步后按 package.json 版本创建 v<version> git tag（要求 CHANGELOG 已包含当前版本）
 
 版本号唯一来源：package.json 的 version（MAJOR.MINOR.PATCH）。
@@ -93,6 +94,15 @@ const cargoLockAfter = cargoLockBefore === null ? null : cargoLockBefore.replace
 
 const tag = `v${version}`;
 
+function ensureChangelogEntry() {
+  if (!existsSync(changelogPath)) fail('缺少 CHANGELOG.md，无法确认当前版本已写入更新日志');
+  const changelog = readFileSync(changelogPath, 'utf8');
+  const versionEntry = new RegExp(`^## \\[${version.replace(/\./g, '\\.')}\\]`, 'm');
+  if (!versionEntry.test(changelog)) {
+    fail(`CHANGELOG.md 缺少当前版本条目 ## [${version}]；请先更新更新日志`);
+  }
+}
+
 if (checkOnly) {
   if (synced !== current) {
     fail(`src/lib/version.ts 与 package.json 不一致。请先运行: pnpm version:sync`);
@@ -106,6 +116,7 @@ if (checkOnly) {
   if (cargoLockAfter !== cargoLockBefore) {
     fail('src-tauri/Cargo.lock 与 package.json 版本不一致。请先运行: pnpm version:sync');
   }
+  ensureChangelogEntry();
   console.log(`[version] 版本一致: ${tag} (Android versionCode ${versionCode})`);
   process.exit(0);
 }
@@ -140,13 +151,7 @@ if (status.status !== 0) fail(`无法检查 git 状态: ${status.stderr || statu
 if (status.stdout.trim()) {
   fail('工作区有未提交改动。请先提交版本同步结果，再运行 pnpm version:tag');
 }
-const changelogPath = path.join(root, 'CHANGELOG.md');
-if (!existsSync(changelogPath)) fail('缺少 CHANGELOG.md，无法确认最新修改已写入更新日志');
-const changelog = readFileSync(changelogPath, 'utf8');
-const versionEntry = new RegExp(`^## \\[${version.replace(/\./g, '\\.')}\\]`, 'm');
-if (!versionEntry.test(changelog)) {
-  fail(`CHANGELOG.md 缺少当前版本条目 ## [${version}]；请先更新并提交更新日志，再创建 tag`);
-}
+ensureChangelogEntry();
 const existing = spawnSync('git', ['rev-parse', '--verify', '--quiet', `refs/tags/${tag}`], { cwd: root, encoding: 'utf8' });
 if (existing.status === 0) fail(`tag ${tag} 已存在，请先提升 package.json 版本`);
 const created = spawnSync('git', ['tag', tag], { cwd: root, encoding: 'utf8' });

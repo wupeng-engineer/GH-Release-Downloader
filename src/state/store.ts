@@ -93,7 +93,8 @@ import {
 } from '../lib/update';
 
 import { inferAssetKind, inferPlatform, platformSummary } from '../lib/platform';
-import { digestSourceLabel } from '../lib/verify';
+import { digestSourceLabel, findChecksumSibling } from '../lib/verify';
+import { closeTopModal } from '../lib/modalStack';
 import { DEFAULT_SETTINGS, loadSettings, persistSettings } from './settings';
 
 export type SettingsSection =
@@ -505,13 +506,9 @@ function taskFromAsset(
   siblings: Asset[],
   demo = false,
 ): DownloadTask {
-  const checksumSibling = siblings.find(
-    (a) =>
-      a.id !== asset.id &&
-      a.kind === 'checksum' &&
-      (a.name.includes(asset.name) ||
-        asset.name.split('.').slice(0, -1).join('.').length > 0 &&
-          (a.name === `${asset.name}.sha256` || a.name.endsWith('.checksums') || a.name.endsWith('.sha256.txt'))),
+  const checksumSibling = findChecksumSibling(
+    asset.name,
+    siblings.filter((a) => a.id !== asset.id && a.kind === 'checksum'),
   );
   const hasDigest = Boolean(asset.digest);
   const digestSource = hasDigest ? asset.digestSource ?? 'digest' : checksumSibling ? 'checksums' : 'none';
@@ -1882,6 +1879,7 @@ export class Store {
    * 返回 true 表示已消费（关闭弹窗/浮层或返回上一层路由），false 则允许系统退出应用。
    */
   handleBackGesture(): boolean {
+    if (closeTopModal()) return true;
     if (this.state.update.modalOpen) {
       this.dismissUpdateModal();
       return true;
@@ -2176,7 +2174,7 @@ export class Store {
     this.engine.resume(taskId);
   }
 
-  retryTask(taskId: string, mirrorId?: string): void {
+  retryTask(taskId: string, mirrorId?: string | null): void {
     const task = this.state.tasks.find((t) => t.id === taskId);
     if (!task) return;
     if (task.demo) {
@@ -2225,8 +2223,11 @@ export class Store {
       return;
     }
     const cleaned = await this.engine.remove(taskId);
+    if (!cleaned) {
+      this.pushToast('任务仍在停止或本地文件未能清理，已保留记录，请稍后重试', 'warn');
+      return;
+    }
     this.removeTaskState(taskId);
-    if (!cleaned) this.pushToast('任务已删除，但本地文件未能完全清理，请手动检查', 'warn');
   }
 
   private removeTaskState(taskId: string): void {
@@ -2549,10 +2550,12 @@ export class Store {
   async checkSubscriptions(): Promise<void> {
     if (this.state.subscriptionsChecking) return;
     this.setState({ subscriptionsChecking: true });
-    const subscriptions: Subscription[] = [];
+    const snapshot = [...this.state.subscriptions];
     let updated = 0;
-    for (const sub of this.state.subscriptions) {
-      let latestTag = sub.latestTag;
+    for (const sub of snapshot) {
+      const currentBeforeCheck = this.state.subscriptions.find((item) => item.id === sub.id);
+      if (!currentBeforeCheck) continue;
+      let latestTag = currentBeforeCheck.latestTag;
       let latestAsset: Asset | undefined;
       try {
         const token = sub.host === 'github' ? this.state.settings.githubToken : this.state.settings.giteeToken;
@@ -2569,10 +2572,15 @@ export class Store {
       } catch {
         /* keep previous tag */
       }
-      const next: Subscription = {
-        ...sub,
+      // The user may remove, ignore or add subscriptions while this async
+      // check is running. Merge only this item into the latest state instead
+      // of replacing the whole list at the end.
+      const currentAfterFetch = this.state.subscriptions.find((item) => item.id === sub.id);
+      if (!currentAfterFetch) continue;
+      const merged: Subscription = {
+        ...currentAfterFetch,
         latestTag,
-        hasUpdate: latestTag !== sub.trackedTag && latestTag !== sub.ignoredTag,
+        hasUpdate: latestTag !== currentAfterFetch.trackedTag && latestTag !== currentAfterFetch.ignoredTag,
         lastCheckedAt: Date.now(),
         ...(latestAsset
           ? {
@@ -2582,13 +2590,17 @@ export class Store {
             }
           : {}),
       };
-      if (next.hasUpdate !== sub.hasUpdate || next.latestTag !== sub.latestTag) updated += 1;
-      subscriptions.push(next);
+      if (merged.hasUpdate !== currentAfterFetch.hasUpdate || merged.latestTag !== currentAfterFetch.latestTag) updated += 1;
+      const subscriptions = this.state.subscriptions.map((item) => (
+        item.id === merged.id ? merged : item
+      ));
+      saveStored(APP_KEY.subscriptions, subscriptions);
+      this.setState({ subscriptions });
     }
-    saveStored(APP_KEY.subscriptions, subscriptions);
-    this.setState({ subscriptions, subscriptionsChecking: false, lastSubCheckAt: Date.now() });
-    this.addLog('i', 'Subscription', `检查 ${subscriptions.length} 条订阅`, `更新 ${updated} 条 · 间隔 ${this.state.settings.subscriptionIntervalHours}h`);
-    this.pushToast(`订阅检查完成 · ${subscriptions.filter((s) => s.hasUpdate).length} 个新版本`);
+    const current = this.state.subscriptions;
+    this.setState({ subscriptionsChecking: false, lastSubCheckAt: Date.now() });
+    this.addLog('i', 'Subscription', `检查 ${current.length} 条订阅`, `更新 ${updated} 条 · 间隔 ${this.state.settings.subscriptionIntervalHours}h`);
+    this.pushToast(`订阅检查完成 · ${current.filter((s) => s.hasUpdate).length} 个新版本`);
   }
 
   markSubscriptionViewed(id: string): void {
@@ -3542,7 +3554,6 @@ export class Store {
       return;
     }
     const seq = ++this.updateSeq;
-    const bridge = await this.ensureUpdateReady();
     this.patchUpdate({
       phase: 'checking',
       error: null,
@@ -3550,6 +3561,7 @@ export class Store {
       modalOpen: manual ? true : this.state.update.modalOpen,
     });
     try {
+      const bridge = await this.ensureUpdateReady();
       const release: AppUpdateRelease = await fetchLatestAppRelease({
         token: this.state.settings.githubToken || undefined,
       });
@@ -3621,7 +3633,14 @@ export class Store {
   }
 
   async downloadAppUpdate(): Promise<void> {
-    const bridge = await this.ensureUpdateReady();
+    let bridge: GhdrBridge;
+    try {
+      bridge = await this.ensureUpdateReady();
+    } catch (err) {
+      const raw = err instanceof Error ? err.message : String(err);
+      this.patchUpdate({ phase: 'error', error: raw, message: '更新准备失败', modalOpen: true });
+      return;
+    }
     const update = this.state.update;
     if (!update.latest || !update.hasUpdate || !update.asset) {
       if (update.mode === 'web') this.openUpdatePage();
@@ -3691,9 +3710,7 @@ export class Store {
         await bridge.desktopUpdateDownload({
           mode: 'full',
           url: asset.url,
-          fileName: asset.name,
           urls: updateUrls,
-          expectedDigest: asset.digest,
         });
       }
     } catch (err) {
@@ -3711,7 +3728,14 @@ export class Store {
   }
 
   async installAppUpdate(): Promise<void> {
-    const bridge = await this.ensureUpdateReady();
+    let bridge: GhdrBridge;
+    try {
+      bridge = await this.ensureUpdateReady();
+    } catch (err) {
+      const raw = err instanceof Error ? err.message : String(err);
+      this.patchUpdate({ phase: 'error', error: raw, message: '更新准备失败', modalOpen: true });
+      return;
+    }
     const update = this.state.update;
     if (update.mode === 'web') {
       this.openUpdatePage();

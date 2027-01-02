@@ -8,6 +8,9 @@ import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
@@ -23,7 +26,12 @@ import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
+import com.getcapacitor.PermissionState;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
+import androidx.core.app.NotificationCompat;
+import androidx.core.app.NotificationManagerCompat;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -44,9 +52,15 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-@CapacitorPlugin(name = "FileSaver")
+@CapacitorPlugin(
+    name = "FileSaver",
+    permissions = {
+        @Permission(alias = "notifications", strings = { Manifest.permission.POST_NOTIFICATIONS })
+    }
+)
 public class FileSaverPlugin extends Plugin {
     private static final String DOWNLOAD_SUBDIR = "GHReleaseDownloader";
+    private static final String NOTIFICATION_CHANNEL = "ghrd-downloads";
     private static final long STALE_TEMP_MS = 24L * 60 * 60 * 1000;
     private static final String LOG_DIR = "logs";
     private static final String LOG_FILE = "runtime.log";
@@ -178,6 +192,73 @@ public class FileSaverPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void showNotification(PluginCall call) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+            && getPermissionState("notifications") != PermissionState.GRANTED) {
+            requestPermissionForAlias("notifications", call, "notificationPermissionCallback");
+            return;
+        }
+        postNotification(call);
+    }
+
+    @PermissionCallback
+    private void notificationPermissionCallback(PluginCall call) {
+        if (getPermissionState("notifications") != PermissionState.GRANTED) {
+            call.resolve();
+            return;
+        }
+        postNotification(call);
+    }
+
+    private void postNotification(PluginCall call) {
+        try {
+            Context context = getContext();
+            String title = call.getString("title", "");
+            String body = call.getString("body", "");
+            if (title == null || title.trim().isEmpty()) title = "GH Release Downloader";
+            if (body == null) body = "";
+            if (title.length() > 120) title = title.substring(0, 120);
+            if (body.length() > 600) body = body.substring(0, 600);
+
+            NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (manager == null) {
+                call.resolve();
+                return;
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                NotificationChannel channel = new NotificationChannel(
+                    NOTIFICATION_CHANNEL,
+                    "下载通知",
+                    NotificationManager.IMPORTANCE_DEFAULT
+                );
+                channel.setDescription("下载完成与校验结果");
+                manager.createNotificationChannel(channel);
+            }
+
+            Intent launch = context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
+            NotificationCompat.Builder builder = new NotificationCompat.Builder(context, NOTIFICATION_CHANNEL)
+                .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
+                .setAutoCancel(true)
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT);
+            if (launch != null) {
+                int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) flags |= PendingIntent.FLAG_IMMUTABLE;
+                builder.setContentIntent(PendingIntent.getActivity(context, 0, launch, flags));
+            }
+            NotificationManagerCompat.from(context).notify(
+                (int) (System.currentTimeMillis() & 0x7fffffff),
+                builder.build()
+            );
+            call.resolve();
+        } catch (Exception error) {
+            call.resolve();
+        }
+    }
+
+    @PluginMethod
     public void openFile(PluginCall call) {
         String target = call.getString("target", "");
         if (target == null) target = "";
@@ -240,22 +321,7 @@ public class FileSaverPlugin extends Plugin {
                     call.reject("不允许删除下载目录之外的媒体项");
                     return;
                 }
-                String relativePath = null;
-                try (Cursor cursor = resolver.query(
-                    uri,
-                    new String[]{MediaStore.MediaColumns.RELATIVE_PATH},
-                    null,
-                    null,
-                    null
-                )) {
-                    if (cursor != null && cursor.moveToFirst()) relativePath = cursor.getString(0);
-                } catch (Exception error) {
-                    call.reject("无法确认文件所在目录，未执行删除");
-                    return;
-                }
-                String normalizedRelative = relativePath == null ? "" : relativePath.replace('\\', '/');
-                if (!(normalizedRelative.equals("Download/" + DOWNLOAD_SUBDIR)
-                    || normalizedRelative.startsWith("Download/" + DOWNLOAD_SUBDIR + "/"))) {
+                if (!isAllowedMediaUri(resolver, uri)) {
                     call.reject("不允许删除下载目录之外的文件");
                     return;
                 }
@@ -332,7 +398,8 @@ public class FileSaverPlugin extends Plugin {
             String path = uri.getPath();
             if ("media".equals(uri.getAuthority())
                 && path != null
-                && path.startsWith("/external/downloads/")) {
+                && path.startsWith("/external/downloads/")
+                && isAllowedMediaUri(resolver, uri)) {
                 return uri;
             }
             return null;
@@ -366,16 +433,14 @@ public class FileSaverPlugin extends Plugin {
             name = slash >= 0 ? relative.substring(slash + 1) : relative;
         }
         if (!name.isEmpty()) {
-            String relDir = "";
+            String relDir = "Download/" + DOWNLOAD_SUBDIR + "/";
             int slash = relative.lastIndexOf('/');
-            if (slash > 0) relDir = "Download/" + DOWNLOAD_SUBDIR + "/" + relative.substring(0, slash + 1);
-            String selection = MediaStore.MediaColumns.DISPLAY_NAME + "=?";
+            if (slash > 0) relDir += relative.substring(0, slash + 1);
+            String selection = MediaStore.MediaColumns.DISPLAY_NAME + "=? AND "
+                + MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ?";
             List<String> args = new ArrayList<>();
             args.add(name);
-            if (!relDir.isEmpty()) {
-                selection += " AND " + MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ?";
-                args.add(relDir + "%");
-            }
+            args.add(relDir + "%");
             try (Cursor cursor = resolver.query(
                 MediaStore.Downloads.EXTERNAL_CONTENT_URI,
                 new String[]{MediaStore.MediaColumns._ID},
@@ -391,6 +456,24 @@ public class FileSaverPlugin extends Plugin {
             }
         }
         return null;
+    }
+
+    private boolean isAllowedMediaUri(ContentResolver resolver, Uri uri) {
+        String relativePath = null;
+        try (Cursor cursor = resolver.query(
+            uri,
+            new String[]{MediaStore.MediaColumns.RELATIVE_PATH},
+            null,
+            null,
+            null
+        )) {
+            if (cursor != null && cursor.moveToFirst()) relativePath = cursor.getString(0);
+        } catch (Exception error) {
+            return false;
+        }
+        String normalized = relativePath == null ? "" : relativePath.replace('\\', '/');
+        return normalized.equals("Download/" + DOWNLOAD_SUBDIR)
+            || normalized.startsWith("Download/" + DOWNLOAD_SUBDIR + "/");
     }
 
     private static boolean isInside(File parent, File child) {

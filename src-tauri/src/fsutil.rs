@@ -207,6 +207,14 @@ pub fn part_path(file_path: &Path) -> PathBuf {
     PathBuf::from(os)
 }
 
+/// Metadata used to safely resume a partial download from the same upstream
+/// file version (ETag / Last-Modified / total length).
+pub fn part_meta_path(part_path: &Path) -> PathBuf {
+    let mut os = part_path.to_path_buf().into_os_string();
+    os.push(".meta");
+    PathBuf::from(os)
+}
+
 pub async fn sha256_file(path: &Path) -> Result<String, String> {
     use tokio::io::AsyncReadExt;
 
@@ -277,5 +285,6 @@ mod tests {
         #[cfg(not(windows))]
         let file = Path::new("/data/app.exe");
         assert!(part_path(file).ends_with("app.exe.part"));
+        assert!(part_meta_path(&part_path(file)).ends_with("app.exe.part.meta"));
     }
 }

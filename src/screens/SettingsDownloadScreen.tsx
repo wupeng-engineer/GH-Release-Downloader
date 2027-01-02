@@ -8,6 +8,7 @@ import { MirrorEditor } from '../ui/MirrorEditor';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { formatDateTime } from '../lib/format';
 import { DEFAULT_MIRROR_SOURCE_URL } from '../lib/mirrorSource';
+import { getBridge } from '../platform/bridge';
 
 const PLATFORM_OPTIONS: { value: AccountPlatform; label: string }[] = [
   { value: 'all', label: '全部平台' },
@@ -29,6 +30,7 @@ function signalClass(mirror: Mirror): 'good' | 'mid' | 'bad' {
 
 export default function SettingsDownloadScreen() {
   const { settings, mirrorTesting, mirrorSourceLoading, mirrorSourceError } = useAppState();
+  const showWifiOnly = !getBridge().isDesktop;
   const [editor, setEditor] = useState<{ mirror: Mirror | null } | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [resetConfirm, setResetConfirm] = useState<'dir' | 'all' | 'mirrors' | null>(null);
@@ -124,13 +126,13 @@ export default function SettingsDownloadScreen() {
                 <button type="button" aria-label="增加分段" onClick={() => update({ segments: Math.min(16, settings.segments + 1) })}>+</button>
               </span>
             </div>
-            <div className="switch-row">
+            {showWifiOnly && <div className="switch-row">
               <div className="switch-main">
                 <div className="switch-title">仅 Wi-Fi 下载</div>
                 <div className="switch-sub">流量环境下任务自动暂停，恢复 Wi-Fi 后继续</div>
               </div>
               <button className={`switch ${settings.onlyWifi ? 'is-on' : ''}`} type="button" role="switch" aria-checked={settings.onlyWifi} aria-label="仅 Wi-Fi 下载" onClick={() => update({ onlyWifi: !settings.onlyWifi })} />
-            </div>
+            </div>}
             <div className="switch-row">
               <div className="switch-main">
                 <div className="switch-title">下载完成通知</div>
@@ -304,7 +306,7 @@ export default function SettingsDownloadScreen() {
       {editor && <MirrorEditor mirror={editor.mirror} onClose={() => setEditor(null)} />}
       <ConfirmDialog
         open={resetConfirm !== null}
-        title={resetConfirm === 'dir' ? '恢复默认下载目录？' : resetConfirm === 'mirrors' ? '恢复默认镜像线路？' : '恢复默认下载设置？'}
+        title={resetConfirm === 'dir' ? '恢复默认下载目录？' : resetConfirm === 'mirrors' ? '恢复默认镜像线路？' : '恢复默认设置？'}
         confirmLabel="恢复默认"
         onCancel={() => setResetConfirm(null)}
         onConfirm={() => {
@@ -315,12 +317,12 @@ export default function SettingsDownloadScreen() {
             store.resetMirrors();
           } else {
             store.resetSettings();
-            store.pushToast('下载设置已恢复默认');
+            store.pushToast('设置已恢复默认');
           }
           setResetConfirm(null);
         }}
       >
-        <p>{resetConfirm === 'dir' ? '下载目录将恢复为默认的 Download/GHReleaseDownloader/，已下载的文件不会被移动或删除。' : resetConfirm === 'mirrors' ? '镜像池将恢复为内置的已校验线路，自定义与导入的线路会被移除；直连回退始终保留。' : '下载、并发、镜像池、校验与通知设置都将恢复默认值，自定义镜像线路也会被重置。'}</p>
+        <p>{resetConfirm === 'dir' ? '下载目录将恢复为默认的 Download/GHReleaseDownloader/，已下载的文件不会被移动或删除。' : resetConfirm === 'mirrors' ? '镜像池将恢复为内置的已校验线路，自定义与导入的线路会被移除；直连回退始终保留。' : '下载、并发、镜像池、校验、通知、主题、自动更新、订阅间隔与日志上限都将恢复默认值，自定义镜像线路也会被重置；下载目录、账户令牌、收藏与已下载文件不会改变。'}</p>
       </ConfirmDialog>
     </div>
   );

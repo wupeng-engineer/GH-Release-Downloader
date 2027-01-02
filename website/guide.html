@@ -4,35 +4,35 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>使用指南 · GH Release Downloader</title>
-  <meta name="description" content="GH Release Downloader 使用指南：五分钟走通安装、搜索、下载与 SHA-256 校验，附 Windows 与 Android 安装步骤和常见问题。">
+  <meta name="description" content="GH Release Downloader 使用指南：五分钟走通安装、搜索、下载与 SHA-256 校验，附 Windows、Linux 与 Android 安装步骤和常见问题。">
   <meta name="theme-color" content="#151b17">
   <link rel="canonical" href="https://wupeng-engineer.github.io/GH-Release-Downloader/guide.html">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="GH Release Downloader">
   <meta property="og:locale" content="zh_CN">
   <meta property="og:title" content="使用指南 · GH Release Downloader">
-  <meta property="og:description" content="GH Release Downloader 使用指南：五分钟走通安装、搜索、下载与 SHA-256 校验，附 Windows 与 Android 安装步骤和常见问题。">
+  <meta property="og:description" content="GH Release Downloader 使用指南：五分钟走通安装、搜索、下载与 SHA-256 校验，附 Windows、Linux 与 Android 安装步骤和常见问题。">
   <meta property="og:url" content="https://wupeng-engineer.github.io/GH-Release-Downloader/guide.html">
   <meta property="og:image" content="https://wupeng-engineer.github.io/GH-Release-Downloader/assets/desktop-home.png">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="使用指南 · GH Release Downloader">
-  <meta name="twitter:description" content="GH Release Downloader 使用指南：五分钟走通安装、搜索、下载与 SHA-256 校验，附 Windows 与 Android 安装步骤和常见问题。">
+  <meta name="twitter:description" content="GH Release Downloader 使用指南：五分钟走通安装、搜索、下载与 SHA-256 校验，附 Windows、Linux 与 Android 安装步骤和常见问题。">
   <meta name="twitter:image" content="https://wupeng-engineer.github.io/GH-Release-Downloader/assets/desktop-home.png">
   <link rel="apple-touch-icon" href="assets/app-icon.png">
   <link rel="manifest" href="site.webmanifest">
-  <script src="main.js?v=3.2.0" defer></script>
+  <script src="main.js?v=3.3.0" defer></script>
 
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="tokens.css?v=3.2.0">
-  <link rel="stylesheet" href="site.css?v=3.2.0">
-  <link rel="stylesheet" href="pages.css?v=3.2.0">
+  <link rel="stylesheet" href="tokens.css?v=3.3.0">
+  <link rel="stylesheet" href="site.css?v=3.3.0">
+  <link rel="stylesheet" href="pages.css?v=3.3.0">
 </head>
 <body data-page="guide">
   <a class="skip" href="#main">跳到主要内容</a>
 
   <div class="release-bar">
     <div class="release-bar__inner">
-      <span class="release-bar__tag">v3.2.0 · 已发布</span>
+      <span class="release-bar__tag">v3.3.0 · 已发布</span>
       <span>关于页新增原作者、QQ 群、软件官网与 GitHub 仓库入口。</span>
       <a href="https://github.com/wupeng-engineer/GH-Release-Downloader/releases" target="_blank" rel="noopener noreferrer">
         查看更新日志
@@ -65,7 +65,7 @@
     <div class="site-head__actions">
       <a class="btn btn--primary btn--small" href="download.html">
         <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ic-tabler-download-outline"></use></svg>
-        下载 v3.2.0
+        下载 v3.3.0
       </a>
     </div>
 
@@ -85,7 +85,7 @@
         </a>
         <a class="btn btn--primary" href="download.html">
           <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ic-tabler-download-outline"></use></svg>
-          下载 v3.2.0
+          下载 v3.3.0
         </a>
       </nav>
     </details>
@@ -120,7 +120,7 @@
           <dl class="quick-facts__list">
             <div>
               <dt>适用平台</dt>
-              <dd>Windows 10 / 11 x64 · Android 7.0+</dd>
+              <dd>Windows 10/11 x64 · Linux x64 · Android 7.0+</dd>
             </div>
             <div>
               <dt>需要准备</dt>
@@ -150,7 +150,7 @@
         <div class="guide-content">
           <span class="eyebrow">Step 01 · 安装</span>
           <h2 class="h2" id="install-title">按平台安装，一次到位。</h2>
-          <p class="guide-lead">Windows 推荐 NSIS 安装版，Android 直接安装 APK。两者的核心流程一致，只是系统权限与更新方式不同。</p>
+          <p class="guide-lead">Windows 推荐 NSIS 安装版，Linux 使用 .deb，Android 直接安装 APK。三者的核心流程一致，只是系统权限与更新方式不同。</p>
 
           <div class="install-grid">
             <article class="install-card" id="windows-install" aria-labelledby="windows-install-title">
@@ -168,7 +168,7 @@
                   <span>1</span>
                   <div>
                     <strong>运行 Setup 安装版</strong>
-                    <p>下载 <code>GHRD-3.2.0-windows-x64-setup.exe</code>，按向导完成安装。</p>
+                    <p>下载 <code>GHRD-3.3.0-windows-x64-setup.exe</code>，按向导完成安装。</p>
                   </div>
                 </li>
                 <li>
@@ -182,7 +182,7 @@
                   <span>3</span>
                   <div>
                     <strong>打开应用，确认版本</strong>
-                    <p>启动后应显示 v3.2.0，之后可在应用内检查更新并下载完整安装包。</p>
+                    <p>启动后应显示 v3.3.0，之后可在应用内检查更新并下载完整安装包。</p>
                   </div>
                 </li>
               </ol>
@@ -214,7 +214,7 @@
                   <span>2</span>
                   <div>
                     <strong>打开 APK 完成安装</strong>
-                    <p>下载 <code>GHRD-3.2.0-android-release.apk</code> 并点击安装。不同机型的提示文案可能不同。</p>
+                    <p>下载 <code>GHRD-3.3.0-android-release.apk</code> 并点击安装。不同机型的提示文案可能不同。</p>
                   </div>
                 </li>
                 <li>
@@ -228,6 +228,45 @@
               <p class="guide-callout">
                 <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ic-tabler-alert-triangle-outline"></use></svg>
                 <span>若出现签名不一致无法覆盖安装，请确认来源后卸载旧版本再试；卸载可能清除本地设置与令牌，请先记录需要保留的配置。</span>
+              </p>
+            </article>
+
+            <article class="install-card" id="linux-install" aria-labelledby="linux-install-title">
+              <div class="install-card__head">
+                <span class="install-card__icon" aria-hidden="true">
+                  <svg class="icon"><use href="assets/icons.svg#ic-tabler-device-desktop-outline"></use></svg>
+                </span>
+                <div>
+                  <h3 id="linux-install-title">Linux</h3>
+                  <span>x64 · Ubuntu / Debian</span>
+                </div>
+              </div>
+              <ol class="install-steps">
+                <li>
+                  <span>1</span>
+                  <div>
+                    <strong>安装系统依赖</strong>
+                    <p>需要 WebKitGTK 4.1、GTK 3 与 libdbus；安装包已声明对应依赖。</p>
+                  </div>
+                </li>
+                <li>
+                  <span>2</span>
+                  <div>
+                    <strong>安装 .deb 包</strong>
+                    <p>下载 <code>GHRD-3.3.0-linux-x64.deb</code>，运行 <code>sudo apt install ./GHRD-3.3.0-linux-x64.deb</code>，或双击后交给系统软件中心。</p>
+                  </div>
+                </li>
+                <li>
+                  <span>3</span>
+                  <div>
+                    <strong>启动并确认版本</strong>
+                    <p>启动后应显示 v3.3.0；桌面端会下载完整 .deb 并启动系统安装程序完成更新。</p>
+                  </div>
+                </li>
+              </ol>
+              <p class="guide-callout">
+                <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ic-tabler-alert-triangle-outline"></use></svg>
+                <span>Linux 凭据通过 Secret Service（D-Bus）持久化；系统未提供时会回退本地存储。</span>
               </p>
             </article>
           </div>
@@ -402,7 +441,7 @@
               macOS / Linux 可以用吗？
               <span class="faq-item__icon"><svg class="icon" aria-hidden="true"><use href="assets/icons.svg#ic-tabler-plus-outline"></use></svg></span>
             </summary>
-            <p class="faq-item__body">目前没有 macOS / Linux 正式安装包；可以从 GitHub 仓库获取源码和构建脚本自行构建。</p>
+            <p class="faq-item__body">Linux x64 正式提供 <code>.deb</code>（Ubuntu / Debian）。目前没有 macOS 正式安装包；macOS 可从源码和构建脚本自行构建。</p>
           </details>
         </div>
       </div>
@@ -441,11 +480,11 @@
             <span class="brand__sub">GHRD · Release Portal</span>
           </span>
         </a>
-        <p class="foot__blurb">把 GitHub / Gitee 的 Release 查询、下载与校验，放进一个清爽的应用。Windows 与 Android 同源，开源可查。</p>
+        <p class="foot__blurb">把 GitHub / Gitee 的 Release 查询、下载与校验，放进一个清爽的应用。Windows、Linux 与 Android 同源，开源可查。</p>
         <div class="foot__badges">
-          <span class="tag">v3.2.0</span>
+          <span class="tag">v3.3.0</span>
           <span class="tag">GPL-3.0-only</span>
-          <span class="tag">Windows · Android</span>
+          <span class="tag">Windows · Linux · Android</span>
         </div>
       </div>
 

@@ -1,7 +1,7 @@
 {
   "name": "gh-release-downloader",
   "private": true,
-  "version": "3.2.0",
+  "version": "3.3.0",
   "description": "GH Release Downloader — 多端统一的 GitHub / Gitee Release 查询与下载工具（Windows / Android / Web）",
   "author": "GHRD",
   "license": "GPL-3.0-only",
@@ -28,6 +28,8 @@
     "website:sync": "node scripts/sync-website-version.mjs",
     "website:check": "node scripts/sync-website-version.mjs --check",
     "verify": "node scripts/verify.mjs",
+    "notices:rust": "node scripts/generate-rust-notices.mjs",
+    "notices:rust:check": "node scripts/generate-rust-notices.mjs --check",
     "release:prepare": "node scripts/release.mjs prepare",
     "release:status": "node scripts/release.mjs status",
     "mirrors:probe": "node scripts/probe-mirrors.mjs",

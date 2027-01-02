@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -10,6 +10,13 @@ use tokio::io::AsyncWriteExt;
 use crate::fsutil;
 use crate::net::{self, HttpClient};
 
+const OFFICIAL_RELEASE_API_URL: &str =
+    "https://api.github.com/repos/wupeng-engineer/GH-Release-Downloader/releases/latest";
+const MAX_UPDATE_BYTES: u64 = 4 * 1024 * 1024 * 1024;
+const MAX_UPDATE_METADATA_BYTES: usize = 2 * 1024 * 1024;
+const UPDATE_METADATA_TIMEOUT: Duration = Duration::from_secs(20);
+const UPDATE_IDLE_TIMEOUT: Duration = Duration::from_secs(60);
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateDownloadOptions {
@@ -18,32 +25,81 @@ pub struct UpdateDownloadOptions {
     #[serde(default)]
     pub url: String,
     #[serde(default)]
-    pub file_name: String,
-    #[serde(default)]
     pub urls: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct OfficialRelease {
     #[serde(default)]
-    pub expected_digest: Option<String>,
+    assets: Vec<OfficialAsset>,
+}
+
+#[derive(Debug, Deserialize)]
+struct OfficialAsset {
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    browser_download_url: String,
+    #[serde(default)]
+    size: u64,
+    #[serde(default)]
+    digest: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+struct TrustedUpdate {
+    name: String,
+    url: String,
+    digest: String,
+    size: u64,
+}
+
+#[derive(Debug, Clone)]
+struct PendingUpdate {
+    path: PathBuf,
+    digest: String,
+    size: u64,
 }
 
 pub struct UpdateState {
-    pending: Mutex<Option<PathBuf>>,
+    pending: Mutex<Option<PendingUpdate>>,
+    in_flight: Mutex<bool>,
 }
 
 impl UpdateState {
     pub fn new() -> Self {
         Self {
             pending: Mutex::new(None),
+            in_flight: Mutex::new(false),
         }
     }
 
-    fn set_pending(&self, path: Option<PathBuf>) {
+    fn set_pending(&self, next: Option<PendingUpdate>) {
         if let Ok(mut pending) = self.pending.lock() {
-            *pending = path;
+            *pending = next;
         }
     }
 
-    fn pending(&self) -> Option<PathBuf> {
+    fn pending(&self) -> Option<PendingUpdate> {
         self.pending.lock().ok().and_then(|pending| pending.clone())
+    }
+
+    fn try_begin(&self) -> Result<(), String> {
+        let mut in_flight = self
+            .in_flight
+            .lock()
+            .map_err(|_| "更新状态不可用".to_string())?;
+        if *in_flight {
+            return Err("更新包正在下载中，请稍候".into());
+        }
+        *in_flight = true;
+        Ok(())
+    }
+
+    fn finish(&self) {
+        if let Ok(mut in_flight) = self.in_flight.lock() {
+            *in_flight = false;
+        }
     }
 }
 
@@ -149,13 +205,78 @@ fn normalize_update_digest(raw: Option<&str>) -> Result<Option<String>, String> 
     }
 }
 
+/// Extract the trusted asset metadata from the official latest-release API
+/// response. The renderer never supplies the update digest.
+fn trusted_update_from_release(raw: &[u8], requested_url: &str) -> Result<TrustedUpdate, String> {
+    let release: OfficialRelease =
+        serde_json::from_slice(raw).map_err(|_| "更新服务返回了无法解析的版本信息".to_string())?;
+    let asset = release
+        .assets
+        .into_iter()
+        .find(|asset| asset.browser_download_url.trim() == requested_url.trim())
+        .ok_or_else(|| "更新包不属于官方最新 Release".to_string())?;
+    let url = asset.browser_download_url.trim().to_string();
+    if !is_allowed_app_update_url(&url) {
+        return Err("不支持的更新下载地址".into());
+    }
+    let name = sanitize_update_file_name(&asset.name, &url)?;
+    let digest = normalize_update_digest(asset.digest.as_deref())?
+        .ok_or_else(|| "官方 Release 资产缺少 SHA-256 摘要，无法安全更新".to_string())?;
+    if asset.size == 0 || asset.size > MAX_UPDATE_BYTES {
+        return Err("官方 Release 资产大小无效".into());
+    }
+    Ok(TrustedUpdate {
+        name,
+        url,
+        digest,
+        size: asset.size,
+    })
+}
+
+async fn fetch_trusted_update(
+    client: &reqwest::Client,
+    requested_url: &str,
+    version: &str,
+) -> Result<TrustedUpdate, String> {
+    let mut headers = reqwest::header::HeaderMap::new();
+    if let Ok(value) = reqwest::header::HeaderValue::from_str(&format!("GHRD/{version}")) {
+        headers.insert(reqwest::header::USER_AGENT, value);
+    }
+    headers.insert(
+        reqwest::header::ACCEPT,
+        reqwest::header::HeaderValue::from_static("application/vnd.github+json"),
+    );
+    let credentials = crate::secrets::read_credentials();
+    if !credentials.github_token.is_empty() {
+        if let Ok(value) =
+            reqwest::header::HeaderValue::from_str(&format!("Bearer {}", credentials.github_token))
+        {
+            headers.insert(reqwest::header::AUTHORIZATION, value);
+        }
+    }
+    let response = net::fetch_with_validated_redirects(client, OFFICIAL_RELEASE_API_URL, &headers)
+        .await
+        .map_err(|error| error.message)?;
+    if !response.status().is_success() {
+        return Err(format!(
+            "获取官方更新信息失败（HTTP {}）",
+            response.status().as_u16()
+        ));
+    }
+    let body = tokio::time::timeout(UPDATE_METADATA_TIMEOUT, response.bytes())
+        .await
+        .map_err(|_| "获取官方更新信息超时".to_string())?
+        .map_err(|error| error.to_string())?;
+    if body.len() > MAX_UPDATE_METADATA_BYTES {
+        return Err("官方更新信息过大".into());
+    }
+    trusted_update_from_release(&body, requested_url)
+}
+
 /// Build the ordered download candidates. Mirror URLs are only accepted when
-/// they wrap the original GitHub asset URL and a SHA-256 digest is available.
-fn update_download_candidates(
-    url: &str,
-    urls: &[String],
-    expected_digest: &Option<String>,
-) -> Result<Vec<String>, String> {
+/// they wrap the official GitHub asset URL; the digest always comes from the
+/// official release metadata.
+fn update_download_candidates(url: &str, urls: &[String]) -> Result<Vec<String>, String> {
     if !is_allowed_app_update_url(url) {
         return Err("不支持的更新下载地址".into());
     }
@@ -171,10 +292,7 @@ fn update_download_candidates(
             }
             continue;
         }
-        if expected_digest.is_none()
-            || !candidate.ends_with(url)
-            || !net::is_allowed_download_url(candidate)
-        {
+        if !candidate.ends_with(url) || !net::is_allowed_download_url(candidate) {
             continue;
         }
         if !candidates.iter().any(|item| item == candidate) {
@@ -198,27 +316,31 @@ pub async fn update_download(
         return Err("当前桌面版本不支持增量更新，请使用完整安装包".into());
     }
     let url = options.url.trim().to_string();
-    let expected_digest = normalize_update_digest(options.expected_digest.as_deref())?
-        .ok_or_else(|| "更新包缺少 SHA-256 摘要，无法校验".to_string())?;
-    let candidates =
-        update_download_candidates(&url, &options.urls, &Some(expected_digest.clone()))?;
-    let file_name = sanitize_update_file_name(&options.file_name, &url)?;
+    let trusted =
+        fetch_trusted_update(&http.0, &url, &app.package_info().version.to_string()).await?;
+    let candidates = update_download_candidates(&trusted.url, &options.urls)?;
+    state.try_begin()?;
     state.set_pending(None);
     let client = http.0.clone();
     let app_handle = app.clone();
     tauri::async_runtime::spawn(async move {
         let mut last_error = String::from("更新下载失败");
+        let mut succeeded = false;
         for (index, candidate) in candidates.iter().enumerate() {
             match download_full_update(
                 &app_handle,
                 &client,
                 candidate,
-                &file_name,
-                Some(expected_digest.as_str()),
+                &trusted.name,
+                &trusted.digest,
+                trusted.size,
             )
             .await
             {
-                Ok(()) => return,
+                Ok(()) => {
+                    succeeded = true;
+                    break;
+                }
                 Err(message) => {
                     last_error = message;
                     if index + 1 < candidates.len() {
@@ -227,7 +349,7 @@ pub async fn update_download(
                             UpdateEvent {
                                 percent: Some(0.0),
                                 transferred: Some(0),
-                                total: None,
+                                total: Some(trusted.size),
                                 ..UpdateEvent::simple("progress", Some("full"))
                             },
                         );
@@ -235,18 +357,22 @@ pub async fn update_download(
                 }
             }
         }
-        app_handle.state::<UpdateState>().set_pending(None);
-        emit(
-            &app_handle,
-            UpdateEvent {
-                message: Some(last_error),
-                percent: None,
-                transferred: None,
-                total: None,
-                file_path: None,
-                ..UpdateEvent::simple("error", Some("full"))
-            },
-        );
+        let state = app_handle.state::<UpdateState>();
+        state.finish();
+        if !succeeded {
+            state.set_pending(None);
+            emit(
+                &app_handle,
+                UpdateEvent {
+                    message: Some(last_error),
+                    percent: None,
+                    transferred: None,
+                    total: None,
+                    file_path: None,
+                    ..UpdateEvent::simple("error", Some("full"))
+                },
+            );
+        }
     });
     Ok(())
 }
@@ -256,7 +382,8 @@ async fn download_full_update(
     client: &reqwest::Client,
     url: &str,
     file_name: &str,
-    expected_digest: Option<&str>,
+    expected_digest: &str,
+    expected_size: u64,
 ) -> Result<(), String> {
     let dir = fsutil::app_data_dir(app)?.join("updates");
     tokio::fs::create_dir_all(&dir)
@@ -274,6 +401,10 @@ async fn download_full_update(
         reqwest::header::ACCEPT,
         reqwest::header::HeaderValue::from_static("application/octet-stream"),
     );
+    headers.insert(
+        reqwest::header::ACCEPT_ENCODING,
+        reqwest::header::HeaderValue::from_static("identity"),
+    );
 
     let response = net::fetch_with_validated_redirects(client, url, &headers)
         .await
@@ -284,7 +415,11 @@ async fn download_full_update(
             response.status().as_u16()
         ));
     }
-    let total = response.content_length().filter(|len| *len > 0);
+    if let Some(length) = response.content_length() {
+        if length != expected_size {
+            return Err("更新包大小与官方记录不一致".into());
+        }
+    }
     let mut file = tokio::fs::OpenOptions::new()
         .create(true)
         .write(true)
@@ -295,21 +430,32 @@ async fn download_full_update(
     let mut received: u64 = 0;
     let mut last_emit = Instant::now();
     let mut stream = response.bytes_stream();
-    while let Some(chunk) = stream.next().await {
+    loop {
+        let chunk = tokio::time::timeout(UPDATE_IDLE_TIMEOUT, stream.next())
+            .await
+            .map_err(|_| "更新下载超时，请检查网络后重试".to_string())?;
+        let Some(chunk) = chunk else {
+            break;
+        };
         let bytes = chunk.map_err(|error| error.to_string())?;
+        received = received
+            .checked_add(bytes.len() as u64)
+            .ok_or_else(|| "更新包大小异常".to_string())?;
+        if received > expected_size {
+            return Err("更新包大小与官方记录不一致".into());
+        }
         file.write_all(&bytes)
             .await
             .map_err(|error| error.to_string())?;
-        received += bytes.len() as u64;
         let now = Instant::now();
         if now.duration_since(last_emit) >= Duration::from_millis(200) {
             last_emit = now;
             emit(
                 app,
                 UpdateEvent {
-                    percent: total.map(|len| (received as f64 / len as f64 * 100.0).min(100.0)),
+                    percent: Some((received as f64 / expected_size as f64 * 100.0).min(100.0)),
                     transferred: Some(received),
-                    total,
+                    total: Some(expected_size),
                     ..UpdateEvent::simple("progress", Some("full"))
                 },
             );
@@ -319,30 +465,30 @@ async fn download_full_update(
     drop(file);
     drop(stream);
 
-    let _ = tokio::fs::remove_file(&target).await;
+    if received != expected_size {
+        return Err(format!(
+            "更新包大小与官方记录不一致（预期 {expected_size}，实际 {received}）"
+        ));
+    }
+    let actual = fsutil::sha256_file(&part).await.map_err(|error| error.to_string())?;
+    if !actual.eq_ignore_ascii_case(expected_digest) {
+        let _ = tokio::fs::remove_file(&part).await;
+        return Err("更新包 SHA-256 校验失败".into());
+    }
     tokio::fs::rename(&part, &target)
         .await
         .map_err(|error| error.to_string())?;
-    if let Some(expected) = expected_digest {
-        match fsutil::sha256_file(&target).await {
-            Ok(actual) if actual.eq_ignore_ascii_case(expected) => {}
-            Ok(_) => {
-                let _ = tokio::fs::remove_file(&target).await;
-                return Err("更新包 SHA-256 校验失败".into());
-            }
-            Err(error) => {
-                let _ = tokio::fs::remove_file(&target).await;
-                return Err(error);
-            }
-        }
-    }
-    app.state::<UpdateState>().set_pending(Some(target.clone()));
+    app.state::<UpdateState>().set_pending(Some(PendingUpdate {
+        path: target.clone(),
+        digest: expected_digest.to_string(),
+        size: expected_size,
+    }));
     emit(
         app,
         UpdateEvent {
             percent: Some(100.0),
             transferred: Some(received),
-            total,
+            total: Some(expected_size),
             file_path: Some(target.to_string_lossy().to_string()),
             ..UpdateEvent::simple("downloaded", Some("full"))
         },
@@ -352,14 +498,36 @@ async fn download_full_update(
 
 #[tauri::command]
 pub async fn update_install(app: AppHandle, state: State<'_, UpdateState>) -> Result<(), String> {
-    let file_path = state
+    let pending = state
         .pending()
         .ok_or_else(|| "没有可安装的更新包，请重新下载".to_string())?;
+    let file_path = pending.path;
     let updates_dir = fsutil::app_data_dir(&app)?.join("updates");
-    if !fsutil::is_within(&updates_dir, &file_path) || !Path::new(&file_path).is_file() {
+    let canonical_updates = tokio::fs::canonicalize(&updates_dir)
+        .await
+        .map_err(|_| "没有可安装的更新包，请重新下载".to_string())?;
+    let canonical_file = tokio::fs::canonicalize(&file_path)
+        .await
+        .map_err(|_| "没有可安装的更新包，请重新下载".to_string())?;
+    if !canonical_file.starts_with(&canonical_updates) || !canonical_file.is_file() {
         return Err("没有可安装的更新包，请重新下载".into());
     }
-    let path_string = file_path.to_string_lossy().to_string();
+    let metadata = tokio::fs::metadata(&canonical_file)
+        .await
+        .map_err(|_| "没有可安装的更新包，请重新下载".to_string())?;
+    if metadata.len() != pending.size {
+        state.set_pending(None);
+        return Err("更新包大小与下载时不一致，请重新下载".into());
+    }
+    let actual = fsutil::sha256_file(&canonical_file)
+        .await
+        .map_err(|error| error.to_string())?;
+    if !actual.eq_ignore_ascii_case(&pending.digest) {
+        state.set_pending(None);
+        let _ = tokio::fs::remove_file(&canonical_file).await;
+        return Err("更新包 SHA-256 校验失败，请重新下载".into());
+    }
+    let path_string = canonical_file.to_string_lossy().to_string();
     emit(
         &app,
         UpdateEvent {
@@ -377,7 +545,7 @@ pub async fn update_install(app: AppHandle, state: State<'_, UpdateState>) -> Re
 mod tests {
     use super::{
         is_allowed_app_update_url, normalize_update_digest, sanitize_update_file_name,
-        update_download_candidates,
+        trusted_update_from_release, update_download_candidates,
     };
 
     #[test]
@@ -422,28 +590,48 @@ mod tests {
     }
 
     #[test]
-    fn update_candidates_allow_mirrors_only_with_digest() {
+    fn update_candidates_allow_only_url_wrappers() {
         let url = "https://github.com/wupeng-engineer/GH-Release-Downloader/releases/download/v3.0.0/GHRD-3.0.0-windows-x64-setup.exe";
         let mirror = format!("https://gh-proxy.org/{url}");
-        let digest = Some("a".repeat(64));
         let list = vec![mirror.clone(), url.to_string()];
         assert!(is_allowed_app_update_url(url));
         assert!(!is_allowed_app_update_url(
             "https://github.com/owner/repo/releases/download/v3.0.0/GHRD-3.0.0-windows-x64-setup.exe"
         ));
         assert_eq!(
-            update_download_candidates(url, &list, &digest).unwrap(),
+            update_download_candidates(url, &list).unwrap(),
             vec![mirror.clone(), url.to_string()]
-        );
-        assert_eq!(
-            update_download_candidates(url, &list, &None).unwrap(),
-            vec![url.to_string()]
         );
         let invalid = vec!["https://evil.example/x.exe".to_string()];
         assert_eq!(
-            update_download_candidates(url, &invalid, &digest).unwrap(),
+            update_download_candidates(url, &invalid).unwrap(),
             vec![url.to_string()]
         );
-        assert!(update_download_candidates("https://example.com/x.exe", &[], &digest).is_err());
+        assert!(update_download_candidates("https://example.com/x.exe", &[]).is_err());
+    }
+
+    #[test]
+    fn trusted_update_comes_only_from_official_release_metadata() {
+        let url = "https://github.com/wupeng-engineer/GH-Release-Downloader/releases/download/v3.3.0/GHRD-3.3.0-windows-x64-setup.exe";
+        let digest = "a".repeat(64);
+        let body = format!(
+            r#"{{"assets":[{{"name":"GHRD-3.3.0-windows-x64-setup.exe","browser_download_url":"{url}","size":1234,"digest":"sha256:{digest}"}}]}}"#
+        );
+        let trusted = trusted_update_from_release(body.as_bytes(), url).unwrap();
+        assert_eq!(trusted.url, url);
+        assert_eq!(trusted.digest, digest);
+        assert_eq!(trusted.size, 1234);
+        assert_eq!(trusted.name, "GHRD-3.3.0-windows-x64-setup.exe");
+
+        let no_digest = format!(
+            r#"{{"assets":[{{"name":"GHRD-3.3.0-windows-x64-setup.exe","browser_download_url":"{url}","size":1234}}]}}"#
+        );
+        assert!(trusted_update_from_release(no_digest.as_bytes(), url).is_err());
+        let other_url = url.replace("v3.3.0", "v3.2.0");
+        assert!(trusted_update_from_release(body.as_bytes(), &other_url).is_err());
+        let bad_digest = format!(
+            r#"{{"assets":[{{"name":"GHRD-3.3.0-windows-x64-setup.exe","browser_download_url":"{url}","size":1234,"digest":"md5:abc"}}]}}"#
+        );
+        assert!(trusted_update_from_release(bad_digest.as_bytes(), url).is_err());
     }
 }

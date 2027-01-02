@@ -152,10 +152,11 @@ pub async fn download_delete_files(
         }
     }
     let part = fsutil::part_path(&target);
+    let meta = fsutil::part_meta_path(&part);
     let paths = if payload.delete_final {
-        vec![target, part]
+        vec![target, part, meta]
     } else {
-        vec![part]
+        vec![part, meta]
     };
     for path in paths {
         match std::fs::remove_file(&path) {

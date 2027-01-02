@@ -179,7 +179,7 @@ function TaskCard({ task, requestConfirm }: { task: DownloadTask; requestConfirm
           title={`为 ${task.assetName} 选择线路`}
           current={task.requestedMirror || task.mirrorId}
           onPick={(mirrorId) => {
-            store.retryTask(task.id, mirrorId);
+            store.retryTask(task.id, mirrorId ?? null);
             setPickingMirror(false);
           }}
           onClose={() => setPickingMirror(false)}

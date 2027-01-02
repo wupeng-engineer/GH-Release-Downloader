@@ -82,7 +82,7 @@
       const steps = [
         ["gh.monlor.com", "备用线路", "线路示意 · 主线路不可用时切换"],
         ["直连", "直连回退", "线路示意 · 直接连接 GitHub"],
-        ["gh-proxy.org", "自动选路", "线路示意 · 实际以应用内测速为准"],
+        ["gh-proxy.gdpicp.top", "自动选路", "线路示意 · 实际以应用内测速为准"],
       ];
       steps.forEach(([mirror, state, note], index) => {
         window.setTimeout(() => {

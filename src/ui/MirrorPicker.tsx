@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import type { Mirror } from '../lib/types';
 import { store } from '../state/store';
 import { Icon } from './Icon';
+import { registerModalClose } from '../lib/modalStack';
 
 export interface MirrorPickerProps {
   title?: string;
@@ -15,11 +16,15 @@ export function MirrorPicker({ title = '选择镜像线路', current, onPick, on
   const mirrors: Mirror[] = store.getMirrors();
 
   useEffect(() => {
+    const release = registerModalClose(onClose);
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      release();
+      window.removeEventListener('keydown', onKey);
+    };
   }, [onClose]);
 
   return (

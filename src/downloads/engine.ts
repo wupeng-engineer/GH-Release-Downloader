@@ -85,6 +85,7 @@ export class DownloadEngine {
   private pendingVerifies = new Set<string>();
   private runningTasks = new Set<string>();
   private fetchControllers = new Map<string, AbortController>();
+  private wifiPaused = new Set<string>();
 
   constructor(events: EngineEvents, settings: Settings, getTask: (id: string) => DownloadTask | undefined) {
     this.events = events;
@@ -114,10 +115,12 @@ export class DownloadEngine {
     this.fetchControllers.clear();
     this.runningTasks.clear();
     this.nativeCancelling.clear();
+    this.wifiPaused.clear();
   }
 
   setSettings(settings: Settings): void {
     this.settings = settings;
+    if (!settings.onlyWifi) this.resumeWifiPausedTasks();
     this.scheduleQueue();
   }
 
@@ -142,6 +145,7 @@ export class DownloadEngine {
     const task = this.getTask(taskId);
     const run = this.runs.get(taskId);
     if (task?.demo) return;
+    this.wifiPaused.delete(taskId);
     if (task?.status === 'queued') {
       this.queue = this.queue.filter((id) => id !== taskId);
       this.events.update(taskId, { status: 'paused', speedBps: 0 });
@@ -151,6 +155,7 @@ export class DownloadEngine {
     if (bridge.isDesktop && bridge.downloadPause) {
       if (this.nativeCancelling.has(taskId)) return;
       if (!this.nativeWaiters.has(taskId)) {
+        this.fetchControllers.get(taskId)?.abort();
         const current = this.getTask(taskId);
         if (current && !['paused', 'cancelled', 'completed', 'failed'].includes(current.status)) {
           this.events.update(taskId, { status: 'paused', speedBps: 0 });
@@ -175,7 +180,22 @@ export class DownloadEngine {
       });
       return;
     }
-    if (!run) return;
+    if (!run) {
+      // Before the segmented run is created (probe / checksum lookup), the
+      // request is tracked only by the fetch controller. Abort it so pause
+      // takes effect instead of being silently ignored.
+      const controller = this.fetchControllers.get(taskId);
+      if (
+        controller
+        && task
+        && !['paused', 'cancelled', 'completed', 'failed'].includes(task.status)
+      ) {
+        controller.abort();
+        this.events.update(taskId, { status: 'paused', speedBps: 0 });
+        this.events.log('i', 'DownloadManager', '任务已暂停', `任务 ${taskId}`);
+      }
+      return;
+    }
     run.paused = true;
     for (const s of run.segments) s.controller?.abort();
     this.stopTimer(run);
@@ -204,6 +224,7 @@ export class DownloadEngine {
   cancel(taskId: string): void {
     const task = this.getTask(taskId);
     if (!task || task.demo) return;
+    this.wifiPaused.delete(taskId);
     this.fetchControllers.get(taskId)?.abort();
     this.queue = this.queue.filter((id) => id !== taskId);
     const run = this.runs.get(taskId);
@@ -320,7 +341,7 @@ export class DownloadEngine {
     }
   }
 
-  retry(taskId: string, mirrorId?: string): void {
+  retry(taskId: string, mirrorId?: string | null): void {
     const task = this.getTask(taskId);
     if (!task || task.demo) return;
     if (this.nativeWaiters.has(taskId) || this.nativeCancelling.has(taskId)) return;
@@ -351,7 +372,12 @@ export class DownloadEngine {
       mirrorHost: resume ? task.mirrorHost : undefined,
       mirrorLatency: resume ? task.mirrorLatency : undefined,
     };
-    if (mirrorId) {
+    if (mirrorId === null) {
+      patch.requestedMirror = undefined;
+      patch.mirrorId = undefined;
+      patch.mirrorHost = undefined;
+      patch.mirrorLatency = undefined;
+    } else if (mirrorId) {
       const mirror = mirrorById(mirrorId, this.activeMirrors());
       patch.requestedMirror = mirror.id;
       patch.mirrorId = mirror.id;
@@ -394,6 +420,7 @@ export class DownloadEngine {
   }
 
   private onOnline = (): void => {
+    this.enforceWifiOnly();
     this.scheduleQueue();
   };
 
@@ -401,11 +428,33 @@ export class DownloadEngine {
     if (!this.settings.onlyWifi) return;
     const conn = (navigator as Navigator & { connection?: { type?: string } }).connection;
     const cellular = conn?.type === 'cellular';
-    if (!cellular) return;
-    for (const [id, run] of this.runs) {
-      if (run.paused) continue;
+    if (!cellular) {
+      // A manual user pause is not tracked in wifiPaused and stays paused.
+      this.resumeWifiPausedTasks();
+      return;
+    }
+    const active = new Set([...this.runs.keys(), ...this.runningTasks]);
+    for (const id of active) {
+      // Native desktop downloads do not expose connection type to this
+      // renderer listener; leave their explicit controls untouched.
+      if (this.nativeWaiters.has(id) || this.nativeCancelling.has(id)) continue;
+      const task = this.getTask(id);
+      if (!task || task.status === 'paused' || task.status === 'cancelled') continue;
       this.events.log('w', 'Network', '检测到蜂窝网络，仅 Wi-Fi 下载已开启', `任务 ${id} 自动暂停`);
       this.pause(id);
+      this.wifiPaused.add(id);
+    }
+  }
+
+  private resumeWifiPausedTasks(): void {
+    if (this.wifiPaused.size === 0) return;
+    const ids = [...this.wifiPaused];
+    this.wifiPaused.clear();
+    for (const id of ids) {
+      const task = this.getTask(id);
+      if (task?.status !== 'paused') continue;
+      this.events.log('i', 'Network', '网络已恢复，继续仅 Wi-Fi 下载', `任务 ${id} 自动恢复`);
+      this.resume(id);
     }
   }
 
@@ -1016,7 +1065,7 @@ export class DownloadEngine {
         digestSource: source,
         verified: false,
         error: '校验失败 · 摘要不一致',
-        errorDetail: 'SHA-256 校验失败，文件已保留，可重新下载或忽略校验。',
+        errorDetail: 'SHA-256 校验失败，文件已保留，可重新下载。',
         filePath: savedPath,
         localHandle: savedUri,
       });
@@ -1151,30 +1200,40 @@ export class DownloadEngine {
             if (!result.pass) {
               status = 'verify-failed';
               error = '校验失败 · 摘要不一致';
-              errorDetail = 'SHA-256 校验失败，文件已保留，可重新下载或忽略校验。';
+              errorDetail = 'SHA-256 校验失败，文件已保留，可重新下载。';
             }
           } else if (this.settings.autoVerify && task.checksumUrl) {
             // Renderer couldn't pre-resolve; fetch the checksum directly (never via a mirror).
+            const controller = new AbortController();
+            this.fetchControllers.set(task.id, controller);
+            let resolvedDigest: string | undefined;
             try {
-              const res = await fetch(task.checksumUrl);
-              if (res.ok) {
-                const digest = parseChecksumFile(await res.text(), task.assetName);
-                if (digest) {
-                  expected = digest;
-                  const result = verifyDigest(digest, actualDigest);
-                  verified = result.pass;
-                  this.events.update(task.id, { expectedDigest: digest, digestSource: 'checksums' });
-                  if (!result.pass) {
-                    status = 'verify-failed';
-                    error = '校验失败 · 摘要不一致';
-                    errorDetail = 'SHA-256 校验失败，文件已保留，可重新下载或忽略校验。';
-                  }
-                }
-              }
+              const resolved = await this.resolveExpectedDigest(
+                { ...task, expectedDigest: undefined },
+                controller.signal,
+              );
+              resolvedDigest = resolved.digest;
             } catch {
               // no digest source
+            } finally {
+              if (this.fetchControllers.get(task.id) === controller) {
+                this.fetchControllers.delete(task.id);
+              }
+            }
+            if (resolvedDigest) {
+              expected = resolvedDigest;
+              const result = verifyDigest(resolvedDigest, actualDigest);
+              verified = result.pass;
+              this.events.update(task.id, { expectedDigest: resolvedDigest, digestSource: 'checksums' });
+              if (!result.pass) {
+                status = 'verify-failed';
+                error = '校验失败 · 摘要不一致';
+                errorDetail = 'SHA-256 校验失败，文件已保留，可重新下载。';
+              }
             }
           }
+          const latest = this.getTask(task.id);
+          if (!latest || latest.status === 'paused' || latest.status === 'cancelled') return;
           this.events.update(task.id, {
             status,
             percent: 100,
@@ -1211,7 +1270,7 @@ export class DownloadEngine {
           if (current?.status === 'paused' || current?.status === 'cancelled') return;
           const message = err instanceof Error ? err.message : String(err);
           const statusCode = (err as Error & { statusCode?: number }).statusCode;
-          if (statusCode === 416 || /续传位置已失效|服务器续传范围无效/.test(message)) resumeInvalid = true;
+          if (statusCode === 416 || /续传位置已失效|服务器续传范围无效|服务器续传内容已变化/.test(message)) resumeInvalid = true;
           lastError = message;
           this.events.log('w', 'MirrorPool', `${mirror.name} 线路失败，切换下一候选`, lastError);
         }

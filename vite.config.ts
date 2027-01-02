@@ -32,7 +32,7 @@ function cspPlugin(): Plugin {
 
 /** Include license texts in dist so Android / Tauri web assets and static builds ship them too. */
 function licenseAssetsPlugin(): Plugin {
-  const files = ['LICENSE', 'THIRD_PARTY_NOTICES.md'];
+  const files = ['LICENSE', 'THIRD_PARTY_NOTICES.md', 'RUST_THIRD_PARTY_NOTICES.md'];
   return {
     name: 'ghrd-license-assets',
     apply: 'build',

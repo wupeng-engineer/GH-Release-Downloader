@@ -82,6 +82,7 @@ interface NativeFileSaverPlugin {
   clearLog(): Promise<void>;
   openFile(options: { target: string; fileName?: string }): Promise<void>;
   deleteFile(options: { target: string }): Promise<void>;
+  showNotification(options: { title: string; body: string }): Promise<void>;
 }
 
 interface NativeExternalLinkPlugin {
@@ -132,9 +133,7 @@ export interface GhdrBridge {
   desktopUpdateDownload?(options: {
     mode: 'incremental' | 'full';
     url?: string;
-    fileName?: string;
     urls?: string[];
-    expectedDigest?: string;
   }): Promise<void>;
   desktopUpdateInstall?(): Promise<void>;
   onDesktopUpdateEvent?(cb: (event: DesktopUpdateEvent) => void): () => void;
@@ -429,6 +428,10 @@ export function getBridge(): GhdrBridge {
     },
     async notify(title: string, body: string) {
       try {
+        if (isCapacitor && platform === 'android' && nativeFileSaver) {
+          await nativeFileSaver.showNotification({ title, body });
+          return;
+        }
         if (typeof Notification === 'undefined') return;
         if (Notification.permission === 'granted') {
           new Notification(title, { body });
