@@ -12,6 +12,10 @@ interface SubscriptionDownloadActionsProps {
   sub: Subscription;
   /** Open the secondary detail view, optionally on a specific release tag. */
   onOpenDetail?: (tag?: string) => void;
+  /** Footer note shown at the left of the action row. */
+  note: string;
+  /** Show the ignore-update icon when the repository has an update. */
+  onIgnore?: () => void;
   /** Remove the subscription; the parent owns the two-click confirmation. */
   onRemove?: () => void;
   removeConfirm?: boolean;
@@ -30,6 +34,8 @@ function errorText(error: unknown): string {
 export function SubscriptionDownloadActions({
   sub,
   onOpenDetail,
+  note,
+  onIgnore,
   onRemove,
   removeConfirm = false,
 }: SubscriptionDownloadActionsProps) {
@@ -111,6 +117,7 @@ export function SubscriptionDownloadActions({
   const loadingVersions = loading && !releases;
   let latestLabel = target ? `下载最新 · ${targetLabel}` : '去详情选择';
   let latestDisabled = loading && !releases;
+  if (loading && !releases) latestLabel = '正在读取版本';
   if (releases) {
     if (!latest) {
       latestLabel = '暂无可用版本';
@@ -122,36 +129,56 @@ export function SubscriptionDownloadActions({
 
   return (
     <div className="sub-dl">
-      <div className="sub-dl-row">
-        <button
-          className="btn btn--primary btn--sm sub-dl-latest"
-          type="button"
-          disabled={latestDisabled}
-          onClick={() => void handleLatest()}
-        >
-          <Icon name="download" size={14} />{latestLabel}
-        </button>
-        <button
-          className={`btn btn--soft btn--sm btn--icon${historyOpen ? ' is-on' : ''}`}
-          type="button"
-          aria-label="下载历史版本"
-          title="下载历史版本"
-          aria-expanded={historyOpen}
-          onClick={toggleHistory}
-        >
-          <Icon name="clock" size={16} />
-        </button>
-        {onRemove && (
+      <div className="sub-dl-foot">
+        <div className="sub-dl-foot-info">
+          <span className="sub-dl-note" title={note}>{note}</span>
+        </div>
+        <div className="sub-dl-actions">
           <button
-            className={`btn btn--sm btn--icon ${removeConfirm ? 'btn--danger' : 'btn--ghost'}`}
+            className="btn btn--primary btn--sm btn--icon"
             type="button"
-            aria-label={removeConfirm ? `确认移除订阅 ${sub.owner}/${sub.name}` : `移除订阅 ${sub.owner}/${sub.name}`}
-            title={removeConfirm ? '再次点击确认移除' : '移除订阅'}
-            onClick={onRemove}
+            disabled={latestDisabled}
+            aria-label={latestLabel}
+            title={latestLabel}
+            onClick={() => void handleLatest()}
           >
-            <Icon name={removeConfirm ? 'alert-triangle' : 'trash'} size={16} />
+            {loading && !releases
+              ? <span className="spinner" aria-hidden="true" />
+              : <Icon name="download" size={16} />}
           </button>
-        )}
+          <button
+            className={`btn btn--soft btn--sm btn--icon${historyOpen ? ' is-on' : ''}`}
+            type="button"
+            aria-label="下载历史版本"
+            title={versions.length > 0 ? `下载历史版本（${versions.length}）` : '下载历史版本'}
+            aria-expanded={historyOpen}
+            onClick={toggleHistory}
+          >
+            <Icon name="clock" size={16} />
+          </button>
+          {onIgnore && (
+            <button
+              className="btn btn--ghost btn--sm btn--icon"
+              type="button"
+              aria-label="忽略此版本"
+              title="忽略此版本"
+              onClick={onIgnore}
+            >
+              <Icon name="x" size={16} />
+            </button>
+          )}
+          {onRemove && (
+            <button
+              className={`btn btn--sm btn--icon ${removeConfirm ? 'btn--danger' : 'btn--ghost'}`}
+              type="button"
+              aria-label={removeConfirm ? `确认移除订阅 ${sub.owner}/${sub.name}` : `移除订阅 ${sub.owner}/${sub.name}`}
+              title={removeConfirm ? '再次点击确认移除' : '移除订阅'}
+              onClick={onRemove}
+            >
+              <Icon name={removeConfirm ? 'alert-triangle' : 'trash'} size={16} />
+            </button>
+          )}
+        </div>
       </div>
 
       {historyOpen && (

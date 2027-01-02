@@ -122,22 +122,14 @@ export default function SubscriptionsScreen() {
                     <SubscriptionDownloadActions
                       sub={s}
                       onOpenDetail={(tag) => openSub(s.id, tag ?? null)}
+                      note={updated ? `可查看最新版本 ${s.latestTag}` : `已跟踪 ${s.trackedTag || s.latestTag || '最新版本'}`}
+                      onIgnore={updated ? () => store.ignoreSubscription(s.id) : undefined}
                       removeConfirm={confirmRemove === s.id}
                       onRemove={() => {
                         if (confirmRemove === s.id) { store.removeSubscription(s.id); setConfirmRemove(null); }
                         else setConfirmRemove(s.id);
                       }}
                     />
-                    <div className="sub-card-foot">
-                      <span className="sub-card-note">
-                        {updated ? `可查看最新版本 ${s.latestTag}` : `已跟踪 ${s.trackedTag || s.latestTag || '最新版本'}`}
-                      </span>
-                      <div className="sub-card-actions">
-                        {updated && (
-                          <button className="btn btn--sm btn--ghost" type="button" onClick={() => store.ignoreSubscription(s.id)}>忽略此版本</button>
-                        )}
-                      </div>
-                    </div>
                   </article>
                 );
               })}

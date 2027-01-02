@@ -732,8 +732,7 @@ html[data-platform="macos"] .dsk-titlebar .winctl { display: none; }
 .dsk-sub-track { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; font-family: var(--font-mono); font-size: 11px; color: var(--color-muted); }
 .dsk-tag--muted { background: var(--color-surface-2); color: var(--color-muted); }
 .dsk-sub-asset { max-width: 100%; font-family: var(--font-mono); font-size: 11px; color: var(--color-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dsk-sub-foot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding-top: 8px; border-top: 1px solid var(--color-line-subtle); }
-.dsk-sub-note { font-family: var(--font-mono); font-size: 11px; color: var(--color-muted); }
+.dsk-screen .sub-dl-note { font-size: 11px; }
 
 /* ---------- 桌面端收藏 / 订阅：左列表 + 右侧路由内查看 ---------- */
 .dsk-mine-page { overflow: hidden; }
