@@ -324,10 +324,20 @@ export class DownloadEngine {
 
   private async deleteTaskFiles(task: DownloadTask): Promise<void> {
     const bridge = getBridge();
-    const target = task.localHandle ?? task.filePath;
-    if (target && bridge.deleteFile) {
-      await bridge.deleteFile(target);
-      return;
+    const targets = [...new Set(
+      [task.localHandle, task.filePath].filter((target): target is string => Boolean(target)),
+    )];
+    if (targets.length > 0 && bridge.deleteFile) {
+      let lastError: unknown;
+      for (const target of targets) {
+        try {
+          await bridge.deleteFile(target);
+          return;
+        } catch (error) {
+          lastError = error;
+        }
+      }
+      throw lastError instanceof Error ? lastError : new Error(String(lastError ?? '删除文件失败'));
     }
     if (bridge.isDesktop && bridge.deleteDownloadFiles) {
       await bridge.deleteDownloadFiles({

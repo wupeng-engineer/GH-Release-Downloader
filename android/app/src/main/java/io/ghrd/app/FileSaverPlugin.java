@@ -309,8 +309,15 @@ public class FileSaverPlugin extends Plugin {
             Context context = getContext();
             ContentResolver resolver = context.getContentResolver();
             if (target.startsWith("content://")) {
-                Uri uri = resolveOpenUri(context, resolver, target, "");
-                if (uri == null) {
+                Uri uri = Uri.parse(target);
+                if (!isAllowedExternalMediaUri(uri) || !isAllowedMediaUri(resolver, uri)) {
+                    // The media row may already be gone (file removed by a
+                    // cleaner, file manager or the user). Treat that as a
+                    // successful cleanup so the finished task can be removed.
+                    if (isAllowedExternalMediaUri(uri) && !mediaItemExists(resolver, uri)) {
+                        call.resolve();
+                        return;
+                    }
                     call.reject("不允许删除下载目录之外的文件");
                     return;
                 }
@@ -321,33 +328,25 @@ public class FileSaverPlugin extends Plugin {
                     call.reject("不允许删除下载目录之外的媒体项");
                     return;
                 }
-                if (!isAllowedMediaUri(resolver, uri)) {
-                    call.reject("不允许删除下载目录之外的文件");
-                    return;
+                int deleted;
+                try {
+                    deleted = resolver.delete(uri, null, null);
+                } catch (SecurityException error) {
+                    // Some OEM providers reject item-URI deletes even for an
+                    // app-owned download. Retry through the Downloads collection.
+                    deleted = resolver.delete(
+                        MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                        MediaStore.MediaColumns._ID + " = ?",
+                        new String[]{String.valueOf(mediaId)}
+                    );
                 }
-                int deleted = resolver.delete(
-                    uri,
-                    MediaStore.MediaColumns._ID + " = ?",
-                    new String[]{String.valueOf(mediaId)}
-                );
                 if (deleted <= 0) {
-                    boolean stillExists = false;
-                    try (Cursor cursor = resolver.query(
-                        uri,
-                        new String[]{MediaStore.MediaColumns._ID},
-                        null,
-                        null,
-                        null
-                    )) {
-                        stillExists = cursor != null && cursor.getCount() > 0;
-                    } catch (Exception error) {
-                        call.reject("删除结果无法确认，请手动检查文件");
+                    if (!mediaItemExists(resolver, uri)) {
+                        call.resolve();
                         return;
                     }
-                    if (stillExists) {
-                        call.reject("删除文件失败，可能没有权限或文件正在使用");
-                        return;
-                    }
+                    call.reject("删除文件失败，可能没有权限或文件正在使用");
+                    return;
                 }
                 call.resolve();
                 return;
@@ -395,11 +394,7 @@ public class FileSaverPlugin extends Plugin {
     private Uri resolveOpenUri(Context context, ContentResolver resolver, String target, String suppliedName) {
         if (target.startsWith("content://")) {
             Uri uri = Uri.parse(target);
-            String path = uri.getPath();
-            if ("media".equals(uri.getAuthority())
-                && path != null
-                && path.startsWith("/external/downloads/")
-                && isAllowedMediaUri(resolver, uri)) {
+            if (isAllowedExternalMediaUri(uri) && isAllowedMediaUri(resolver, uri)) {
                 return uri;
             }
             return null;
@@ -474,6 +469,33 @@ public class FileSaverPlugin extends Plugin {
         String normalized = relativePath == null ? "" : relativePath.replace('\\', '/');
         return normalized.equals("Download/" + DOWNLOAD_SUBDIR)
             || normalized.startsWith("Download/" + DOWNLOAD_SUBDIR + "/");
+    }
+
+    /**
+     * MediaStore may hand back /external/downloads/<id> or /external/file/<id>.
+     * The RELATIVE_PATH check still limits both forms to our download folder.
+     */
+    private boolean isAllowedExternalMediaUri(Uri uri) {
+        if (!"media".equals(uri.getAuthority())) return false;
+        List<String> segments = uri.getPathSegments();
+        if (segments == null || segments.size() < 3) return false;
+        String volume = segments.get(0);
+        return "external".equals(volume) || "external_primary".equals(volume);
+    }
+
+    private boolean mediaItemExists(ContentResolver resolver, Uri uri) {
+        try (Cursor cursor = resolver.query(
+            uri,
+            new String[]{MediaStore.MediaColumns._ID},
+            null,
+            null,
+            null
+        )) {
+            return cursor != null && cursor.moveToFirst();
+        } catch (Exception error) {
+            // Cannot confirm; keep the protective path and report failure.
+            return true;
+        }
     }
 
     private static boolean isInside(File parent, File child) {

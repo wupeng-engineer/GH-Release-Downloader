@@ -662,6 +662,41 @@ describe('download task cleanup', () => {
     engine.dispose();
   });
 
+  it('falls back to the stored file path when the Android content URI cannot be deleted', async () => {
+    const mirror = fixtureMirror();
+    const attempts: string[] = [];
+    mockState.bridge = {
+      isDesktop: false,
+      isCapacitor: true,
+      platform: 'android',
+      saveBlob: async () => ({ saved: true }),
+      deleteFile: async (target: string) => {
+        attempts.push(target);
+        if (target.startsWith('content://')) throw new Error('media row missing');
+      },
+    };
+    const task = fixtureTask('remove-file-fallback', {
+      status: 'completed',
+      filePath: '下载/GHReleaseDownloader/fixture.bin',
+      localHandle: 'content://media/external/downloads/1',
+    });
+    const events: EngineEvents = {
+      update: (_id, patch) => { Object.assign(task, patch); },
+      log: () => undefined,
+      notify: () => undefined,
+    };
+    stubBrowserWindow();
+    const engine = createEngine(events, fixtureSettings(mirror), () => task);
+
+    await expect(engine.remove(task.id)).resolves.toBe(true);
+    expect(attempts).toEqual([
+      'content://media/external/downloads/1',
+      '下载/GHReleaseDownloader/fixture.bin',
+    ]);
+    expect(mockState.deleted).toContain(task.id);
+    engine.dispose();
+  });
+
   it('removes only staging files for an incomplete desktop task', async () => {
     const mirror = fixtureMirror();
     const cleanup = vi.fn(async () => undefined);

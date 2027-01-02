@@ -2,6 +2,13 @@
 
 本文件记录 GH Release Downloader 的重要功能、修复与安全改动，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [3.4.1] - 2027-01-02
+
+### 修复
+
+- 修复 Android 删除已完成任务时，本地文件已被系统或清理工具移除、MediaStore 条目失效而导致清理失败的问题；已完成任务现在可以正常删除。
+- Android 媒体项删除改为按条删除，部分系统拒绝单条 URI 时回退 Downloads 集合；内容 URI 清单失败时再尝试任务记录的文件路径，减少任务记录残留。
+
 ## [3.4.0] - 2027-01-02
 
 ### 新增

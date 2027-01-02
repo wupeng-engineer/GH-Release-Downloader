@@ -7,7 +7,7 @@
 
 A unified GitHub / Gitee Release browser and downloader. The same interface runs on Windows and Linux (Tauri), Android (Capacitor), and the Web, with multi-route downloads, resume, SHA-256 verification, and repository file previews.
 
-> GPL-3.0-only · Current version v3.4.0 · [Changelog](CHANGELOG.md) · [Download the latest release](https://github.com/wupeng-engineer/GH-Release-Downloader/releases)
+> GPL-3.0-only · Current version v3.4.1 · [Changelog](CHANGELOG.md) · [Download the latest release](https://github.com/wupeng-engineer/GH-Release-Downloader/releases)
 
 ## Features
 
