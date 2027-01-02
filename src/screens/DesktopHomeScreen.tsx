@@ -9,7 +9,11 @@ import { EmptyHint } from '../ui/Shell';
 import { CodeBrowser } from '../ui/CodeBrowser';
 import { ReleaseDispatchHero } from '../ui/ReleaseDispatch';
 import { RepoDescription } from '../ui/RepoDescription';
+import { RepoAvatar } from '../ui/RepoAvatar';
+import { ReleaseNotes } from '../ui/ReleaseNotes';
 import DesktopOwnerPanel from '../ui/DesktopOwnerPanel';
+import { getBridge } from '../platform/bridge';
+import { pickAssetForPlatform, resolveDownloadPlatform } from '../lib/assetSelection';
 
 const PLATFORM_OPTIONS: { value: AccountPlatform; label: string }[] = [
   { value: 'all', label: '全部平台' },
@@ -500,7 +504,7 @@ export default function DesktopHomeScreen() {
               ) : (
                 <>
                   <div className="dsk-detail-head">
-                    <span className="dsk-avatar" aria-hidden="true">{repo.avatar}</span>
+                    <RepoAvatar src={repo.avatarUrl} fallback={<span>{repo.avatar}</span>} className="dsk-avatar" />
                     <div className="dsk-detail-title">
                       <h1>{repo.name}</h1>
                       <div className="full">
@@ -561,7 +565,11 @@ export default function DesktopHomeScreen() {
                     className={store.isSubscribed(repo.host, repo.owner, repo.name) ? 'is-on' : ''}
                     onClick={() => {
                       const latest = releases[0];
-                      const asset = latest?.assets.find((a) => a.kind === 'main') ?? latest?.assets[0];
+                      const target = resolveDownloadPlatform(settings.defaultPlatform, getBridge().platform);
+                      const asset =
+                        (latest && target ? pickAssetForPlatform(latest, target) : null)
+                        ?? latest?.assets.find((a) => a.kind === 'main')
+                        ?? latest?.assets[0];
                       store.toggleSubscription(repo, latest?.tag ?? repo.latestVersion, {
                         platform: asset?.platformLabel,
                         assetName: asset?.name,
@@ -595,6 +603,7 @@ export default function DesktopHomeScreen() {
                           {detail.prereleaseFallback && (
                             <div className="dsk-note-line" style={{ padding: '0 16px 8px' }}>该仓库仅有预发布版本，已自动展示 pre-release 版本。</div>
                           )}
+                          <ReleaseNotes body={release.body} baseUrl={release.htmlUrl} />
                           <div className="dsk-filter">
                             <span className="dsk-filter-label">筛选</span>
                             <button type="button" className={`chip${kindFilter === 'all' && detail.assetPlatformFilter === 'all' ? ' is-on' : ''}`} onClick={() => { setKindFilter('all'); store.setAssetPlatformFilter('all'); }}>全部 {assets.length}</button>

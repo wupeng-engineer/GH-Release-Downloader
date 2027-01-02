@@ -164,6 +164,7 @@ export function repoFromMeta(meta: {
   updatedAt?: string;
   topics?: string[];
   htmlUrl?: string;
+  avatarUrl?: string;
 }): Repo {
   const stars = meta.stars ?? 0;
   const license =
@@ -192,6 +193,7 @@ export function repoFromMeta(meta: {
     platformText: '多平台',
     icon: iconForRepo(meta.name, ['all']),
     avatar: initials(meta.name),
+    avatarUrl: normalizeAvatarUrl(meta.avatarUrl),
   };
 }
 
@@ -201,6 +203,19 @@ export function initials(name: string): string {
   const parts = clean.split(/\s+/);
   if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
   return clean.slice(0, 2).toUpperCase();
+}
+
+/** Avatars are only loaded from HTTPS; invalid or unsafe values fall back to the local glyph. */
+export function normalizeAvatarUrl(raw: string | null | undefined): string | undefined {
+  const value = raw?.trim();
+  if (!value) return undefined;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'https:' || url.username || url.password) return undefined;
+    return url.href;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Resolve when a platform label matches an account platform chip. */

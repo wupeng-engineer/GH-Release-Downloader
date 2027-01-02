@@ -16,7 +16,7 @@ A unified GitHub / Gitee Release browser and downloader. The same interface runs
 - **Code and file previews**: branch file trees plus Markdown, tables, code, images, PDF, audio, and video previews. Repository-internal Markdown links open in the app; external links are confirmed and opened in the system browser.
 - **Downloads**: queues, concurrent segments, resume, pause / resume / cancel / retry, and SHA-256 verification. Failed retries keep progress; switching mirrors resumes only when verification is trustworthy. Deleting a task removes its temporary files and saved file. Built-in mirrors support latency tests, automatic routing, and manual switching.
 - **Mirror subscriptions**: default mirrors are updated from the signed `website/mirrors.json` in this repository. Some nodes are provided by [MirrorHub](https://mihsian77.github.io/MirrorHub/). Custom mirrors and direct GitHub access are preserved.
-- **Subscriptions and settings**: favorite and watch repositories, ignore versions, light/dark themes, responsive desktop/mobile layouts, and local JSON backup import/export.
+- **Subscriptions and settings**: favorite and watch repositories, ignore versions, owner avatars in the watch list, one-click downloads of the latest and historical releases that match the current device platform (Android, Windows, Linux, or macOS), release notes with manual historical asset selection in the detail view, light/dark themes, responsive desktop/mobile layouts, and local JSON backup import/export.
 - **In-app updates**: Windows, Linux, and Android packages require a SHA-256 digest and are verified before installation. Web builds open GitHub Releases.
 - **Logs**: in-app log buffer, level filters, and export.
 

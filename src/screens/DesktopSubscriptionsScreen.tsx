@@ -4,26 +4,34 @@ import { DskSidebar, DskStatusbar, DskTitlebar } from '../ui/DesktopShell';
 import { Icon } from '../ui/Icon';
 import { formatBytes, displayHost, timeAgo } from '../lib/format';
 import { InlineRepoDetail } from '../ui/InlineRepoDetail';
+import { RepoAvatar } from '../ui/RepoAvatar';
+import { SubscriptionDownloadActions } from '../ui/SubscriptionDownloadActions';
 
 export default function DesktopSubscriptionsScreen() {
   const { subscriptions, subscriptionsChecking, lastSubCheckAt, settings } = useAppState();
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const newCount = subscriptions.filter((s) => s.hasUpdate).length;
   const selected = selectedId ? subscriptions.find((s) => s.id === selectedId) ?? null : null;
 
   useEffect(() => {
-    if (selectedId && !subscriptions.some((s) => s.id === selectedId)) setSelectedId(null);
+    if (selectedId && !subscriptions.some((s) => s.id === selectedId)) {
+      setSelectedId(null);
+      setSelectedTag(null);
+    }
   }, [selectedId, subscriptions]);
 
   const closeDetail = () => {
     setSelectedId(null);
+    setSelectedTag(null);
     store.closeRepoDesktop();
   };
 
-  const openSub = (id: string) => {
+  const openSub = (id: string, tag: string | null = null) => {
     store.markSubscriptionViewed(id);
     setConfirmRemove(null);
+    setSelectedTag(tag);
     setSelectedId(id);
   };
 
@@ -71,7 +79,7 @@ export default function DesktopSubscriptionsScreen() {
                               aria-label={`查看 ${s.owner}/${s.name}`}
                               onClick={() => openSub(s.id)}
                             >
-                              <span className="dsk-fav-glyph" aria-hidden="true"><Icon name={s.icon} size={20} /></span>
+                              <RepoAvatar src={s.avatarUrl} fallback={<Icon name={s.icon} size={20} />} className="dsk-fav-glyph" />
                               <span className="dsk-sub-info">
                                 <span className="dsk-sub-name">{s.owner} / {s.name}</span>
                                 <span className="dsk-sub-track">
@@ -99,6 +107,7 @@ export default function DesktopSubscriptionsScreen() {
                               <Icon name={confirmRemove === s.id ? 'alert-triangle' : 'trash'} size={16} />
                             </button>
                           </div>
+                          <SubscriptionDownloadActions sub={s} onOpenDetail={(tag) => openSub(s.id, tag ?? null)} />
                           <div className="dsk-sub-foot">
                             <span className="dsk-sub-note">
                               {updated ? `可查看最新版本 ${s.latestTag}` : `已跟踪 ${s.trackedTag || s.latestTag || '最新版本'}`}
@@ -111,11 +120,11 @@ export default function DesktopSubscriptionsScreen() {
                       );
                     })}
                   </div>
-                  <div className="dsk-page-note">{confirmRemove ? '再次点击删除按钮确认移除订阅' : '点击条目在右侧查看最新版本并挑选资产。移除订阅需点击两次确认。'}</div>
+                  <div className="dsk-page-note">{confirmRemove ? '再次点击删除按钮确认移除订阅' : '可直接下载当前平台的最新版或历史版本；点击条目在右侧查看版本日志并手动挑选资产。移除订阅需点击两次确认。'}</div>
                 </div>
                 <div className="dsk-mine-preview">
                   {selected ? (
-                    <InlineRepoDetail host={selected.host} owner={selected.owner} name={selected.name} onClose={closeDetail} />
+                    <InlineRepoDetail host={selected.host} owner={selected.owner} name={selected.name} onClose={closeDetail} initialTag={selectedTag ?? undefined} />
                   ) : (
                     <div className="dsk-mine-placeholder">
                       <Icon name="bell" size={32} />

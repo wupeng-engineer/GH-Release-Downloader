@@ -93,6 +93,7 @@ import {
 } from '../lib/update';
 
 import { inferAssetKind, inferPlatform, platformSummary } from '../lib/platform';
+import { pickAssetForPlatform, resolveDownloadPlatform } from '../lib/assetSelection';
 import { digestSourceLabel, findChecksumSibling } from '../lib/verify';
 import { closeTopModal } from '../lib/modalStack';
 import { DEFAULT_SETTINGS, loadSettings, persistSettings } from './settings';
@@ -1184,9 +1185,9 @@ export class Store {
   }
 
   /** 在收藏/订阅等自有路由内加载仓库详情，不修改当前路由或地址栏。 */
-  previewRepo(host: Host, owner: string, name: string, tab: DetailTab = 'releases'): void {
+  previewRepo(host: Host, owner: string, name: string, tab: DetailTab = 'releases', initialTag?: string): void {
     this.detailKey = '';
-    void this.loadDetail(host, owner, name, tab);
+    void this.loadDetail(host, owner, name, tab, initialTag);
   }
 
   closeRepoDesktop(): void {
@@ -1210,7 +1211,7 @@ export class Store {
     );
   }
 
-  private async loadDetail(host: Host, owner: string, name: string, tab: DetailTab): Promise<void> {
+  private async loadDetail(host: Host, owner: string, name: string, tab: DetailTab, initialTag?: string): Promise<void> {
     if (!owner || !name) return;
     const key = repoKey(host, owner, name);
     const seq = ++this.detailSeq;
@@ -1233,10 +1234,14 @@ export class Store {
         releases,
         this.state.settings.includePrerelease,
       );
-      const selected = filtered[0] ?? null;
+      const requested = initialTag
+        ? filtered.find((release) => release.tag === initialTag)
+        : undefined;
+      const latest = filtered[0] ?? null;
+      const selected = requested ?? latest;
       const repoWithLatest: Repo = {
         ...repo,
-        latestVersion: selected?.tag ?? repo.latestVersion,
+        latestVersion: latest?.tag ?? repo.latestVersion,
       };
       const detail: DetailState = {
         ...emptyDetail(tab),
@@ -1253,23 +1258,29 @@ export class Store {
       this.setState({ detail, detailDemo: false });
       this.applyHtmlState();
       void this.refreshStarStatus();
-      if (selected) {
+      if (latest) {
         const favorite = this.state.favorites.find(
           (item) => item.host === repo.host && item.owner === repo.owner && item.name === repo.name,
         );
-        if (favorite && favorite.version !== selected.tag) {
+        if (favorite && favorite.version !== latest.tag) {
           const favorites = this.state.favorites.map((item) =>
-            item.id === favorite.id ? { ...item, version: selected.tag } : item,
+            item.id === favorite.id ? { ...item, version: latest.tag } : item,
           );
           saveStored(APP_KEY.favorites, favorites);
           this.setState({ favorites });
         }
+        const target = resolveDownloadPlatform(
+          this.state.settings.defaultPlatform,
+          getBridge().platform,
+        );
         const asset =
-          selected.assets.find((a) => a.kind === 'main' && a.platform === this.state.settings.defaultPlatform)
-          ?? selected.assets.find((a) => a.kind === 'main')
-          ?? selected.assets[0];
-        this.syncSubscription(host, owner, name, selected.tag, {
+          (target ? pickAssetForPlatform(latest, target) : null)
+          ?? latest.assets.find((a) => a.kind === 'main' && a.platform === this.state.settings.defaultPlatform)
+          ?? latest.assets.find((a) => a.kind === 'main')
+          ?? latest.assets[0];
+        this.syncSubscription(host, owner, name, latest.tag, {
           icon: repo.icon,
+          avatarUrl: repo.avatarUrl,
           platform: asset?.platformLabel ?? asset?.platform,
           assetName: asset?.name,
           assetSize: asset?.size,
@@ -2030,7 +2041,11 @@ export class Store {
     this.addLog('i', 'Batch', `已加入下载队列 · ${added} 个`, tasks.map((t) => t.assetName).join(' · '));
   }
 
-  private createTask(repo: Repo, release: Release, asset: Asset): DownloadTask {
+  private createTask(
+    repo: Pick<Repo, 'host' | 'owner' | 'name'>,
+    release: Release,
+    asset: Asset,
+  ): DownloadTask {
     return {
       ...taskFromAsset(repo, release, asset, release.assets, false),
       downloadDir: this.state.settings.downloadDir,
@@ -2518,7 +2533,7 @@ export class Store {
     return this.state.subscriptions.some((s) => s.host === host && s.owner === owner && s.name === name);
   }
 
-  toggleSubscription(repo: Pick<Repo, 'host' | 'owner' | 'name' | 'icon' | 'latestVersion'>, latestTag: string, meta?: { platform?: string; assetName?: string; assetSize?: number }): void {
+  toggleSubscription(repo: Pick<Repo, 'host' | 'owner' | 'name' | 'icon' | 'latestVersion' | 'avatarUrl'>, latestTag: string, meta?: { platform?: string; assetName?: string; assetSize?: number }): void {
     const exists = this.isSubscribed(repo.host, repo.owner, repo.name);
     let subscriptions: Subscription[];
     if (exists) {
@@ -2531,6 +2546,7 @@ export class Store {
         owner: repo.owner,
         name: repo.name,
         icon: repo.icon,
+        avatarUrl: repo.avatarUrl,
         trackedTag: latestTag,
         latestTag,
         hasUpdate: false,
@@ -2557,20 +2573,38 @@ export class Store {
       if (!currentBeforeCheck) continue;
       let latestTag = currentBeforeCheck.latestTag;
       let latestAsset: Asset | undefined;
+      let fetchedAvatar: string | undefined;
+      const token = sub.host === 'github' ? this.state.settings.githubToken : this.state.settings.giteeToken;
       try {
-        const token = sub.host === 'github' ? this.state.settings.githubToken : this.state.settings.giteeToken;
         const rel = await fetchReleases(sub.host, sub.owner, sub.name, { token, includeSource: false });
         const latest = resolveVisibleReleases(rel, this.state.settings.includePrerelease).releases[0];
         if (latest) {
           latestTag = latest.tag;
           const assets = latest.assets.filter((a) => a.kind !== 'checksum' && a.kind !== 'source');
+          const target = resolveDownloadPlatform(
+            this.state.settings.defaultPlatform,
+            getBridge().platform,
+          );
           latestAsset =
+            (target ? pickAssetForPlatform(latest, target) : null) ??
             assets.find((a) => a.platformLabel === sub.platform) ??
             assets.find((a) => a.kind === 'main') ??
             assets[0];
         }
       } catch {
         /* keep previous tag */
+      }
+      if (!currentBeforeCheck.avatarUrl) {
+        try {
+          const repo = await this.readWithGiteeFallback(
+            sub.host,
+            token,
+            (value) => fetchRepo(sub.host, sub.owner, sub.name, { token: value }),
+          );
+          fetchedAvatar = repo.avatarUrl;
+        } catch {
+          /* avatar is optional; keep the local fallback glyph */
+        }
       }
       // The user may remove, ignore or add subscriptions while this async
       // check is running. Merge only this item into the latest state instead
@@ -2582,6 +2616,7 @@ export class Store {
         latestTag,
         hasUpdate: latestTag !== currentAfterFetch.trackedTag && latestTag !== currentAfterFetch.ignoredTag,
         lastCheckedAt: Date.now(),
+        avatarUrl: fetchedAvatar || currentAfterFetch.avatarUrl,
         ...(latestAsset
           ? {
               platform: latestAsset.platformLabel,
@@ -2603,6 +2638,37 @@ export class Store {
     this.pushToast(`订阅检查完成 · ${current.filter((s) => s.hasUpdate).length} 个新版本`);
   }
 
+  /** Load all public releases for a subscription without opening its detail page. */
+  async fetchSubscriptionReleases(sub: Pick<Subscription, 'host' | 'owner' | 'name'>): Promise<Release[]> {
+    const token = sub.host === 'github' ? this.state.settings.githubToken : this.state.settings.giteeToken;
+    return this.readWithGiteeFallback(
+      sub.host,
+      token,
+      (value) => fetchReleases(sub.host, sub.owner, sub.name, {
+        token: value,
+        includeSource: false,
+      }),
+    );
+  }
+
+  /** Queue one asset picked from a subscription without changing the active detail view. */
+  queueSubscriptionDownload(
+    sub: Pick<Subscription, 'host' | 'owner' | 'name'>,
+    release: Release,
+    asset: Asset,
+  ): boolean {
+    const added = this.enqueueTasks([this.createTask(sub, release, asset)]);
+    if (added === 0) return false;
+    this.pushToast(`已开始下载 ${asset.name}`);
+    this.addLog(
+      'i',
+      'DownloadManager',
+      `已创建 ${added} 个下载任务`,
+      `${sub.owner}/${sub.name} · ${release.tag}`,
+    );
+    return true;
+  }
+
   markSubscriptionViewed(id: string): void {
     const subscriptions = this.state.subscriptions.map((s) =>
       s.id === id ? { ...s, hasUpdate: false, trackedTag: s.latestTag, lastCheckedAt: Date.now() } : s,
@@ -2617,7 +2683,7 @@ export class Store {
     owner: string,
     name: string,
     latestTag: string,
-    meta?: { icon?: string; platform?: string; assetName?: string; assetSize?: number },
+    meta?: { icon?: string; avatarUrl?: string; platform?: string; assetName?: string; assetSize?: number },
   ): void {
     const existing = this.state.subscriptions.find((s) => s.host === host && s.owner === owner && s.name === name);
     if (!existing) return;
@@ -2628,6 +2694,7 @@ export class Store {
       hasUpdate: false,
       lastCheckedAt: Date.now(),
       icon: meta?.icon || existing.icon,
+      avatarUrl: meta?.avatarUrl || existing.avatarUrl,
       platform: meta?.platform ?? existing.platform,
       assetName: meta?.assetName ?? existing.assetName,
       assetSize: meta?.assetSize ?? existing.assetSize,

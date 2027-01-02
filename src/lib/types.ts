@@ -60,6 +60,8 @@ export interface Repo {
   platformText: string;
   icon: string;
   avatar: string;
+  /** Owner/org avatar URL returned by GitHub or Gitee. */
+  avatarUrl?: string;
   archived?: boolean;
 }
 
@@ -233,6 +235,8 @@ export interface Subscription {
   owner: string;
   name: string;
   icon: string;
+  /** Cached owner/org avatar URL; absent for data saved before avatars were stored. */
+  avatarUrl?: string;
   trackedTag: string;
   latestTag: string;
   hasUpdate: boolean;

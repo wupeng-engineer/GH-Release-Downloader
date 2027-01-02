@@ -4,26 +4,34 @@ import { AppNav, AppStatusBar, EmptyHint } from '../ui/Shell';
 import { Icon } from '../ui/Icon';
 import { formatBytes, displayHost, timeAgo } from '../lib/format';
 import { InlineRepoDetail } from '../ui/InlineRepoDetail';
+import { RepoAvatar } from '../ui/RepoAvatar';
+import { SubscriptionDownloadActions } from '../ui/SubscriptionDownloadActions';
 
 export default function SubscriptionsScreen() {
   const { subscriptions, subscriptionsChecking, lastSubCheckAt, settings } = useAppState();
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const newCount = subscriptions.filter((s) => s.hasUpdate).length;
   const selected = selectedId ? subscriptions.find((s) => s.id === selectedId) ?? null : null;
 
   useEffect(() => {
-    if (selectedId && !subscriptions.some((s) => s.id === selectedId)) setSelectedId(null);
+    if (selectedId && !subscriptions.some((s) => s.id === selectedId)) {
+      setSelectedId(null);
+      setSelectedTag(null);
+    }
   }, [selectedId, subscriptions]);
 
   const closeDetail = () => {
     setSelectedId(null);
+    setSelectedTag(null);
     store.closeRepoDesktop();
   };
 
-  const openSub = (id: string) => {
+  const openSub = (id: string, tag: string | null = null) => {
     store.markSubscriptionViewed(id);
     setConfirmRemove(null);
+    setSelectedTag(tag);
     setSelectedId(id);
   };
 
@@ -61,6 +69,7 @@ export default function SubscriptionsScreen() {
             owner={selected.owner}
             name={selected.name}
             onClose={closeDetail}
+            initialTag={selectedTag ?? undefined}
           />
         ) : subscriptions.length === 0 ? (
           <EmptyHint
@@ -95,7 +104,7 @@ export default function SubscriptionsScreen() {
                       aria-label={`查看 ${s.owner}/${s.name}`}
                       onClick={() => openSub(s.id)}
                     >
-                      <span className="rr-icon" aria-hidden="true"><Icon name={s.icon} size={24} /></span>
+                      <RepoAvatar src={s.avatarUrl} fallback={<Icon name={s.icon} size={24} />} className="rr-icon" />
                       <span className="sub-card-body">
                         <span className="sub-card-name">{s.owner} / {s.name}</span>
                         <span className="sub-card-track">
@@ -110,6 +119,7 @@ export default function SubscriptionsScreen() {
                       {updated ? <span className="sub-update">新版本</span> : <span className="status-pill st--done">已同步</span>}
                       <Icon name="chevron-right" size={24} />
                     </button>
+                    <SubscriptionDownloadActions sub={s} onOpenDetail={(tag) => openSub(s.id, tag ?? null)} />
                     <div className="sub-card-foot">
                       <span className="sub-card-note">
                         {updated ? `可查看最新版本 ${s.latestTag}` : `已跟踪 ${s.trackedTag || s.latestTag || '最新版本'}`}
@@ -134,7 +144,7 @@ export default function SubscriptionsScreen() {
                 );
               })}
             </div>
-            <div className="page-foot-note">点击条目在本页查看最新版本并挑选资产下载。</div>
+            <div className="page-foot-note">可直接下载当前平台的最新版或历史版本；点击条目可查看版本日志并手动挑选资产。</div>
           </>
         )}
       </main>

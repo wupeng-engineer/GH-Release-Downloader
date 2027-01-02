@@ -1,4 +1,5 @@
 import type { Favorite, Settings, Subscription } from './types';
+import { normalizeAvatarUrl } from './platform';
 import { APP_VERSION } from './version';
 
 export const BACKUP_FORMAT = 'ghrd-backup';
@@ -115,6 +116,7 @@ function normalizeSubscription(raw: unknown): Subscription | null {
     owner,
     name,
     icon: asText(raw.icon) || 'package',
+    avatarUrl: normalizeAvatarUrl(asText(raw.avatarUrl)),
     trackedTag,
     latestTag,
     hasUpdate,

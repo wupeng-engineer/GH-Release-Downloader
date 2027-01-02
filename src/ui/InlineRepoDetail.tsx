@@ -2,26 +2,32 @@ import { useEffect } from 'react';
 import { store, useAppState } from '../state/store';
 import { Icon } from './Icon';
 import { EmptyHint } from './Shell';
-import { formatBytes, timeAgo } from '../lib/format';
+import { formatBytes, formatDate, timeAgo } from '../lib/format';
 import { RepoDescription } from './RepoDescription';
+import { RepoAvatar } from './RepoAvatar';
+import { ReleaseNotes } from './ReleaseNotes';
+import { getBridge } from '../platform/bridge';
+import { pickAssetForPlatform, resolveDownloadPlatform } from '../lib/assetSelection';
 
 export interface InlineRepoDetailProps {
   host: 'github' | 'gitee';
   owner: string;
   name: string;
   onClose: () => void;
+  /** Optional release tag requested from a subscription history row. */
+  initialTag?: string;
 }
 
 /**
  * 收藏/订阅路由内的仓库查看视图：
  * 复用 store 的详情数据，但只调用 previewRepo，不修改当前路由或地址栏。
  */
-export function InlineRepoDetail({ host, owner, name, onClose }: InlineRepoDetailProps) {
-  const { detail, favorites, subscriptions } = useAppState();
+export function InlineRepoDetail({ host, owner, name, onClose, initialTag }: InlineRepoDetailProps) {
+  const { detail, favorites, subscriptions, settings } = useAppState();
 
   useEffect(() => {
-    store.previewRepo(host, owner, name);
-  }, [host, owner, name]);
+    store.previewRepo(host, owner, name, 'releases', initialTag);
+  }, [host, owner, name, initialTag]);
 
   const repo = detail.repo;
   const matched =
@@ -38,7 +44,7 @@ export function InlineRepoDetail({ host, owner, name, onClose }: InlineRepoDetai
           title="仓库详情读取失败"
           text={detail.error}
           action={
-            <button className="btn btn--soft" type="button" onClick={() => store.previewRepo(host, owner, name)}>
+            <button className="btn btn--soft" type="button" onClick={() => store.previewRepo(host, owner, name, 'releases', initialTag)}>
               重试
             </button>
           }
@@ -73,10 +79,16 @@ export function InlineRepoDetail({ host, owner, name, onClose }: InlineRepoDetai
   const selectedSize = selected.reduce((sum, a) => sum + a.size, 0);
   const favored = favorites.some((f) => f.host === repo.host && f.owner === repo.owner && f.name === repo.name);
   const subscribed = subscriptions.some((s) => s.host === repo.host && s.owner === repo.owner && s.name === repo.name);
-  const mainAsset = assets.find((a) => a.kind === 'main') ?? assets[0];
+  const target = resolveDownloadPlatform(settings.defaultPlatform, getBridge().platform);
+  const latestRelease = releases[0] ?? null;
+  const latestAssets = latestRelease?.assets ?? [];
+  const mainAsset =
+    (latestRelease && target ? pickAssetForPlatform(latestRelease, target) : null)
+    ?? latestAssets.find((a) => a.kind === 'main')
+    ?? latestAssets[0];
 
   const toggleSub = () => {
-    store.toggleSubscription(repo, release?.tag ?? repo.latestVersion, {
+    store.toggleSubscription(repo, latestRelease?.tag ?? repo.latestVersion, {
       platform: mainAsset?.platformLabel,
       assetName: mainAsset?.name,
       assetSize: mainAsset?.size,
@@ -97,7 +109,7 @@ export function InlineRepoDetail({ host, owner, name, onClose }: InlineRepoDetai
 
       <section className="card mine-repo-card">
         <div className="mine-repo-top">
-          <span className="hero-avatar" aria-hidden="true">{repo.avatar}</span>
+          <RepoAvatar src={repo.avatarUrl} fallback={<span>{repo.avatar}</span>} className="hero-avatar" />
           <div className="mine-repo-title">
             <h2>{repo.owner} / {repo.name}</h2>
             <div className="mine-repo-meta">
@@ -149,19 +161,24 @@ export function InlineRepoDetail({ host, owner, name, onClose }: InlineRepoDetai
           </div>
 
           {releases.length > 1 && (
-            <div className="chips chips--scroll mine-release-chips">
-              {releases.map((r) => (
-                <button
-                  key={r.tag}
-                  className={`chip chip--sm ${detail.selectedTag === r.tag ? 'is-on' : ''}`}
-                  type="button"
-                  onClick={() => store.setSelectedTag(r.tag)}
-                >
-                  {r.tag}
-                </button>
-              ))}
-            </div>
+            <label className="mine-release-picker">
+              <span className="mine-release-picker-label"><Icon name="clock" size={14} />历史版本</span>
+              <select
+                className="select"
+                value={release.tag}
+                aria-label="选择历史版本"
+                onChange={(event) => store.setSelectedTag(event.target.value)}
+              >
+                {releases.map((r, index) => (
+                  <option key={r.tag} value={r.tag}>
+                    {r.tag}{index === 0 ? '（最新）' : ''}{r.prerelease ? ' · 预发布' : ''} · {formatDate(r.publishedAt)}
+                  </option>
+                ))}
+              </select>
+            </label>
           )}
+
+          <ReleaseNotes body={release.body} baseUrl={release.htmlUrl || repo.htmlUrl} />
 
           <div className="asset-list">
             {assets.map((asset) => {

@@ -8,6 +8,10 @@ import { platformMatches } from '../lib/platform';
 import { formatDigestLines } from '../lib/verify';
 import { CodeBrowser } from '../ui/CodeBrowser';
 import { RepoDescription } from '../ui/RepoDescription';
+import { RepoAvatar } from '../ui/RepoAvatar';
+import { ReleaseNotes } from '../ui/ReleaseNotes';
+import { getBridge } from '../platform/bridge';
+import { pickAssetForPlatform, resolveDownloadPlatform } from '../lib/assetSelection';
 
 const PLATFORM_CHIPS: { value: AccountPlatform; label: string }[] = [
   { value: 'all', label: '全部平台' },
@@ -108,6 +112,7 @@ function ReleaseCard({ release, active }: { release: Release; active: boolean })
           <div className="release-date">发布于 {formatDate(release.publishedAt)} · {release.assets.length} 个资产</div>
         </div>
       </div>
+      <ReleaseNotes body={release.body} baseUrl={release.htmlUrl} />
       <div className="release-filter">
         <div className="chips">
           {PLATFORM_CHIPS.slice(0, 4).map((p) => (
@@ -206,7 +211,11 @@ export default function DetailScreen() {
   const hostLabel = repo.host === 'github' ? 'GitHub' : 'Gitee';
   const starToken = repo.host === 'github' ? settings.githubToken : settings.giteeToken;
   const latestRelease = releases[0] ?? null;
-  const subAsset = latestRelease?.assets.find((a) => a.kind === 'main') ?? latestRelease?.assets[0];
+  const target = resolveDownloadPlatform(settings.defaultPlatform, getBridge().platform);
+  const subAsset =
+    (latestRelease && target ? pickAssetForPlatform(latestRelease, target) : null)
+    ?? latestRelease?.assets.find((a) => a.kind === 'main')
+    ?? latestRelease?.assets[0];
   const toggleSub = () => {
     store.toggleSubscription(repo, latestRelease?.tag ?? repo.latestVersion, {
       platform: subAsset?.platformLabel,
@@ -260,7 +269,11 @@ export default function DetailScreen() {
       <main className="content detail-content">
         <section className="card hero-card">
           <div className="hero-top">
-            <span className="hero-avatar" aria-hidden="true">{(repo.avatar || repo.owner.slice(0, 2)).toUpperCase()}</span>
+            <RepoAvatar
+              src={repo.avatarUrl}
+              fallback={<span>{(repo.avatar || repo.owner.slice(0, 2)).toUpperCase()}</span>}
+              className="hero-avatar"
+            />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div className="hero-name">{repo.name}</div>
               <div className="hero-fullname">{repo.host === 'gitee' ? 'gitee.com' : 'github.com'}/{repo.owner}/{repo.name}</div>

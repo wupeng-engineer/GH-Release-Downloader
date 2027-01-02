@@ -1,7 +1,7 @@
 import type { Asset, Host, OwnerRepoPage, ReadmeDoc, Release, Repo, RepoFileData, RepoTree, RepoTreeEntry, RateInfo, SearchResult } from '../lib/types';
 import { ApiError, buildUrl, requestBinary, requestEmpty, requestJson, requestText } from './http';
 import { compactNumber } from '../lib/format';
-import { assetPlatformLabel, iconForRepo, inferAssetKind, inferPlatform, initials, PLATFORM_LABELS } from '../lib/platform';
+import { assetPlatformLabel, iconForRepo, inferAssetKind, inferPlatform, initials, normalizeAvatarUrl, PLATFORM_LABELS } from '../lib/platform';
 import { normalizeDigest } from '../lib/verify';
 import { bytesToBase64, isBinaryContent, resolveMime } from '../lib/filePreview';
 
@@ -10,6 +10,7 @@ const BASE = 'https://api.github.com';
 interface GhUser {
   login?: string;
   name?: string;
+  avatar_url?: string;
 }
 
 interface GhRepo {
@@ -90,6 +91,7 @@ export function mapGithubRepo(r: GhRepo): Repo {
     platformText: '多平台',
     icon: iconForRepo(name, ['all']),
     avatar: initials(name),
+    avatarUrl: normalizeAvatarUrl(r.owner?.avatar_url),
     archived: r.archived,
   };
 }

@@ -1,7 +1,7 @@
 import type { Asset, OwnerRepoPage, ReadmeDoc, Release, Repo, RepoFileData, RepoTree, RepoTreeEntry, RateInfo } from '../lib/types';
 import { ApiError, buildUrl, requestBinary, requestEmpty, requestJson } from './http';
 import { compactNumber } from '../lib/format';
-import { assetPlatformLabel, iconForRepo, inferAssetKind, inferPlatform, initials } from '../lib/platform';
+import { assetPlatformLabel, iconForRepo, inferAssetKind, inferPlatform, initials, normalizeAvatarUrl } from '../lib/platform';
 import { base64ToBytes, bytesToBase64, isBinaryContent, resolveMime } from '../lib/filePreview';
 
 const BASE = 'https://gitee.com/api/v5';
@@ -15,7 +15,7 @@ interface GiteeRepoRaw {
   id?: number;
   full_name?: string;
   name: string;
-  owner?: { login?: string; name?: string };
+  owner?: { login?: string; name?: string; avatar_url?: string };
   description?: string | null;
   stargazers_count?: number;
   language?: string | null;
@@ -99,6 +99,13 @@ export function mapGiteeRepo(r: GiteeRepoRaw): Repo {
   const stars = r.stargazers_count ?? 0;
   const updated = r.updated_at || r.pushed_at || new Date().toISOString();
   const desc = (r.description || '').trim();
+  // Gitee list responses can pair an unrelated owner.login with full_name.
+  // The namespace avatar endpoint is keyed by the real owner path, so prefer
+  // owner.avatar_url only when that login matches the namespace.
+  const ownerLogin = r.owner?.login || '';
+  const ownerAvatar = ownerLogin.toLowerCase() === owner.toLowerCase()
+    ? normalizeAvatarUrl(r.owner?.avatar_url)
+    : undefined;
   return {
     id: `gitee:${owner}/${name}`.toLowerCase(),
     host: 'gitee',
@@ -120,6 +127,7 @@ export function mapGiteeRepo(r: GiteeRepoRaw): Repo {
     platformText: '多平台',
     icon: iconForRepo(name, ['all']),
     avatar: initials(name),
+    avatarUrl: ownerAvatar ?? normalizeAvatarUrl(`https://gitee.com/${encodeURIComponent(owner)}.png`),
     archived: r.archived,
   };
 }

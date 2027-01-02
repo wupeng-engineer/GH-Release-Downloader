@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getGithubReleases, getGithubStarred, listGithubOwnerRepos, setGithubStarred } from './github';
+import { getGithubReleases, getGithubStarred, listGithubOwnerRepos, mapGithubRepo, setGithubStarred } from './github';
 
 function rawRelease(id: number) {
   return {
@@ -99,6 +99,18 @@ describe('github repository star', () => {
 
     await expect(setGithubStarred('owner', 'repo', true, 'token-1'))
       .rejects.toThrow('Resource not accessible by integration');
+  });
+});
+
+describe('github repository mapping', () => {
+  it('keeps the owner avatar URL for subscription cards', () => {
+    const repo = mapGithubRepo({
+      id: 7,
+      name: 'demo',
+      full_name: 'owner/demo',
+      owner: { login: 'owner', avatar_url: 'https://avatars.githubusercontent.com/u/1?v=4' },
+    });
+    expect(repo.avatarUrl).toBe('https://avatars.githubusercontent.com/u/1?v=4');
   });
 });
 

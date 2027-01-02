@@ -319,12 +319,23 @@ describe('gitee repository search', () => {
       id: 5,
       full_name: 'apache/dubbo',
       name: 'Dubbo',
-      owner: { login: 'starryc' },
+      owner: { login: 'starryc', avatar_url: 'https://foruda.gitee.com/avatar/starryc.png' },
       description: 'demo',
     });
     expect(repo.owner).toBe('apache');
     expect(repo.name).toBe('dubbo');
     expect(repo.id).toBe('gitee:apache/dubbo');
+    expect(repo.avatarUrl).toBe('https://gitee.com/apache.png');
+  });
+
+  it('uses the API owner avatar when the login matches the namespace', () => {
+    const repo = mapGiteeRepo({
+      id: 6,
+      full_name: 'alice/demo',
+      name: 'demo',
+      owner: { login: 'alice', avatar_url: 'https://foruda.gitee.com/avatar/alice.png' },
+    });
+    expect(repo.avatarUrl).toBe('https://foruda.gitee.com/avatar/alice.png');
   });
 
   it('queries the public Gitee search index and maps its hits', async () => {
