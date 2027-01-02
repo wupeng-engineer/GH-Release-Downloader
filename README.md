@@ -7,7 +7,7 @@
 
 一个统一的 GitHub / Gitee Release 查询与下载工具：同一套界面运行在 Windows、Linux（Tauri）、Android（Capacitor）和 Web 上，支持多线下载、断点续传、SHA-256 校验和仓库文件预览。
 
-> GPL-3.0-only · 当前版本 v3.4.2 · [更新日志](CHANGELOG.md) · [下载最新版](https://github.com/wupeng-engineer/GH-Release-Downloader/releases)
+> GPL-3.0-only · 当前版本 v3.4.3 · [更新日志](CHANGELOG.md) · [下载最新版](https://github.com/wupeng-engineer/GH-Release-Downloader/releases)
 
 ## 功能
 

@@ -2,6 +2,12 @@
 
 本文件记录 GH Release Downloader 的重要功能、修复与安全改动，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [3.4.3] - 2027-01-02
+
+### 变更
+
+- 订阅卡片将下载最新版、下载历史版本、忽略此版本和移除订阅全部改为图标按钮，与左侧「已追踪版本号」放在同一行并两端对齐；移除仍保留连续点击两次确认。
+
 ## [3.4.2] - 2027-01-02
 
 ### 变更
