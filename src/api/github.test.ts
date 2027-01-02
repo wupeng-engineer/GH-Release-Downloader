@@ -109,8 +109,10 @@ describe('github repository mapping', () => {
       name: 'demo',
       full_name: 'owner/demo',
       owner: { login: 'owner', avatar_url: 'https://avatars.githubusercontent.com/u/1?v=4' },
+      homepage: 'https://owner.github.io/demo/',
     });
     expect(repo.avatarUrl).toBe('https://avatars.githubusercontent.com/u/1?v=4');
+    expect(repo.homepage).toBe('https://owner.github.io/demo/');
   });
 });
 

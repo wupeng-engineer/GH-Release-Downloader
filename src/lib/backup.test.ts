@@ -25,7 +25,7 @@ const favorites = [
 ] as unknown as Favorite[];
 
 const subscriptions = [
-  { id: 'github:c/d', host: 'github', owner: 'c', name: 'd', icon: 'package', avatarUrl: 'https://avatars.githubusercontent.com/u/1?v=4', trackedTag: 'v2.0.0', latestTag: 'v2.0.0', hasUpdate: false, addedAt: 1 },
+  { id: 'github:c/d', host: 'github', owner: 'c', name: 'd', icon: 'package', avatarUrl: 'https://avatars.githubusercontent.com/u/1?v=4', homepage: 'https://c.github.io/d/', trackedTag: 'v2.0.0', latestTag: 'v2.0.0', hasUpdate: false, addedAt: 1 },
 ] as unknown as Subscription[];
 
 describe('local JSON backup', () => {

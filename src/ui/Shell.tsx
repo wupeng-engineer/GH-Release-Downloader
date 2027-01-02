@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 import type { Repo, TaskStatus } from '../lib/types';
 import { AppLogo, Icon } from './Icon';
-import { RepoAvatar } from './RepoAvatar';
 import { store, useAppState } from '../state/store';
 
 export const ACTIVE_TASK_STATUS: TaskStatus[] = ['queued', 'running', 'paused', 'verifying', 'verify-pending'];
@@ -71,7 +70,7 @@ export function AppNav() {
 }
 
 export interface RepoRowProps {
-  repo: Pick<Repo, 'host' | 'owner' | 'name' | 'desc' | 'starsText' | 'language' | 'latestVersion' | 'platformText' | 'icon' | 'avatarUrl'>;
+  repo: Pick<Repo, 'host' | 'owner' | 'name' | 'desc' | 'starsText' | 'language' | 'latestVersion' | 'platformText' | 'icon'>;
   rank?: string;
   href?: string;
   showDesc?: boolean;
@@ -90,7 +89,7 @@ export function RepoRow({ repo, rank, showDesc = true, onClick }: RepoRowProps) 
       onClick={(e) => { e.preventDefault(); go(); }}
     >
       {rank ? <span className="rr-rank">{rank}</span> : null}
-      <RepoAvatar src={repo.avatarUrl} fallback={<Icon name={repo.icon} size={24} />} className="rr-icon" />
+      <span className="rr-icon" aria-hidden="true"><Icon name={repo.icon} size={24} /></span>
       <span className="rr-body">
         <span className="rr-name"><span className="rr-owner">{repo.owner} / </span>{repo.name}</span>
         {showDesc && repo.desc ? <span className="rr-desc">{repo.desc}</span> : null}

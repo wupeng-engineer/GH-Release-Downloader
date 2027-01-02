@@ -8,7 +8,7 @@ import { platformMatches } from '../lib/platform';
 import { formatDigestLines } from '../lib/verify';
 import { CodeBrowser } from '../ui/CodeBrowser';
 import { RepoDescription } from '../ui/RepoDescription';
-import { RepoAvatar } from '../ui/RepoAvatar';
+import { RepoIcon } from '../ui/RepoIcon';
 import { ReleaseNotes } from '../ui/ReleaseNotes';
 import { getBridge } from '../platform/bridge';
 import { pickAssetForPlatform, resolveDownloadPlatform } from '../lib/assetSelection';
@@ -269,8 +269,12 @@ export default function DetailScreen() {
       <main className="content detail-content">
         <section className="card hero-card">
           <div className="hero-top">
-            <RepoAvatar
-              src={repo.avatarUrl}
+            <RepoIcon
+              owner={repo.owner}
+              name={repo.name}
+              homepage={repo.homepage}
+              icon={repo.icon}
+              avatarUrl={repo.avatarUrl}
               fallback={<span>{(repo.avatar || repo.owner.slice(0, 2)).toUpperCase()}</span>}
               className="hero-avatar"
             />

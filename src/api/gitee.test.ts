@@ -334,8 +334,10 @@ describe('gitee repository search', () => {
       full_name: 'alice/demo',
       name: 'demo',
       owner: { login: 'alice', avatar_url: 'https://foruda.gitee.com/avatar/alice.png' },
+      homepage: 'https://alice.github.io/demo/',
     });
     expect(repo.avatarUrl).toBe('https://foruda.gitee.com/avatar/alice.png');
+    expect(repo.homepage).toBe('https://alice.github.io/demo/');
   });
 
   it('queries the public Gitee search index and maps its hits', async () => {

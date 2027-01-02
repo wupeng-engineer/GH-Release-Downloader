@@ -25,6 +25,7 @@ interface GiteeRepoRaw {
   pushed_at?: string;
   created_at?: string;
   html_url?: string;
+  homepage?: string | null;
   topics?: string[];
   archived?: boolean;
 }
@@ -122,6 +123,7 @@ export function mapGiteeRepo(r: GiteeRepoRaw): Repo {
     createdAt: r.created_at,
     topics: r.topics || [],
     htmlUrl: r.html_url || `https://gitee.com/${owner}/${name}`,
+    homepage: r.homepage?.trim() || undefined,
     latestVersion: '—',
     platforms: ['all'],
     platformText: '多平台',

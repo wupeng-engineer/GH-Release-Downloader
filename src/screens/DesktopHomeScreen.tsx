@@ -9,7 +9,7 @@ import { EmptyHint } from '../ui/Shell';
 import { CodeBrowser } from '../ui/CodeBrowser';
 import { ReleaseDispatchHero } from '../ui/ReleaseDispatch';
 import { RepoDescription } from '../ui/RepoDescription';
-import { RepoAvatar } from '../ui/RepoAvatar';
+import { RepoIcon } from '../ui/RepoIcon';
 import { ReleaseNotes } from '../ui/ReleaseNotes';
 import DesktopOwnerPanel from '../ui/DesktopOwnerPanel';
 import { getBridge } from '../platform/bridge';
@@ -504,7 +504,15 @@ export default function DesktopHomeScreen() {
               ) : (
                 <>
                   <div className="dsk-detail-head">
-                    <RepoAvatar src={repo.avatarUrl} fallback={<span>{repo.avatar}</span>} className="dsk-avatar" />
+                    <RepoIcon
+                      owner={repo.owner}
+                      name={repo.name}
+                      homepage={repo.homepage}
+                      icon={repo.icon}
+                      avatarUrl={repo.avatarUrl}
+                      fallback={<span>{repo.avatar}</span>}
+                      className="dsk-avatar"
+                    />
                     <div className="dsk-detail-title">
                       <h1>{repo.name}</h1>
                       <div className="full">

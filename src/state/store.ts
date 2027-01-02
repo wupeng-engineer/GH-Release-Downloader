@@ -1281,6 +1281,7 @@ export class Store {
         this.syncSubscription(host, owner, name, latest.tag, {
           icon: repo.icon,
           avatarUrl: repo.avatarUrl,
+          homepage: repo.homepage,
           platform: asset?.platformLabel ?? asset?.platform,
           assetName: asset?.name,
           assetSize: asset?.size,
@@ -2533,7 +2534,7 @@ export class Store {
     return this.state.subscriptions.some((s) => s.host === host && s.owner === owner && s.name === name);
   }
 
-  toggleSubscription(repo: Pick<Repo, 'host' | 'owner' | 'name' | 'icon' | 'latestVersion' | 'avatarUrl'>, latestTag: string, meta?: { platform?: string; assetName?: string; assetSize?: number }): void {
+  toggleSubscription(repo: Pick<Repo, 'host' | 'owner' | 'name' | 'icon' | 'latestVersion' | 'avatarUrl' | 'homepage'>, latestTag: string, meta?: { platform?: string; assetName?: string; assetSize?: number }): void {
     const exists = this.isSubscribed(repo.host, repo.owner, repo.name);
     let subscriptions: Subscription[];
     if (exists) {
@@ -2547,6 +2548,7 @@ export class Store {
         name: repo.name,
         icon: repo.icon,
         avatarUrl: repo.avatarUrl,
+        homepage: repo.homepage,
         trackedTag: latestTag,
         latestTag,
         hasUpdate: false,
@@ -2574,6 +2576,7 @@ export class Store {
       let latestTag = currentBeforeCheck.latestTag;
       let latestAsset: Asset | undefined;
       let fetchedAvatar: string | undefined;
+      let fetchedHomepage: string | undefined;
       const token = sub.host === 'github' ? this.state.settings.githubToken : this.state.settings.giteeToken;
       try {
         const rel = await fetchReleases(sub.host, sub.owner, sub.name, { token, includeSource: false });
@@ -2594,7 +2597,7 @@ export class Store {
       } catch {
         /* keep previous tag */
       }
-      if (!currentBeforeCheck.avatarUrl) {
+      if (!currentBeforeCheck.avatarUrl || !currentBeforeCheck.homepage) {
         try {
           const repo = await this.readWithGiteeFallback(
             sub.host,
@@ -2602,6 +2605,7 @@ export class Store {
             (value) => fetchRepo(sub.host, sub.owner, sub.name, { token: value }),
           );
           fetchedAvatar = repo.avatarUrl;
+          fetchedHomepage = repo.homepage;
         } catch {
           /* avatar is optional; keep the local fallback glyph */
         }
@@ -2617,6 +2621,7 @@ export class Store {
         hasUpdate: latestTag !== currentAfterFetch.trackedTag && latestTag !== currentAfterFetch.ignoredTag,
         lastCheckedAt: Date.now(),
         avatarUrl: fetchedAvatar || currentAfterFetch.avatarUrl,
+        homepage: fetchedHomepage || currentAfterFetch.homepage,
         ...(latestAsset
           ? {
               platform: latestAsset.platformLabel,
@@ -2683,7 +2688,7 @@ export class Store {
     owner: string,
     name: string,
     latestTag: string,
-    meta?: { icon?: string; avatarUrl?: string; platform?: string; assetName?: string; assetSize?: number },
+    meta?: { icon?: string; avatarUrl?: string; homepage?: string; platform?: string; assetName?: string; assetSize?: number },
   ): void {
     const existing = this.state.subscriptions.find((s) => s.host === host && s.owner === owner && s.name === name);
     if (!existing) return;
@@ -2695,6 +2700,7 @@ export class Store {
       lastCheckedAt: Date.now(),
       icon: meta?.icon || existing.icon,
       avatarUrl: meta?.avatarUrl || existing.avatarUrl,
+      homepage: meta?.homepage || existing.homepage,
       platform: meta?.platform ?? existing.platform,
       assetName: meta?.assetName ?? existing.assetName,
       assetSize: meta?.assetSize ?? existing.assetSize,

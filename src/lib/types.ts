@@ -53,6 +53,7 @@ export interface Repo {
   createdAt?: string;
   topics: string[];
   htmlUrl: string;
+  homepage?: string;
   latestVersion: string;
   latestUpdatedAt?: string;
   assetCount?: number;
@@ -237,6 +238,8 @@ export interface Subscription {
   icon: string;
   /** Cached owner/org avatar URL; absent for data saved before avatars were stored. */
   avatarUrl?: string;
+  /** Repository homepage, used to find the app/site icon. */
+  homepage?: string;
   trackedTag: string;
   latestTag: string;
   hasUpdate: boolean;

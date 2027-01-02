@@ -164,6 +164,7 @@ export function repoFromMeta(meta: {
   updatedAt?: string;
   topics?: string[];
   htmlUrl?: string;
+  homepage?: string;
   avatarUrl?: string;
 }): Repo {
   const stars = meta.stars ?? 0;
@@ -188,6 +189,7 @@ export function repoFromMeta(meta: {
     updatedAt: meta.updatedAt || new Date().toISOString(),
     topics: meta.topics || [],
     htmlUrl: meta.htmlUrl || (meta.host === 'gitee' ? `https://gitee.com/${meta.owner}/${meta.name}` : `https://github.com/${meta.owner}/${meta.name}`),
+    homepage: meta.homepage?.trim() || undefined,
     latestVersion: '—',
     platforms: ['all'],
     platformText: '多平台',

@@ -28,6 +28,7 @@ interface GhRepo {
   created_at?: string;
   topics?: string[];
   html_url?: string;
+  homepage?: string | null;
   archived?: boolean;
 }
 
@@ -86,6 +87,7 @@ export function mapGithubRepo(r: GhRepo): Repo {
     createdAt: r.created_at,
     topics: r.topics || [],
     htmlUrl: r.html_url || `https://github.com/${owner}/${name}`,
+    homepage: r.homepage?.trim() || undefined,
     latestVersion: '—',
     platforms: ['all'],
     platformText: '多平台',

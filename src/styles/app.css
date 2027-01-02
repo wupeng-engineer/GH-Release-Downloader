@@ -528,8 +528,9 @@ html[data-state="batch"] .content { visibility: hidden; }
 .hero-card { padding: 14px 14px 12px; }
 .hero-top { display: flex; align-items: flex-start; gap: 12px; }
 .hero-avatar { width: 48px; height: 48px; border-radius: 14px; flex: none; display: grid; place-items: center; background: #17201b; color: #ffb08e; font-family: var(--font-mono); font-size: 16px; font-weight: 700; letter-spacing: -.04em; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .12); }
-.repo-avatar { overflow: hidden; }
-.repo-avatar img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
+.repo-icon { position: relative; overflow: hidden; }
+.repo-icon-fallback { display: grid; place-items: center; width: 100%; height: 100%; }
+.repo-icon img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
 .hero-name { font-size: 16px; font-weight: 700; letter-spacing: -.02em; line-height: 1.25; overflow-wrap: anywhere; }
 .hero-fullname { font-family: var(--font-mono); font-size: 10.5px; color: var(--color-muted); margin-top: 2px; overflow-wrap: anywhere; }
 .hero-desc { margin-top: 10px; font-size: 12px; line-height: 1.55; color: var(--color-muted); overflow-wrap: anywhere; }

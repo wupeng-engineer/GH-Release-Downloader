@@ -117,6 +117,7 @@ function normalizeSubscription(raw: unknown): Subscription | null {
     name,
     icon: asText(raw.icon) || 'package',
     avatarUrl: normalizeAvatarUrl(asText(raw.avatarUrl)),
+    homepage: asText(raw.homepage) || undefined,
     trackedTag,
     latestTag,
     hasUpdate,

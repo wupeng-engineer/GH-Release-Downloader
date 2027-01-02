@@ -4,7 +4,7 @@ import { AppNav, AppStatusBar, EmptyHint } from '../ui/Shell';
 import { Icon } from '../ui/Icon';
 import { formatBytes, displayHost, timeAgo } from '../lib/format';
 import { InlineRepoDetail } from '../ui/InlineRepoDetail';
-import { RepoAvatar } from '../ui/RepoAvatar';
+import { RepoIcon } from '../ui/RepoIcon';
 import { SubscriptionDownloadActions } from '../ui/SubscriptionDownloadActions';
 
 export default function SubscriptionsScreen() {
@@ -104,7 +104,7 @@ export default function SubscriptionsScreen() {
                       aria-label={`查看 ${s.owner}/${s.name}`}
                       onClick={() => openSub(s.id)}
                     >
-                      <RepoAvatar src={s.avatarUrl} fallback={<Icon name={s.icon} size={24} />} className="rr-icon" />
+                      <RepoIcon owner={s.owner} name={s.name} homepage={s.homepage} icon={s.icon} avatarUrl={s.avatarUrl} className="rr-icon" size={24} />
                       <span className="sub-card-body">
                         <span className="sub-card-name">{s.owner} / {s.name}</span>
                         <span className="sub-card-track">

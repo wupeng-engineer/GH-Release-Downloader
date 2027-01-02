@@ -4,7 +4,7 @@ import { Icon } from './Icon';
 import { EmptyHint } from './Shell';
 import { formatBytes, formatDate, timeAgo } from '../lib/format';
 import { RepoDescription } from './RepoDescription';
-import { RepoAvatar } from './RepoAvatar';
+import { RepoIcon } from './RepoIcon';
 import { ReleaseNotes } from './ReleaseNotes';
 import { getBridge } from '../platform/bridge';
 import { pickAssetForPlatform, resolveDownloadPlatform } from '../lib/assetSelection';
@@ -109,7 +109,15 @@ export function InlineRepoDetail({ host, owner, name, onClose, initialTag }: Inl
 
       <section className="card mine-repo-card">
         <div className="mine-repo-top">
-          <RepoAvatar src={repo.avatarUrl} fallback={<span>{repo.avatar}</span>} className="hero-avatar" />
+          <RepoIcon
+            owner={repo.owner}
+            name={repo.name}
+            homepage={repo.homepage}
+            icon={repo.icon}
+            avatarUrl={repo.avatarUrl}
+            fallback={<span>{repo.avatar}</span>}
+            className="hero-avatar"
+          />
           <div className="mine-repo-title">
             <h2>{repo.owner} / {repo.name}</h2>
             <div className="mine-repo-meta">

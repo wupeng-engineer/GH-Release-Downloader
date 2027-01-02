@@ -4,7 +4,7 @@ import { DskSidebar, DskStatusbar, DskTitlebar } from '../ui/DesktopShell';
 import { Icon } from '../ui/Icon';
 import { formatBytes, displayHost, timeAgo } from '../lib/format';
 import { InlineRepoDetail } from '../ui/InlineRepoDetail';
-import { RepoAvatar } from '../ui/RepoAvatar';
+import { RepoIcon } from '../ui/RepoIcon';
 import { SubscriptionDownloadActions } from '../ui/SubscriptionDownloadActions';
 
 export default function DesktopSubscriptionsScreen() {
@@ -79,7 +79,7 @@ export default function DesktopSubscriptionsScreen() {
                               aria-label={`查看 ${s.owner}/${s.name}`}
                               onClick={() => openSub(s.id)}
                             >
-                              <RepoAvatar src={s.avatarUrl} fallback={<Icon name={s.icon} size={20} />} className="dsk-fav-glyph" />
+                              <RepoIcon owner={s.owner} name={s.name} homepage={s.homepage} icon={s.icon} avatarUrl={s.avatarUrl} className="dsk-fav-glyph" size={20} />
                               <span className="dsk-sub-info">
                                 <span className="dsk-sub-name">{s.owner} / {s.name}</span>
                                 <span className="dsk-sub-track">
